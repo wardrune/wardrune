@@ -1,9 +1,12 @@
-export type VaultEntry = {
-  id: string;
+export type EntryFields = {
   name: string;
   username: string;
   password: string;
   url: string;
+};
+
+export type VaultEntry = EntryFields & {
+  id: string;
   createdAt: string;
 };
 

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Box, Text, useInput } from "ink";
+import type { EntryFields } from "../types.js";
 import { Frame } from "./Frame.js";
 import { Field, TextInput } from "./TextInput.js";
 
@@ -9,20 +10,19 @@ type FieldName = (typeof FIELDS)[number];
 export function AddEntry({
   onCancel,
   onSave,
+  initial,
+  title = "Add an entry.",
 }: {
   onCancel: () => void;
-  onSave: (fields: {
-    name: string;
-    username: string;
-    password: string;
-    url: string;
-  }) => void | Promise<void>;
+  onSave: (fields: EntryFields) => void | Promise<void>;
+  initial?: EntryFields;
+  title?: string;
 }) {
   const [values, setValues] = useState({
-    name: "",
-    username: "",
-    password: "",
-    url: "",
+    name: initial?.name ?? "",
+    username: initial?.username ?? "",
+    password: initial?.password ?? "",
+    url: initial?.url ?? "",
   });
   const [field, setField] = useState<FieldName>("name");
   const [error, setError] = useState<string | null>(null);
@@ -88,7 +88,7 @@ export function AddEntry({
 
   return (
     <Frame footer="Tab next  Enter save  Esc cancel">
-      <Text>Add an entry.</Text>
+      <Text>{title}</Text>
       <Box flexDirection="column" marginTop={1}>
         {FIELDS.map((name) => (
           <Field key={name} label={name} active={field === name}>

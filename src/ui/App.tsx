@@ -12,6 +12,7 @@ import {
   defaultBackupPath,
   loadVault,
   saveVault,
+  updateEntry,
   vaultExists,
 } from "../vault.js";
 import type { VaultSession } from "../types.js";
@@ -91,6 +92,11 @@ export function App() {
       entries={session.payload.entries}
       onAdd={() => setScreen("add")}
       onBackup={() => setScreen("backup")}
+      onUpdate={async (id, fields) => {
+        const next = updateEntry(session, id, fields);
+        await saveVault(next);
+        setSession(next);
+      }}
     />
   );
 }
