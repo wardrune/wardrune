@@ -15,6 +15,7 @@ import {
   encryptPayload,
   getVaultPath,
   loadVault,
+  normalizeEntry,
   restoreVault,
   saveVault,
   updateEntry,
@@ -26,6 +27,7 @@ describe("vault crypto", () => {
       entries: [
         {
           id: "1",
+          type: "password" as const,
           name: "mail",
           username: "ada",
           password: "secret",
@@ -47,6 +49,61 @@ describe("vault crypto", () => {
     await expect(decryptPayload(envelope, "wrong-password")).rejects.toBeInstanceOf(
       InvalidMasterPasswordError,
     );
+  });
+
+  it("normalizes legacy password entries missing type", async () => {
+    const legacy = {
+      entries: [
+        {
+          id: "1",
+          name: "mail",
+          username: "ada",
+          password: "secret",
+          url: "https://mail.example",
+          createdAt: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+    };
+    const envelope = await encryptPayload(legacy as never, "correct horse");
+    const unlocked = await decryptPayload(envelope, "correct horse");
+    expect(unlocked.entries[0]).toMatchObject({
+      type: "password",
+      name: "mail",
+      username: "ada",
+      password: "secret",
+    });
+  });
+});
+
+describe("normalizeEntry", () => {
+  it("maps api key and note shapes", () => {
+    expect(
+      normalizeEntry({
+        id: "a",
+        type: "apiKey",
+        name: "openai",
+        key: "sk-test",
+        url: "https://api.openai.com",
+        createdAt: "2026-01-01T00:00:00.000Z",
+      }),
+    ).toMatchObject({
+      type: "apiKey",
+      name: "openai",
+      key: "sk-test",
+    });
+    expect(
+      normalizeEntry({
+        id: "b",
+        type: "note",
+        name: "wifi",
+        body: "guest network\npw inside",
+        createdAt: "2026-01-01T00:00:00.000Z",
+      }),
+    ).toMatchObject({
+      type: "note",
+      name: "wifi",
+      body: "guest network\npw inside",
+    });
   });
 });
 
@@ -72,6 +129,7 @@ describe("vault files", () => {
   it("creates, saves, and reloads entries", async () => {
     const created = await createVault("master-key");
     const withEntry = addEntry(created, {
+      type: "password",
       name: "github",
       username: "octo",
       password: "hunter2",
@@ -90,10 +148,45 @@ describe("vault files", () => {
     const loaded = await loadVault("master-key");
     expect(loaded.payload.entries).toHaveLength(1);
     expect(loaded.payload.entries[0]).toMatchObject({
+      type: "password",
       name: "github",
       username: "octo",
       password: "hunter2",
       url: "https://github.com",
+    });
+  });
+
+  it("saves and reloads api keys and notes", async () => {
+    const created = await createVault("master-key");
+    const withApi = addEntry(created, {
+      type: "apiKey",
+      name: "openai",
+      key: "sk-live-secret",
+      url: "https://api.openai.com",
+    });
+    const withNote = addEntry(withApi, {
+      type: "note",
+      name: "recovery",
+      body: "line one\nline two",
+    });
+    await saveVault(withNote);
+
+    const raw = await readFile(getVaultPath(), "utf8");
+    expect(raw).not.toContain("sk-live-secret");
+    expect(raw).not.toContain("line one");
+
+    const loaded = await loadVault("master-key");
+    expect(loaded.payload.entries).toHaveLength(2);
+    expect(loaded.payload.entries[0]).toMatchObject({
+      type: "apiKey",
+      name: "openai",
+      key: "sk-live-secret",
+      url: "https://api.openai.com",
+    });
+    expect(loaded.payload.entries[1]).toMatchObject({
+      type: "note",
+      name: "recovery",
+      body: "line one\nline two",
     });
   });
 
@@ -107,6 +200,7 @@ describe("vault files", () => {
   it("updates an entry and reloads the change", async () => {
     const created = await createVault("master-key");
     const withEntry = addEntry(created, {
+      type: "password",
       name: "github",
       username: "octo",
       password: "hunter2",
@@ -114,6 +208,7 @@ describe("vault files", () => {
     });
     const existing = withEntry.payload.entries[0];
     const updated = updateEntry(withEntry, existing.id, {
+      type: "password",
       name: "gh",
       username: "mona",
       password: "letmein",
@@ -122,6 +217,7 @@ describe("vault files", () => {
     expect(updated.payload.entries[0]).toMatchObject({
       id: existing.id,
       createdAt: existing.createdAt,
+      type: "password",
       name: "gh",
       username: "mona",
       password: "letmein",
@@ -134,6 +230,7 @@ describe("vault files", () => {
     expect(loaded.payload.entries[0]).toMatchObject({
       id: existing.id,
       createdAt: existing.createdAt,
+      type: "password",
       name: "gh",
       username: "mona",
       password: "letmein",
@@ -145,6 +242,7 @@ describe("vault files", () => {
     const created = await createVault("master-key");
     expect(() =>
       updateEntry(created, "missing", {
+        type: "password",
         name: "x",
         username: "",
         password: "p",
@@ -156,6 +254,7 @@ describe("vault files", () => {
   it("copies the encrypted vault and restores it elsewhere", async () => {
     const created = await createVault("master-key");
     const withEntry = addEntry(created, {
+      type: "password",
       name: "github",
       username: "octo",
       password: "hunter2",
@@ -184,6 +283,7 @@ describe("vault files", () => {
       const loaded = await loadVault("master-key");
       expect(loaded.payload.entries).toHaveLength(1);
       expect(loaded.payload.entries[0]).toMatchObject({
+        type: "password",
         name: "github",
         username: "octo",
         password: "hunter2",

@@ -5,6 +5,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import type {
   EntryFields,
+  VaultEntry,
   VaultEnvelope,
   VaultPayload,
   VaultSession,
@@ -146,6 +147,65 @@ export async function encryptPayload(
   };
 }
 
+function asString(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+/** Normalize legacy password-only entries and coerce typed fields. */
+export function normalizeEntry(raw: unknown): VaultEntry {
+  if (!raw || typeof raw !== "object") {
+    throw new VaultCorruptError();
+  }
+  const entry = raw as Record<string, unknown>;
+  const id = asString(entry.id);
+  const createdAt = asString(entry.createdAt);
+  const name = asString(entry.name);
+  const type = entry.type;
+
+  if (type === undefined || type === "password") {
+    return {
+      type: "password",
+      id,
+      name,
+      username: asString(entry.username),
+      password: asString(entry.password),
+      url: asString(entry.url),
+      createdAt,
+    };
+  }
+  if (type === "apiKey") {
+    return {
+      type: "apiKey",
+      id,
+      name,
+      key: asString(entry.key),
+      url: asString(entry.url),
+      createdAt,
+    };
+  }
+  if (type === "note") {
+    return {
+      type: "note",
+      id,
+      name,
+      body: asString(entry.body),
+      createdAt,
+    };
+  }
+  throw new VaultCorruptError();
+}
+
+function normalizePayload(payload: unknown): VaultPayload {
+  if (!payload || typeof payload !== "object") {
+    throw new VaultCorruptError();
+  }
+  const entries = (payload as { entries?: unknown }).entries;
+  if (!Array.isArray(entries)) {
+    throw new VaultCorruptError();
+  }
+  return { entries: entries.map(normalizeEntry) };
+}
+
 export async function decryptPayload(
   envelope: VaultEnvelope,
   password: string,
@@ -163,11 +223,8 @@ export async function decryptPayload(
     const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
     decipher.setAuthTag(authTag);
     const plaintext = Buffer.concat([decipher.update(data), decipher.final()]);
-    const payload = JSON.parse(plaintext.toString("utf8")) as VaultPayload;
-    if (!payload || !Array.isArray(payload.entries)) {
-      throw new VaultCorruptError();
-    }
-    return payload;
+    const payload = JSON.parse(plaintext.toString("utf8")) as unknown;
+    return normalizePayload(payload);
   } catch (err) {
     if (err instanceof VaultCorruptError) {
       throw err;
@@ -256,12 +313,9 @@ export async function restoreVault(
 }
 
 export function addEntry(session: VaultSession, fields: EntryFields): VaultSession {
-  const entry = {
+  const entry: VaultEntry = {
+    ...fields,
     id: crypto.randomUUID(),
-    name: fields.name,
-    username: fields.username,
-    password: fields.password,
-    url: fields.url,
     createdAt: new Date().toISOString(),
   };
   return {
@@ -281,7 +335,11 @@ export function updateEntry(
   }
   const current = session.payload.entries[index];
   const entries = session.payload.entries.slice();
-  entries[index] = { ...current, ...fields };
+  entries[index] = {
+    ...fields,
+    id: current.id,
+    createdAt: current.createdAt,
+  };
   return {
     ...session,
     payload: { entries },

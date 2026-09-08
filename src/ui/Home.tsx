@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Box, Text, useInput, useApp } from "ink";
-import type { EntryFields, VaultEntry } from "../types.js";
+import type { EntryFields, EntryType, VaultEntry } from "../types.js";
 import { Frame } from "./Frame.js";
 import { Clickable } from "./mouse.js";
 import { AddEntry } from "./AddEntry.js";
@@ -9,6 +9,69 @@ type View =
   | { kind: "list" }
   | { kind: "detail"; id: string }
   | { kind: "edit"; id: string };
+
+const TYPE_LABEL: Record<EntryType, string> = {
+  password: "pass",
+  apiKey: "api",
+  note: "note",
+};
+
+function DetailRows({ entry }: { entry: VaultEntry }) {
+  if (entry.type === "password") {
+    return (
+      <>
+        <DetailRow label="username" value={entry.username || "—"} />
+        <DetailRow label="password" value={entry.password} />
+        <DetailRow label="url" value={entry.url || "—"} />
+      </>
+    );
+  }
+  if (entry.type === "apiKey") {
+    return (
+      <>
+        <DetailRow label="key" value={entry.key} />
+        <DetailRow label="url" value={entry.url || "—"} />
+      </>
+    );
+  }
+  return <DetailRow label="body" value={entry.body || "—"} />;
+}
+
+function DetailRow({ label, value }: { label: string; value: string }) {
+  return (
+    <Box>
+      <Box width={12}>
+        <Text dimColor>{label}</Text>
+      </Box>
+      <Text>{value}</Text>
+    </Box>
+  );
+}
+
+function entryFields(entry: VaultEntry): EntryFields {
+  if (entry.type === "password") {
+    return {
+      type: "password",
+      name: entry.name,
+      username: entry.username,
+      password: entry.password,
+      url: entry.url,
+    };
+  }
+  if (entry.type === "apiKey") {
+    return {
+      type: "apiKey",
+      name: entry.name,
+      key: entry.key,
+      url: entry.url,
+    };
+  }
+  return {
+    type: "note",
+    name: entry.name,
+    body: entry.body,
+  };
+}
 
 export function Home({
   entries,
@@ -74,11 +137,10 @@ export function Home({
   );
 
   if (current.kind === "edit" && focused) {
-    const { name, username, password, url } = focused;
     return (
       <AddEntry
         title="Edit entry."
-        initial={{ name, username, password, url }}
+        initial={entryFields(focused)}
         onCancel={() => setView({ kind: "detail", id: focused.id })}
         onSave={async (fields) => {
           await onUpdate(focused.id, fields);
@@ -92,25 +154,9 @@ export function Home({
     return (
       <Frame footer="e/click edit  Esc back  q quit">
         <Text color="yellow">{focused.name}</Text>
+        <Text dimColor>{TYPE_LABEL[focused.type]}</Text>
         <Box flexDirection="column" marginTop={1}>
-          <Box>
-            <Box width={12}>
-              <Text dimColor>username</Text>
-            </Box>
-            <Text>{focused.username || "—"}</Text>
-          </Box>
-          <Box>
-            <Box width={12}>
-              <Text dimColor>password</Text>
-            </Box>
-            <Text>{focused.password}</Text>
-          </Box>
-          <Box>
-            <Box width={12}>
-              <Text dimColor>url</Text>
-            </Box>
-            <Text>{focused.url || "—"}</Text>
-          </Box>
+          <DetailRows entry={focused} />
         </Box>
         <Box marginTop={1}>
           <Clickable onClick={() => setView({ kind: "edit", id: focused.id })}>
@@ -139,6 +185,7 @@ export function Home({
               >
                 <Text color={active ? "yellow" : undefined} inverse={active}>
                   {active ? "› " : "  "}
+                  <Text dimColor={!active}>{TYPE_LABEL[entry.type].padEnd(4)} </Text>
                   {entry.name}
                 </Text>
               </Clickable>

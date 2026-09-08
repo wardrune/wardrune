@@ -6,17 +6,23 @@ export function TextInput({
   onChange,
   onSubmit,
   mask = false,
+  multiline = false,
   focus,
 }: {
   value: string;
   onChange: (value: string) => void;
   onSubmit?: () => void;
   mask?: boolean;
+  multiline?: boolean;
   focus: boolean;
 }) {
   useInput(
     (input, key) => {
       if (key.return) {
+        if (multiline) {
+          onChange(value + "\n");
+          return;
+        }
         onSubmit?.();
         return;
       }
