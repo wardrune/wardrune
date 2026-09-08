@@ -1,4 +1,8 @@
+import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { Writable } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -189,5 +193,23 @@ describe("writeClipboard", () => {
         }),
       }),
     ).rejects.toBeInstanceOf(ClipboardUnavailableError);
+  });
+
+  it("pipes the payload through a real process stdin", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "wardrune-clip-"));
+    const dest = path.join(dir, "clipboard.txt");
+    try {
+      await writeClipboard("real-secret-value", {
+        platform: "darwin",
+        spawn: (_command, _args, options) =>
+          spawn("tee", [dest], {
+            ...options,
+            stdio: ["pipe", "ignore", "ignore"],
+          }),
+      });
+      expect(await readFile(dest, "utf8")).toBe("real-secret-value");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
