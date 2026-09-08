@@ -12,7 +12,7 @@ export function Frame({
     <Box flexDirection="column" width="100%" height="100%" paddingX={1} paddingY={0}>
       <Box>
         <Text color="yellow" bold>
-          Wardrune
+          ᛉ Wardrune
         </Text>
       </Box>
       <Text dimColor>sealed local vault</Text>
