@@ -1,16 +1,11 @@
 import { useState } from "react";
 import { Box, Text, useInput } from "ink";
+import type { EntryFields } from "../types.js";
 import { Frame } from "./Frame.js";
 import { Field, TextInput } from "./TextInput.js";
 
 const FIELDS = ["name", "username", "password", "url"] as const;
 type FieldName = (typeof FIELDS)[number];
-type EntryFields = {
-  name: string;
-  username: string;
-  password: string;
-  url: string;
-};
 
 export function AddEntry({
   onCancel,

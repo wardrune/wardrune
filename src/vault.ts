@@ -3,7 +3,12 @@ import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
-import type { VaultEnvelope, VaultPayload, VaultSession } from "./types.js";
+import type {
+  EntryFields,
+  VaultEnvelope,
+  VaultPayload,
+  VaultSession,
+} from "./types.js";
 
 const SCRYPT_N = 32_768;
 const SCRYPT_R = 8;
@@ -24,6 +29,13 @@ export class VaultCorruptError extends Error {
   constructor() {
     super("Vault file is unreadable");
     this.name = "VaultCorruptError";
+  }
+}
+
+export class EntryNotFoundError extends Error {
+  constructor() {
+    super("Entry not found");
+    this.name = "EntryNotFoundError";
   }
 }
 
@@ -167,17 +179,7 @@ export async function saveVault(session: VaultSession): Promise<void> {
   await writeEnvelope(envelope);
 }
 
-export class EntryNotFoundError extends Error {
-  constructor() {
-    super("Entry not found");
-    this.name = "EntryNotFoundError";
-  }
-}
-
-export function addEntry(
-  session: VaultSession,
-  fields: { name: string; username: string; password: string; url: string },
-): VaultSession {
+export function addEntry(session: VaultSession, fields: EntryFields): VaultSession {
   const entry = {
     id: crypto.randomUUID(),
     name: fields.name,
@@ -195,7 +197,7 @@ export function addEntry(
 export function updateEntry(
   session: VaultSession,
   id: string,
-  fields: { name: string; username: string; password: string; url: string },
+  fields: EntryFields,
 ): VaultSession {
   const index = session.payload.entries.findIndex((entry) => entry.id === id);
   if (index === -1) {
@@ -203,13 +205,7 @@ export function updateEntry(
   }
   const current = session.payload.entries[index];
   const entries = session.payload.entries.slice();
-  entries[index] = {
-    ...current,
-    name: fields.name,
-    username: fields.username,
-    password: fields.password,
-    url: fields.url,
-  };
+  entries[index] = { ...current, ...fields };
   return {
     ...session,
     payload: { entries },

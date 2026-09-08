@@ -15,7 +15,7 @@ Needs an interactive TTY. Vault file lives at `$WARDRUNE_HOME/vault.json`, or `~
 
 - `src/vault.ts` — encrypt/decrypt, file I/O, entry mutations
 - `src/types.ts` — vault and entry types
-- `src/ui/` — Ink screens (`App` routes setup / unlock / home / add / edit)
+- `src/ui/` — Ink screens (`App` routes setup / unlock / home / add; edit is a Home mode)
 - `src/vault.test.ts` — crypto and file persistence
 
 ## Conventions
