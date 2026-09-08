@@ -1,0 +1,186 @@
+import { mkdir, readFile, writeFile, chmod } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import crypto from "node:crypto";
+import type { VaultEnvelope, VaultPayload, VaultSession } from "./types.js";
+
+const SCRYPT_N = 32_768;
+const SCRYPT_R = 8;
+const SCRYPT_P = 1;
+const SCRYPT_MAXMEM = 128 * 1024 * 1024;
+const KEY_LENGTH = 32;
+const SALT_LENGTH = 16;
+const IV_LENGTH = 12;
+
+export class InvalidMasterPasswordError extends Error {
+  constructor() {
+    super("Invalid master password");
+    this.name = "InvalidMasterPasswordError";
+  }
+}
+
+export class VaultCorruptError extends Error {
+  constructor() {
+    super("Vault file is unreadable");
+    this.name = "VaultCorruptError";
+  }
+}
+
+export function getVaultDir(): string {
+  return process.env.WARDRUNE_HOME ?? path.join(os.homedir(), ".wardrune");
+}
+
+export function getVaultPath(): string {
+  return path.join(getVaultDir(), "vault.json");
+}
+
+export function vaultExists(): boolean {
+  return existsSync(getVaultPath());
+}
+
+function deriveKey(password: string, salt: Buffer): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(
+      password,
+      salt,
+      KEY_LENGTH,
+      { N: SCRYPT_N, r: SCRYPT_R, p: SCRYPT_P, maxmem: SCRYPT_MAXMEM },
+      (err, key) => {
+        if (err) {
+          reject(err);
+          return;
+        }
+        resolve(key);
+      },
+    );
+  });
+}
+
+export async function encryptPayload(
+  payload: VaultPayload,
+  password: string,
+  saltBase64?: string,
+): Promise<VaultEnvelope> {
+  const salt = saltBase64
+    ? Buffer.from(saltBase64, "base64")
+    : crypto.randomBytes(SALT_LENGTH);
+  const iv = crypto.randomBytes(IV_LENGTH);
+  const key = await deriveKey(password, salt);
+  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+  const plaintext = Buffer.from(JSON.stringify(payload), "utf8");
+  const data = Buffer.concat([cipher.update(plaintext), cipher.final()]);
+  const authTag = cipher.getAuthTag();
+
+  return {
+    version: 1,
+    kdf: "scrypt",
+    salt: salt.toString("base64"),
+    iv: iv.toString("base64"),
+    authTag: authTag.toString("base64"),
+    data: data.toString("base64"),
+  };
+}
+
+export async function decryptPayload(
+  envelope: VaultEnvelope,
+  password: string,
+): Promise<VaultPayload> {
+  if (envelope.version !== 1 || envelope.kdf !== "scrypt") {
+    throw new VaultCorruptError();
+  }
+
+  try {
+    const salt = Buffer.from(envelope.salt, "base64");
+    const iv = Buffer.from(envelope.iv, "base64");
+    const authTag = Buffer.from(envelope.authTag, "base64");
+    const data = Buffer.from(envelope.data, "base64");
+    const key = await deriveKey(password, salt);
+    const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
+    decipher.setAuthTag(authTag);
+    const plaintext = Buffer.concat([decipher.update(data), decipher.final()]);
+    const payload = JSON.parse(plaintext.toString("utf8")) as VaultPayload;
+    if (!payload || !Array.isArray(payload.entries)) {
+      throw new VaultCorruptError();
+    }
+    return payload;
+  } catch (err) {
+    if (err instanceof VaultCorruptError) {
+      throw err;
+    }
+    throw new InvalidMasterPasswordError();
+  }
+}
+
+async function writeEnvelope(envelope: VaultEnvelope): Promise<void> {
+  const dir = getVaultDir();
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  await chmod(dir, 0o700).catch(() => undefined);
+  const file = getVaultPath();
+  await writeFile(file, `${JSON.stringify(envelope, null, 2)}\n`, {
+    encoding: "utf8",
+    mode: 0o600,
+  });
+  await chmod(file, 0o600);
+}
+
+export async function createVault(masterPassword: string): Promise<VaultSession> {
+  const payload: VaultPayload = { entries: [] };
+  const envelope = await encryptPayload(payload, masterPassword);
+  await writeEnvelope(envelope);
+  return {
+    masterPassword,
+    salt: envelope.salt,
+    payload,
+  };
+}
+
+export async function loadVault(masterPassword: string): Promise<VaultSession> {
+  let raw: string;
+  try {
+    raw = await readFile(getVaultPath(), "utf8");
+  } catch {
+    throw new VaultCorruptError();
+  }
+
+  let envelope: VaultEnvelope;
+  try {
+    envelope = JSON.parse(raw) as VaultEnvelope;
+  } catch {
+    throw new VaultCorruptError();
+  }
+
+  const payload = await decryptPayload(envelope, masterPassword);
+  return {
+    masterPassword,
+    salt: envelope.salt,
+    payload,
+  };
+}
+
+export async function saveVault(session: VaultSession): Promise<void> {
+  const envelope = await encryptPayload(
+    session.payload,
+    session.masterPassword,
+    session.salt,
+  );
+  await writeEnvelope(envelope);
+}
+
+export function addEntry(
+  session: VaultSession,
+  fields: { name: string; username: string; password: string; url: string },
+): VaultSession {
+  const entry = {
+    id: crypto.randomUUID(),
+    name: fields.name,
+    username: fields.username,
+    password: fields.password,
+    url: fields.url,
+    createdAt: new Date().toISOString(),
+  };
+  return {
+    ...session,
+    payload: { entries: [...session.payload.entries, entry] },
+  };
+}

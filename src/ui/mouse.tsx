@@ -1,0 +1,160 @@
+import { PassThrough } from "node:stream";
+import { useEffect, useRef, type ReactNode } from "react";
+import { Box, measureElement, type DOMElement } from "ink";
+
+export type MouseEvent = {
+  x: number;
+  y: number;
+  button: "left" | "other";
+  press: boolean;
+};
+
+type MouseHandler = (event: MouseEvent) => void;
+
+const handlers = new Set<MouseHandler>();
+
+const SGR_MOUSE_RE = /\x1b\[<(\d+);(\d+);(\d+)([Mm])/g;
+const INCOMPLETE_CSI = /\x1b\[(?:<(?:\d+(?:;\d+(?:;\d+)?)?)?)?$/;
+
+export function subscribeMouse(handler: MouseHandler): () => void {
+  handlers.add(handler);
+  return () => {
+    handlers.delete(handler);
+  };
+}
+
+function dispatchMouse(event: MouseEvent): void {
+  for (const handler of handlers) {
+    handler(event);
+  }
+}
+
+function parseButton(code: number): MouseEvent["button"] {
+  return (code & 3) === 0 ? "left" : "other";
+}
+
+export function extractMouse(buffer: string): {
+  events: MouseEvent[];
+  output: string;
+  pending: string;
+} {
+  const incomplete = buffer.match(INCOMPLETE_CSI);
+  let complete = buffer;
+  let pending = "";
+  if (incomplete) {
+    pending = incomplete[0];
+    complete = buffer.slice(0, -pending.length);
+  }
+
+  const events: MouseEvent[] = [];
+  const output = complete.replace(
+    SGR_MOUSE_RE,
+    (_match, btn, col, row, flag) => {
+      events.push({
+        x: Number(col) - 1,
+        y: Number(row) - 1,
+        button: parseButton(Number(btn)),
+        press: flag === "M",
+      });
+      return "";
+    },
+  );
+
+  return { events, output, pending };
+}
+
+export function enableMouseTracking(): void {
+  process.stdout.write("\x1b[?1000h\x1b[?1006h");
+}
+
+export function disableMouseTracking(): void {
+  process.stdout.write("\x1b[?1006l\x1b[?1000l");
+}
+
+export function installMouseStdin(): NodeJS.ReadStream {
+  const tty = process.stdin;
+  const filtered = new PassThrough();
+
+  Object.defineProperty(filtered, "isTTY", {
+    get: () => tty.isTTY,
+  });
+  Object.defineProperty(filtered, "isRaw", {
+    get: () => tty.isRaw,
+  });
+
+  (
+    filtered as PassThrough & {
+      setRawMode: (mode: boolean) => NodeJS.ReadStream;
+    }
+  ).setRawMode = (mode: boolean) => {
+    if (tty.setRawMode) {
+      tty.setRawMode(mode);
+    }
+    return tty;
+  };
+  (filtered as PassThrough & { ref: () => void }).ref = () => {
+    tty.ref();
+  };
+  (filtered as PassThrough & { unref: () => void }).unref = () => {
+    tty.unref();
+  };
+
+  let leftover = "";
+  tty.setEncoding("utf8");
+  tty.on("data", (chunk: string | Buffer) => {
+    leftover += chunk.toString();
+    const { events, output, pending } = extractMouse(leftover);
+    leftover = pending;
+    for (const event of events) {
+      dispatchMouse(event);
+    }
+    if (output.length > 0) {
+      filtered.write(output);
+    }
+  });
+
+  return filtered as unknown as NodeJS.ReadStream;
+}
+
+export function useMouse(onEvent: MouseHandler, enabled = true): void {
+  const callback = useRef(onEvent);
+  callback.current = onEvent;
+
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+    return subscribeMouse((event) => {
+      callback.current(event);
+    });
+  }, [enabled]);
+}
+
+export function Clickable({
+  onClick,
+  children,
+}: {
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  const ref = useRef<DOMElement>(null);
+  useMouse((event) => {
+    if (!event.press || event.button !== "left" || !ref.current) {
+      return;
+    }
+    const metrics = measureElement(ref.current);
+    if (metrics.width === 0 && metrics.height === 0) {
+      return;
+    }
+    if (
+      event.x >= metrics.x &&
+      event.x < metrics.x + metrics.width &&
+      event.y >= metrics.y &&
+      event.y < metrics.y + metrics.height
+    ) {
+      onClick();
+    }
+  });
+
+  return <Box ref={ref}>{children}</Box>;
+}
