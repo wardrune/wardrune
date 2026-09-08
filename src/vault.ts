@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile, chmod } from "node:fs/promises";
+import { mkdir, readFile, writeFile, chmod, copyFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -27,6 +27,20 @@ export class VaultCorruptError extends Error {
   }
 }
 
+export class VaultMissingError extends Error {
+  constructor() {
+    super("No vault found");
+    this.name = "VaultMissingError";
+  }
+}
+
+export class VaultExistsError extends Error {
+  constructor() {
+    super("Vault already exists");
+    this.name = "VaultExistsError";
+  }
+}
+
 export function getVaultDir(): string {
   return process.env.WARDRUNE_HOME ?? path.join(os.homedir(), ".wardrune");
 }
@@ -37,6 +51,44 @@ export function getVaultPath(): string {
 
 export function vaultExists(): boolean {
   return existsSync(getVaultPath());
+}
+
+export function defaultBackupPath(): string {
+  const date = new Date().toISOString().slice(0, 10);
+  return path.join(process.cwd(), `wardrune-vault-${date}.json`);
+}
+
+function parseEnvelope(raw: string): VaultEnvelope {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new VaultCorruptError();
+  }
+  if (
+    !parsed ||
+    typeof parsed !== "object" ||
+    !("version" in parsed) ||
+    !("kdf" in parsed) ||
+    !("salt" in parsed) ||
+    !("iv" in parsed) ||
+    !("authTag" in parsed) ||
+    !("data" in parsed)
+  ) {
+    throw new VaultCorruptError();
+  }
+  const envelope = parsed as VaultEnvelope;
+  if (
+    envelope.version !== 1 ||
+    envelope.kdf !== "scrypt" ||
+    typeof envelope.salt !== "string" ||
+    typeof envelope.iv !== "string" ||
+    typeof envelope.authTag !== "string" ||
+    typeof envelope.data !== "string"
+  ) {
+    throw new VaultCorruptError();
+  }
+  return envelope;
 }
 
 function deriveKey(password: string, salt: Buffer): Promise<Buffer> {
@@ -143,13 +195,7 @@ export async function loadVault(masterPassword: string): Promise<VaultSession> {
     throw new VaultCorruptError();
   }
 
-  let envelope: VaultEnvelope;
-  try {
-    envelope = JSON.parse(raw) as VaultEnvelope;
-  } catch {
-    throw new VaultCorruptError();
-  }
-
+  const envelope = parseEnvelope(raw);
   const payload = await decryptPayload(envelope, masterPassword);
   return {
     masterPassword,
@@ -164,6 +210,36 @@ export async function saveVault(session: VaultSession): Promise<void> {
     session.masterPassword,
     session.salt,
   );
+  await writeEnvelope(envelope);
+}
+
+export async function backupVault(destPath: string): Promise<string> {
+  if (!vaultExists()) {
+    throw new VaultMissingError();
+  }
+  const dest = path.resolve(destPath);
+  await mkdir(path.dirname(dest), { recursive: true });
+  await copyFile(getVaultPath(), dest);
+  await chmod(dest, 0o600).catch(() => undefined);
+  return dest;
+}
+
+export async function restoreVault(
+  srcPath: string,
+  options: { force?: boolean } = {},
+): Promise<void> {
+  if (vaultExists() && !options.force) {
+    throw new VaultExistsError();
+  }
+
+  let raw: string;
+  try {
+    raw = await readFile(srcPath, "utf8");
+  } catch {
+    throw new VaultCorruptError();
+  }
+
+  const envelope = parseEnvelope(raw);
   await writeEnvelope(envelope);
 }
 
