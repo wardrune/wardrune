@@ -3,10 +3,13 @@ import { Setup } from "./Setup.js";
 import { Unlock } from "./Unlock.js";
 import { Home } from "./Home.js";
 import { AddEntry } from "./AddEntry.js";
+import { Backup } from "./Backup.js";
 import { enableMouseTracking, disableMouseTracking } from "./mouse.js";
 import {
   addEntry,
+  backupVault,
   createVault,
+  defaultBackupPath,
   loadVault,
   saveVault,
   updateEntry,
@@ -14,7 +17,7 @@ import {
 } from "../vault.js";
 import type { VaultSession } from "../types.js";
 
-type Screen = "setup" | "unlock" | "home" | "add";
+type Screen = "setup" | "unlock" | "home" | "add" | "backup";
 
 export function App() {
   const [screen, setScreen] = useState<Screen>(
@@ -71,10 +74,24 @@ export function App() {
     );
   }
 
+  if (screen === "backup") {
+    return (
+      <Backup
+        defaultPath={defaultBackupPath()}
+        onCancel={() => setScreen("home")}
+        onSave={async (destPath) => {
+          await backupVault(destPath);
+          setScreen("home");
+        }}
+      />
+    );
+  }
+
   return (
     <Home
       entries={session.payload.entries}
       onAdd={() => setScreen("add")}
+      onBackup={() => setScreen("backup")}
       onUpdate={async (id, fields) => {
         const next = updateEntry(session, id, fields);
         await saveVault(next);
