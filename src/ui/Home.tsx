@@ -7,13 +7,17 @@ import { Clickable } from "./mouse.js";
 export function Home({
   entries,
   onAdd,
+  onEdit,
+  initialOpenId = null,
 }: {
   entries: VaultEntry[];
   onAdd: () => void;
+  onEdit: (id: string) => void;
+  initialOpenId?: string | null;
 }) {
   const { exit } = useApp();
   const [selected, setSelected] = useState(0);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(initialOpenId);
 
   const openEntry = entries.find((entry) => entry.id === openId) ?? null;
   const safeIndex = entries.length === 0 ? 0 : Math.min(selected, entries.length - 1);
@@ -30,6 +34,9 @@ export function Home({
       return;
     }
     if (openEntry) {
+      if (input === "e") {
+        onEdit(openEntry.id);
+      }
       return;
     }
     if (input === "a") {
@@ -51,7 +58,7 @@ export function Home({
 
   if (openEntry) {
     return (
-      <Frame footer="Esc back  q quit">
+      <Frame footer="e/click edit  Esc back  q quit">
         <Text color="yellow">{openEntry.name}</Text>
         <Box flexDirection="column" marginTop={1}>
           <Box>
@@ -72,6 +79,11 @@ export function Home({
             </Box>
             <Text>{openEntry.url || "—"}</Text>
           </Box>
+        </Box>
+        <Box marginTop={1}>
+          <Clickable onClick={() => onEdit(openEntry.id)}>
+            <Text color="yellow">[ Edit ]</Text>
+          </Clickable>
         </Box>
       </Frame>
     );

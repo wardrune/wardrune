@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  EntryNotFoundError,
   InvalidMasterPasswordError,
   addEntry,
   createVault,
@@ -11,6 +12,7 @@ import {
   getVaultPath,
   loadVault,
   saveVault,
+  updateEntry,
 } from "./vault.js";
 
 describe("vault crypto", () => {
@@ -95,5 +97,54 @@ describe("vault files", () => {
     await expect(loadVault("nope")).rejects.toBeInstanceOf(
       InvalidMasterPasswordError,
     );
+  });
+
+  it("updates an entry and reloads the change", async () => {
+    const created = await createVault("master-key");
+    const withEntry = addEntry(created, {
+      name: "github",
+      username: "octo",
+      password: "hunter2",
+      url: "https://github.com",
+    });
+    const existing = withEntry.payload.entries[0];
+    const updated = updateEntry(withEntry, existing.id, {
+      name: "gh",
+      username: "mona",
+      password: "letmein",
+      url: "https://github.com/mona",
+    });
+    expect(updated.payload.entries[0]).toMatchObject({
+      id: existing.id,
+      createdAt: existing.createdAt,
+      name: "gh",
+      username: "mona",
+      password: "letmein",
+      url: "https://github.com/mona",
+    });
+    await saveVault(updated);
+
+    const loaded = await loadVault("master-key");
+    expect(loaded.payload.entries).toHaveLength(1);
+    expect(loaded.payload.entries[0]).toMatchObject({
+      id: existing.id,
+      createdAt: existing.createdAt,
+      name: "gh",
+      username: "mona",
+      password: "letmein",
+      url: "https://github.com/mona",
+    });
+  });
+
+  it("rejects an unknown entry id", async () => {
+    const created = await createVault("master-key");
+    expect(() =>
+      updateEntry(created, "missing", {
+        name: "x",
+        username: "",
+        password: "p",
+        url: "",
+      }),
+    ).toThrow(EntryNotFoundError);
   });
 });

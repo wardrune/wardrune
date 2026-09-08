@@ -167,6 +167,13 @@ export async function saveVault(session: VaultSession): Promise<void> {
   await writeEnvelope(envelope);
 }
 
+export class EntryNotFoundError extends Error {
+  constructor() {
+    super("Entry not found");
+    this.name = "EntryNotFoundError";
+  }
+}
+
 export function addEntry(
   session: VaultSession,
   fields: { name: string; username: string; password: string; url: string },
@@ -182,5 +189,29 @@ export function addEntry(
   return {
     ...session,
     payload: { entries: [...session.payload.entries, entry] },
+  };
+}
+
+export function updateEntry(
+  session: VaultSession,
+  id: string,
+  fields: { name: string; username: string; password: string; url: string },
+): VaultSession {
+  const index = session.payload.entries.findIndex((entry) => entry.id === id);
+  if (index === -1) {
+    throw new EntryNotFoundError();
+  }
+  const current = session.payload.entries[index];
+  const entries = session.payload.entries.slice();
+  entries[index] = {
+    ...current,
+    name: fields.name,
+    username: fields.username,
+    password: fields.password,
+    url: fields.url,
+  };
+  return {
+    ...session,
+    payload: { entries },
   };
 }
