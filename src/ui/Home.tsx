@@ -7,9 +7,11 @@ import { Clickable } from "./mouse.js";
 export function Home({
   entries,
   onAdd,
+  onBackup,
 }: {
   entries: VaultEntry[];
   onAdd: () => void;
+  onBackup: () => void;
 }) {
   const { exit } = useApp();
   const [selected, setSelected] = useState(0);
@@ -34,6 +36,10 @@ export function Home({
     }
     if (input === "a") {
       onAdd();
+      return;
+    }
+    if (input === "b") {
+      onBackup();
       return;
     }
     if (key.upArrow) {
@@ -78,7 +84,7 @@ export function Home({
   }
 
   return (
-    <Frame footer="↑↓ move  Enter/click open  a add  q quit">
+    <Frame footer="↑↓ move  Enter/click open  a add  b backup  q quit">
       {entries.length === 0 ? (
         <Text dimColor>No entries yet. Press a or click Add.</Text>
       ) : (
@@ -102,9 +108,12 @@ export function Home({
           })}
         </Box>
       )}
-      <Box marginTop={1}>
+      <Box marginTop={1} gap={2}>
         <Clickable onClick={onAdd}>
           <Text color="yellow">[ Add ]</Text>
+        </Clickable>
+        <Clickable onClick={onBackup}>
+          <Text color="yellow">[ Backup ]</Text>
         </Clickable>
       </Box>
     </Frame>
