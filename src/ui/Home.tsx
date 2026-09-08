@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Box, Text, useInput, useApp } from "ink";
 import type { EntryFields, EntryType, VaultEntry } from "../types.js";
+import { secretFor, writeClipboard } from "../clipboard.js";
 import { Frame } from "./Frame.js";
 import { Clickable } from "./mouse.js";
 import { AddEntry } from "./AddEntry.js";
@@ -87,6 +88,8 @@ export function Home({
   const { exit } = useApp();
   const [selected, setSelected] = useState(0);
   const [view, setView] = useState<View>({ kind: "list" });
+  const [copyStatus, setCopyStatus] = useState<string | null>(null);
+  const [copyFailed, setCopyFailed] = useState(false);
 
   const focused =
     view.kind === "list"
@@ -94,6 +97,18 @@ export function Home({
       : (entries.find((entry) => entry.id === view.id) ?? null);
   const current = focused ? view : { kind: "list" as const };
   const safeIndex = entries.length === 0 ? 0 : Math.min(selected, entries.length - 1);
+
+  const copySecret = async (entry: VaultEntry) => {
+    const { label, value } = secretFor(entry);
+    try {
+      await writeClipboard(value);
+      setCopyFailed(false);
+      setCopyStatus(`copied ${label}`);
+    } catch {
+      setCopyFailed(true);
+      setCopyStatus("clipboard unavailable");
+    }
+  };
 
   useInput(
     (input, key) => {
@@ -103,11 +118,17 @@ export function Home({
       }
       if (key.escape) {
         if (current.kind === "detail") {
+          setCopyStatus(null);
+          setCopyFailed(false);
           setView({ kind: "list" });
         }
         return;
       }
       if (current.kind === "detail" && focused) {
+        if (input === "c") {
+          void copySecret(focused);
+          return;
+        }
         if (input === "e") {
           setView({ kind: "edit", id: focused.id });
         }
@@ -152,17 +173,33 @@ export function Home({
 
   if (focused) {
     return (
-      <Frame footer="e/click edit  Esc back  q quit">
+      <Frame footer="c/click copy  e/click edit  Esc back  q quit">
         <Text color="yellow">{focused.name}</Text>
         <Text dimColor>{TYPE_LABEL[focused.type]}</Text>
         <Box flexDirection="column" marginTop={1}>
           <DetailRows entry={focused} />
         </Box>
-        <Box marginTop={1}>
+        <Box marginTop={1} gap={2}>
+          <Clickable
+            onClick={() => {
+              void copySecret(focused);
+            }}
+          >
+            <Text color="yellow">[ Copy ]</Text>
+          </Clickable>
           <Clickable onClick={() => setView({ kind: "edit", id: focused.id })}>
             <Text color="yellow">[ Edit ]</Text>
           </Clickable>
         </Box>
+        {copyStatus ? (
+          <Box marginTop={1}>
+            {copyFailed ? (
+              <Text color="red">{copyStatus}</Text>
+            ) : (
+              <Text dimColor>{copyStatus}</Text>
+            )}
+          </Box>
+        ) : null}
       </Frame>
     );
   }
