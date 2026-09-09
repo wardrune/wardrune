@@ -9,7 +9,8 @@ import { AddEntry } from "./AddEntry.js";
 type View =
   | { kind: "list" }
   | { kind: "detail"; id: string }
-  | { kind: "edit"; id: string };
+  | { kind: "edit"; id: string }
+  | { kind: "confirm-delete"; id: string };
 
 const TYPE_LABEL: Record<EntryType, string> = {
   password: "pass",
@@ -79,17 +80,21 @@ export function Home({
   onAdd,
   onBackup,
   onUpdate,
+  onDelete,
 }: {
   entries: VaultEntry[];
   onAdd: () => void;
   onBackup: () => void;
   onUpdate: (id: string, fields: EntryFields) => void | Promise<void>;
+  onDelete: (id: string) => void | Promise<void>;
 }) {
   const { exit } = useApp();
   const [selected, setSelected] = useState(0);
   const [view, setView] = useState<View>({ kind: "list" });
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
   const [copyFailed, setCopyFailed] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const focused =
     view.kind === "list"
@@ -109,6 +114,46 @@ export function Home({
       setCopyStatus("clipboard unavailable");
     }
   };
+
+  const confirmDelete = async (id: string) => {
+    if (deleteBusy) {
+      return;
+    }
+    setDeleteBusy(true);
+    setDeleteError(null);
+    try {
+      await onDelete(id);
+      setView({ kind: "list" });
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : "Could not delete entry");
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
+
+  const cancelDelete = () => {
+    if (deleteBusy || !focused) {
+      return;
+    }
+    setDeleteError(null);
+    setView({ kind: "detail", id: focused.id });
+  };
+
+  useInput(
+    (input, key) => {
+      if (!focused || deleteBusy) {
+        return;
+      }
+      if (key.escape || input === "n") {
+        cancelDelete();
+        return;
+      }
+      if (key.return || input === "y") {
+        void confirmDelete(focused.id);
+      }
+    },
+    { isActive: current.kind === "confirm-delete" },
+  );
 
   useInput(
     (input, key) => {
@@ -131,6 +176,11 @@ export function Home({
         }
         if (input === "e") {
           setView({ kind: "edit", id: focused.id });
+          return;
+        }
+        if (input === "d") {
+          setDeleteError(null);
+          setView({ kind: "confirm-delete", id: focused.id });
         }
         return;
       }
@@ -154,7 +204,7 @@ export function Home({
         setView({ kind: "detail", id: entries[safeIndex].id });
       }
     },
-    { isActive: current.kind !== "edit" },
+    { isActive: current.kind !== "edit" && current.kind !== "confirm-delete" },
   );
 
   if (current.kind === "edit" && focused) {
@@ -171,9 +221,43 @@ export function Home({
     );
   }
 
+  if (current.kind === "confirm-delete" && focused) {
+    return (
+      <Frame footer="Enter/y delete  Esc/n cancel">
+        <Text color="yellow">{focused.name}</Text>
+        <Text dimColor>{TYPE_LABEL[focused.type]}</Text>
+        <Box marginTop={1}>
+          <Text>Delete this entry? This cannot be undone.</Text>
+        </Box>
+        <Box marginTop={1} gap={2}>
+          <Clickable
+            onClick={() => {
+              void confirmDelete(focused.id);
+            }}
+          >
+            <Text color="yellow">[ Delete ]</Text>
+          </Clickable>
+          <Clickable onClick={cancelDelete}>
+            <Text color="yellow">[ Cancel ]</Text>
+          </Clickable>
+        </Box>
+        {deleteError ? (
+          <Box marginTop={1}>
+            <Text color="red">{deleteError}</Text>
+          </Box>
+        ) : null}
+        {deleteBusy ? (
+          <Box marginTop={1}>
+            <Text dimColor>Writing vault…</Text>
+          </Box>
+        ) : null}
+      </Frame>
+    );
+  }
+
   if (focused) {
     return (
-      <Frame footer="c/click copy  e/click edit  Esc back  q quit">
+      <Frame footer="c/click copy  e/click edit  d/click delete  Esc back  q quit">
         <Text color="yellow">{focused.name}</Text>
         <Text dimColor>{TYPE_LABEL[focused.type]}</Text>
         <Box flexDirection="column" marginTop={1}>
@@ -189,6 +273,14 @@ export function Home({
           </Clickable>
           <Clickable onClick={() => setView({ kind: "edit", id: focused.id })}>
             <Text color="yellow">[ Edit ]</Text>
+          </Clickable>
+          <Clickable
+            onClick={() => {
+              setDeleteError(null);
+              setView({ kind: "confirm-delete", id: focused.id });
+            }}
+          >
+            <Text color="yellow">[ Delete ]</Text>
           </Clickable>
         </Box>
         {copyStatus ? (

@@ -12,6 +12,7 @@ import {
   backupVault,
   createVault,
   decryptPayload,
+  deleteEntry,
   encryptPayload,
   getVaultPath,
   loadVault,
@@ -249,6 +250,53 @@ describe("vault files", () => {
         url: "",
       }),
     ).toThrow(EntryNotFoundError);
+  });
+
+  it("deletes an entry and reloads without it", async () => {
+    const created = await createVault("master-key");
+    const withFirst = addEntry(created, {
+      type: "password",
+      name: "github",
+      username: "octo",
+      password: "hunter2",
+      url: "https://github.com",
+    });
+    const withBoth = addEntry(withFirst, {
+      type: "note",
+      name: "recovery",
+      body: "line one\nline two",
+    });
+    const keep = withBoth.payload.entries[1];
+    const removed = deleteEntry(withBoth, withBoth.payload.entries[0].id);
+    expect(removed.payload.entries).toHaveLength(1);
+    expect(removed.payload.entries[0]).toMatchObject({
+      id: keep.id,
+      createdAt: keep.createdAt,
+      type: "note",
+      name: "recovery",
+      body: "line one\nline two",
+    });
+    await saveVault(removed);
+
+    const raw = await readFile(getVaultPath(), "utf8");
+    expect(raw).not.toContain("github");
+    expect(raw).not.toContain("hunter2");
+    expect(raw).not.toContain("octo");
+
+    const loaded = await loadVault("master-key");
+    expect(loaded.payload.entries).toHaveLength(1);
+    expect(loaded.payload.entries[0]).toMatchObject({
+      id: keep.id,
+      createdAt: keep.createdAt,
+      type: "note",
+      name: "recovery",
+      body: "line one\nline two",
+    });
+  });
+
+  it("rejects deleting an unknown entry id", async () => {
+    const created = await createVault("master-key");
+    expect(() => deleteEntry(created, "missing")).toThrow(EntryNotFoundError);
   });
 
   it("copies the encrypted vault and restores it elsewhere", async () => {
