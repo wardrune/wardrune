@@ -10,6 +10,7 @@ import {
   backupVault,
   createVault,
   defaultBackupPath,
+  deleteEntry,
   loadVault,
   saveVault,
   updateEntry,
@@ -94,6 +95,11 @@ export function App() {
       onBackup={() => setScreen("backup")}
       onUpdate={async (id, fields) => {
         const next = updateEntry(session, id, fields);
+        await saveVault(next);
+        setSession(next);
+      }}
+      onDelete={async (id) => {
+        const next = deleteEntry(session, id);
         await saveVault(next);
         setSession(next);
       }}

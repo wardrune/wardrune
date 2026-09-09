@@ -345,3 +345,15 @@ export function updateEntry(
     payload: { entries },
   };
 }
+
+export function deleteEntry(session: VaultSession, id: string): VaultSession {
+  const index = session.payload.entries.findIndex((entry) => entry.id === id);
+  if (index === -1) {
+    throw new EntryNotFoundError();
+  }
+  const entries = session.payload.entries.filter((entry) => entry.id !== id);
+  return {
+    ...session,
+    payload: { entries },
+  };
+}
