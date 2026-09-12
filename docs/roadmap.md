@@ -19,7 +19,7 @@ Setup, unlock, typed entries, edit/delete on Home, clipboard copy, and encrypted
 ## Later
 
 - [x] CI: lint + typecheck + test — Biome, `tsc --noEmit`, Vitest on PR/push to `main`.
-- [ ] Auto-lock after idle — an unlocked TUI still holds the session until quit.
+- [x] Auto-lock after idle — an unlocked TUI still holds the session until quit.
 - [ ] TOTP on password entries — 2FA secrets are outside the current field set.
 - [ ] Tags or folders — three entry types exist; there is no grouping once search is not enough.
 - [ ] Import from other managers — filling a real vault still means typing entries one by one.
