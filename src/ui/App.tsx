@@ -4,6 +4,7 @@ import { Unlock } from "./Unlock.js";
 import { Home } from "./Home.js";
 import { AddEntry } from "./AddEntry.js";
 import { Backup } from "./Backup.js";
+import { Restore } from "./Restore.js";
 import { ChangeMasterPassword } from "./ChangeMasterPassword.js";
 import { enableMouseTracking, disableMouseTracking } from "./mouse.js";
 import { useIdleLock } from "./useIdleLock.js";
@@ -15,6 +16,7 @@ import {
   defaultBackupPath,
   deleteEntry,
   loadVault,
+  restoreVault,
   saveVault,
   updateEntry,
   vaultExists,
@@ -22,7 +24,7 @@ import {
 import { lockSession } from "../session.js";
 import type { VaultSession } from "../types.js";
 
-type Screen = "setup" | "unlock" | "home" | "add" | "backup" | "change-master";
+type Screen = "setup" | "unlock" | "home" | "add" | "backup" | "restore" | "change-master";
 
 export function App() {
   const [screen, setScreen] = useState<Screen>(vaultExists() ? "unlock" : "setup");
@@ -51,6 +53,7 @@ export function App() {
           setSession(created);
           setScreen("home");
         }}
+        onRestore={() => setScreen("restore")}
       />
     );
   }
@@ -62,6 +65,28 @@ export function App() {
           const unlocked = await loadVault(password);
           setSession(unlocked);
           setScreen("home");
+        }}
+        onRestore={() => setScreen("restore")}
+      />
+    );
+  }
+
+  if (screen === "restore") {
+    return (
+      <Restore
+        defaultPath={defaultBackupPath()}
+        overwrite={vaultExists()}
+        onCancel={() => {
+          if (session) {
+            setScreen("home");
+            return;
+          }
+          setScreen(vaultExists() ? "unlock" : "setup");
+        }}
+        onRestore={async (srcPath, { force }) => {
+          await restoreVault(srcPath, { force });
+          setSession(null);
+          setScreen("unlock");
         }}
       />
     );
@@ -116,6 +141,7 @@ export function App() {
       entries={session.payload.entries}
       onAdd={() => setScreen("add")}
       onBackup={() => setScreen("backup")}
+      onRestore={() => setScreen("restore")}
       onChangeMaster={() => setScreen("change-master")}
       onLock={lock}
       onUpdate={async (id, fields) => {
