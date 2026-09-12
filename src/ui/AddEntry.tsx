@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { Box, Text, useInput } from "ink";
+import { generatePassword } from "../password.js";
 import type { EntryFields, EntryType } from "../types.js";
+import { Action } from "./Action.js";
 import { Frame } from "./Frame.js";
 import { Field, TextInput } from "./TextInput.js";
 import { theme } from "./theme.js";
@@ -134,6 +136,14 @@ export function AddEntry({
     setError(null);
   };
 
+  const fillGeneratedPassword = () => {
+    if (busy || type !== "password") {
+      return;
+    }
+    setValue("password", generatePassword());
+    setField("password");
+  };
+
   const submit = async () => {
     if (busy) {
       return;
@@ -175,6 +185,10 @@ export function AddEntry({
       void submit();
       return;
     }
+    if (key.ctrl && input.toLowerCase() === "g") {
+      fillGeneratedPassword();
+      return;
+    }
     if (field === "type" && !lockType) {
       if (key.leftArrow || key.rightArrow) {
         cycleType(key.rightArrow ? 1 : -1);
@@ -197,7 +211,9 @@ export function AddEntry({
   const footer =
     type === "note"
       ? "Tab next  Enter newline  Ctrl+S save  Esc cancel"
-      : "Tab next  Enter save  Esc cancel";
+      : type === "password"
+        ? "Tab next  Enter save  Ctrl+G generate  Esc cancel"
+        : "Tab next  Enter save  Esc cancel";
 
   return (
     <Frame title={title.replace(/\.$/, "")} footer={footer}>
@@ -243,6 +259,11 @@ export function AddEntry({
           );
         })}
       </Box>
+      {type === "password" ? (
+        <Box marginTop={1} gap={2}>
+          <Action label="Generate" onClick={fillGeneratedPassword} />
+        </Box>
+      ) : null}
       {error ? (
         <Box marginTop={1}>
           <Text color={theme.danger}>{error}</Text>
