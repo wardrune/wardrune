@@ -127,9 +127,7 @@ export async function encryptPayload(
   password: string,
   saltBase64?: string,
 ): Promise<VaultEnvelope> {
-  const salt = saltBase64
-    ? Buffer.from(saltBase64, "base64")
-    : crypto.randomBytes(SALT_LENGTH);
+  const salt = saltBase64 ? Buffer.from(saltBase64, "base64") : crypto.randomBytes(SALT_LENGTH);
   const iv = crypto.randomBytes(IV_LENGTH);
   const key = await deriveKey(password, salt);
   const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
@@ -274,11 +272,7 @@ export async function loadVault(masterPassword: string): Promise<VaultSession> {
 }
 
 export async function saveVault(session: VaultSession): Promise<void> {
-  const envelope = await encryptPayload(
-    session.payload,
-    session.masterPassword,
-    session.salt,
-  );
+  const envelope = await encryptPayload(session.payload, session.masterPassword, session.salt);
   await writeEnvelope(envelope);
 }
 
@@ -324,11 +318,7 @@ export function addEntry(session: VaultSession, fields: EntryFields): VaultSessi
   };
 }
 
-export function updateEntry(
-  session: VaultSession,
-  id: string,
-  fields: EntryFields,
-): VaultSession {
+export function updateEntry(session: VaultSession, id: string, fields: EntryFields): VaultSession {
   const index = session.payload.entries.findIndex((entry) => entry.id === id);
   if (index === -1) {
     throw new EntryNotFoundError();

@@ -14,11 +14,7 @@ export function Action({
   variant?: ActionVariant;
 }) {
   const color =
-    variant === "danger"
-      ? theme.danger
-      : variant === "ghost"
-        ? undefined
-        : theme.accent;
+    variant === "danger" ? theme.danger : variant === "ghost" ? undefined : theme.accent;
 
   return (
     <Clickable onClick={onClick}>

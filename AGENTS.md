@@ -5,8 +5,12 @@ Local encrypted password manager TUI (Ink + React). Node 22+. ESM (`"type": "mod
 ## Commands
 
 - `npm test` — Vitest
-- `npm run dev` — run the TUI
+- `npm run lint` — Biome check (lint + format)
+- `npm run lint:fix` — Biome check with writes
+- `npm run typecheck` — `tsc --noEmit` including tests
+- `npm run ci` — lint + typecheck + test (what GitHub Actions runs)
 - `npm run build` — compile to `dist/`
+- `npm run dev` — run the TUI
 - `npm start` — run the compiled binary
 
 Needs an interactive TTY. Vault file lives at `$WARDRUNE_HOME/vault.json`, or `~/.wardrune/vault.json` if unset. Tests should set `WARDRUNE_HOME` to a temp dir.

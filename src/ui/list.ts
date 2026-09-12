@@ -58,20 +58,13 @@ export function visibleWindow(
   return { start, end };
 }
 
-export function listStatus(
-  selected: number,
-  total: number,
-  start: number,
-  end: number,
-): string {
+export function listStatus(selected: number, total: number, start: number, end: number): string {
   if (total === 0) {
     return "0 entries";
   }
   const position = Math.min(selected + 1, total);
   const range =
-    start === 0 && end === total
-      ? `${position}/${total}`
-      : `${start + 1}–${end} of ${total}`;
+    start === 0 && end === total ? `${position}/${total}` : `${start + 1}–${end} of ${total}`;
   const above = start > 0 ? "↑ " : "";
   const below = end < total ? " ↓" : "";
   return `${above}${range}${below}`.trim();

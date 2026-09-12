@@ -21,9 +21,7 @@ import type { VaultSession } from "../types.js";
 type Screen = "setup" | "unlock" | "home" | "add" | "backup";
 
 export function App() {
-  const [screen, setScreen] = useState<Screen>(
-    vaultExists() ? "unlock" : "setup",
-  );
+  const [screen, setScreen] = useState<Screen>(vaultExists() ? "unlock" : "setup");
   const [session, setSession] = useState<VaultSession | null>(null);
 
   useEffect(() => {

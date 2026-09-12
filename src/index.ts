@@ -3,15 +3,9 @@ import { createElement } from "react";
 import { render } from "ink";
 import { App } from "./ui/App.js";
 import { disableMouseTracking, installMouseStdin } from "./ui/mouse.js";
-import {
-  VaultExistsError,
-  backupVault,
-  defaultBackupPath,
-  restoreVault,
-} from "./vault.js";
+import { VaultExistsError, backupVault, defaultBackupPath, restoreVault } from "./vault.js";
 
-const USAGE =
-  "Usage: wardrune | wardrune backup [path] | wardrune restore [--force] <path>\n";
+const USAGE = "Usage: wardrune | wardrune backup [path] | wardrune restore [--force] <path>\n";
 
 const args = process.argv.slice(2);
 

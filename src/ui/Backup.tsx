@@ -44,9 +44,7 @@ export function Backup({
 
   return (
     <Frame title="Backup" footer="Enter copy  Esc cancel">
-      <Text dimColor>
-        Copy the encrypted vault. The master password is not in the file.
-      </Text>
+      <Text dimColor>Copy the encrypted vault. The master password is not in the file.</Text>
       <Box flexDirection="column" marginTop={1}>
         <Field label="path" active>
           <TextInput

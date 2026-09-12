@@ -4,11 +4,7 @@ import { Frame } from "./Frame.js";
 import { Field, TextInput } from "./TextInput.js";
 import { theme } from "./theme.js";
 
-export function Setup({
-  onCreated,
-}: {
-  onCreated: (password: string) => void | Promise<void>;
-}) {
+export function Setup({ onCreated }: { onCreated: (password: string) => void | Promise<void> }) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [field, setField] = useState<"password" | "confirm">("password");

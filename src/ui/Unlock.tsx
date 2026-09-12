@@ -4,11 +4,7 @@ import { Frame } from "./Frame.js";
 import { Field, TextInput } from "./TextInput.js";
 import { theme } from "./theme.js";
 
-export function Unlock({
-  onUnlock,
-}: {
-  onUnlock: (password: string) => void | Promise<void>;
-}) {
+export function Unlock({ onUnlock }: { onUnlock: (password: string) => void | Promise<void> }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

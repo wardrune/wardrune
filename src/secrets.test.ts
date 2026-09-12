@@ -112,9 +112,7 @@ describe("detail secret masking", () => {
     expect(JSON.stringify(maskedKey)).not.toContain(API_KEY);
 
     const maskedNote = detailFields(noteEntry(), false);
-    expect(maskedNote).toEqual([
-      { label: "body", value: "•••••\n••••", secret: true },
-    ]);
+    expect(maskedNote).toEqual([{ label: "body", value: "•••••\n••••", secret: true }]);
     expect(JSON.stringify(maskedNote)).not.toContain("alpha");
     expect(JSON.stringify(maskedNote)).not.toContain("beta");
 

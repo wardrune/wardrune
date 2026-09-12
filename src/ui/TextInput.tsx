@@ -23,7 +23,7 @@ export function TextInput({
       // without key.return — treat those as Enter too.
       if (key.return || input === "\r" || input === "\n") {
         if (multiline) {
-          onChange(value + "\n");
+          onChange(`${value}\n`);
           return;
         }
         onSubmit?.();

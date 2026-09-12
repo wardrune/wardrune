@@ -215,9 +215,7 @@ export function AddEntry({
               <Field key="type" label="type" active={field === "type"}>
                 <Text>
                   {field === "type" ? (
-                    <Text color={theme.accent}>
-                      ◂ {TYPE_LABEL[type]} ▸
-                    </Text>
+                    <Text color={theme.accent}>◂ {TYPE_LABEL[type]} ▸</Text>
                   ) : (
                     TYPE_LABEL[type]
                   )}

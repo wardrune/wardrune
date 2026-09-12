@@ -14,7 +14,9 @@ import {
 } from "./clipboard.js";
 import type { VaultEntry } from "./types.js";
 
-function passwordEntry(overrides: Partial<VaultEntry> = {}): VaultEntry {
+type PasswordEntry = Extract<VaultEntry, { type: "password" }>;
+
+function passwordEntry(overrides: Partial<Omit<PasswordEntry, "type">> = {}): PasswordEntry {
   return {
     id: "1",
     createdAt: "2026-01-01T00:00:00.000Z",
@@ -53,7 +55,7 @@ function mockSpawn(options: {
       queueMicrotask(() => {
         child.emit("error", failure);
       });
-      return child;
+      return child as unknown as ReturnType<SpawnLike>;
     }
 
     child.stdin = new Writable({
@@ -69,7 +71,7 @@ function mockSpawn(options: {
       });
     });
 
-    return child;
+    return child as unknown as ReturnType<SpawnLike>;
   };
 }
 

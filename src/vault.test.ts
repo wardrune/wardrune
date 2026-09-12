@@ -193,9 +193,7 @@ describe("vault files", () => {
 
   it("fails to load with the wrong master password", async () => {
     await createVault("master-key");
-    await expect(loadVault("nope")).rejects.toBeInstanceOf(
-      InvalidMasterPasswordError,
-    );
+    await expect(loadVault("nope")).rejects.toBeInstanceOf(InvalidMasterPasswordError);
   });
 
   it("updates an entry and reloads the change", async () => {
@@ -386,9 +384,7 @@ describe("vault files", () => {
       expect(kept.payload.entries).toEqual([]);
 
       await restoreVault(backup, { force: true });
-      await expect(loadVault("keep-me")).rejects.toBeInstanceOf(
-        InvalidMasterPasswordError,
-      );
+      await expect(loadVault("keep-me")).rejects.toBeInstanceOf(InvalidMasterPasswordError);
       const overwritten = await loadVault("other-key");
       expect(overwritten.payload.entries).toEqual([]);
     } finally {

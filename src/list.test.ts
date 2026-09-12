@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { VaultEntry } from "./types.js";
-import {
-  filterEntries,
-  listStatus,
-  visibleWindow,
-  windowSize,
-} from "./ui/list.js";
+import { filterEntries, listStatus, visibleWindow, windowSize } from "./ui/list.js";
 
 function entry(
   partial: Pick<VaultEntry, "id" | "name" | "type"> & Partial<VaultEntry>,

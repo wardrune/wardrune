@@ -9,13 +9,7 @@ import { Clickable } from "./mouse.js";
 import { AddEntry } from "./AddEntry.js";
 import { Field, TextInput } from "./TextInput.js";
 import { theme } from "./theme.js";
-import {
-  TYPE_LABEL,
-  filterEntries,
-  listStatus,
-  visibleWindow,
-  windowSize,
-} from "./list.js";
+import { TYPE_LABEL, filterEntries, listStatus, visibleWindow, windowSize } from "./list.js";
 
 type View =
   | { kind: "list" }
@@ -25,13 +19,7 @@ type View =
 
 type ListFocus = "filter" | "rows";
 
-function DetailRows({
-  entry,
-  revealed,
-}: {
-  entry: VaultEntry;
-  revealed: boolean;
-}) {
+function DetailRows({ entry, revealed }: { entry: VaultEntry; revealed: boolean }) {
   return (
     <>
       {detailFields(entry, revealed).map((row) => (
@@ -103,27 +91,24 @@ export function Home({
   const [listFocus, setListFocus] = useState<ListFocus>("rows");
 
   const focused =
-    view.kind === "list"
-      ? null
-      : (entries.find((entry) => entry.id === view.id) ?? null);
+    view.kind === "list" ? null : (entries.find((entry) => entry.id === view.id) ?? null);
   const current = focused ? view : { kind: "list" as const };
 
   const filtered = useMemo(() => filterEntries(entries, filter), [entries, filter]);
-  const safeIndex =
-    filtered.length === 0 ? 0 : Math.min(selected, filtered.length - 1);
+  const safeIndex = filtered.length === 0 ? 0 : Math.min(selected, filtered.length - 1);
   const size = windowSize(stdout?.rows);
   const { start, end } = visibleWindow(filtered.length, safeIndex, size);
   const visible = filtered.slice(start, end);
   const status = listStatus(safeIndex, filtered.length, start, end);
 
+  // Reset reveal when leaving detail or switching entries.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-run when view/entry changes
   useEffect(() => {
     setRevealed(false);
   }, [current.kind, focused?.id]);
 
   useEffect(() => {
-    setSelected((index) =>
-      filtered.length === 0 ? 0 : Math.min(index, filtered.length - 1),
-    );
+    setSelected((index) => (filtered.length === 0 ? 0 : Math.min(index, filtered.length - 1)));
   }, [filtered.length]);
 
   const copySecret = async (entry: VaultEntry) => {
@@ -253,9 +238,7 @@ export function Home({
         return;
       }
       if (key.downArrow) {
-        setSelected((index) =>
-          Math.min(Math.max(filtered.length - 1, 0), index + 1),
-        );
+        setSelected((index) => Math.min(Math.max(filtered.length - 1, 0), index + 1));
         return;
       }
       if (key.return && filtered[safeIndex]) {
@@ -346,14 +329,8 @@ export function Home({
               void copySecret(focused);
             }}
           />
-          <Action
-            label={revealLabel}
-            onClick={() => setRevealed((value) => !value)}
-          />
-          <Action
-            label="Edit"
-            onClick={() => setView({ kind: "edit", id: focused.id })}
-          />
+          <Action label={revealLabel} onClick={() => setRevealed((value) => !value)} />
+          <Action label="Edit" onClick={() => setView({ kind: "edit", id: focused.id })} />
           <Action
             label="Delete"
             variant="danger"
@@ -378,11 +355,7 @@ export function Home({
 
   const filterActive = listFocus === "filter";
   const statusLine =
-    entries.length === 0
-      ? undefined
-      : filter.trim()
-        ? `${status} · filter`
-        : status;
+    entries.length === 0 ? undefined : filter.trim() ? `${status} · filter` : status;
 
   return (
     <Frame
@@ -427,9 +400,7 @@ export function Home({
                   >
                     <Text color={active ? theme.accent : undefined} inverse={active}>
                       {active ? "› " : "  "}
-                      <Text dimColor={!active}>
-                        {TYPE_LABEL[entry.type].padEnd(4)}{" "}
-                      </Text>
+                      <Text dimColor={!active}>{TYPE_LABEL[entry.type].padEnd(4)} </Text>
                       {entry.name}
                     </Text>
                   </Clickable>

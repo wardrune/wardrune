@@ -13,8 +13,9 @@ type MouseHandler = (event: MouseEvent) => void;
 
 const handlers = new Set<MouseHandler>();
 
-const SGR_MOUSE_RE = /\x1b\[<(\d+);(\d+);(\d+)([Mm])/g;
-const INCOMPLETE_CSI = /\x1b\[(?:<(?:\d+(?:;\d+(?:;\d+)?)?)?)?$/;
+const ESC = "\u001b";
+const SGR_MOUSE_RE = new RegExp(`${ESC}\\[<(\\d+);(\\d+);(\\d+)([Mm])`, "g");
+const INCOMPLETE_CSI = new RegExp(`${ESC}\\[(?:<(?:\\d+(?:;\\d+(?:;\\d+)?)?)?)?$`);
 
 export function subscribeMouse(handler: MouseHandler): () => void {
   handlers.add(handler);
@@ -47,18 +48,15 @@ export function extractMouse(buffer: string): {
   }
 
   const events: MouseEvent[] = [];
-  const output = complete.replace(
-    SGR_MOUSE_RE,
-    (_match, btn, col, row, flag) => {
-      events.push({
-        x: Number(col) - 1,
-        y: Number(row) - 1,
-        button: parseButton(Number(btn)),
-        press: flag === "M",
-      });
-      return "";
-    },
-  );
+  const output = complete.replace(SGR_MOUSE_RE, (_match, btn, col, row, flag) => {
+    events.push({
+      x: Number(col) - 1,
+      y: Number(row) - 1,
+      button: parseButton(Number(btn)),
+      press: flag === "M",
+    });
+    return "";
+  });
 
   return { events, output, pending };
 }
@@ -130,13 +128,7 @@ export function useMouse(onEvent: MouseHandler, enabled = true): void {
   }, [enabled]);
 }
 
-export function Clickable({
-  onClick,
-  children,
-}: {
-  onClick: () => void;
-  children: ReactNode;
-}) {
+export function Clickable({ onClick, children }: { onClick: () => void; children: ReactNode }) {
   const ref = useRef<DOMElement>(null);
   useMouse((event) => {
     if (!event.press || event.button !== "left" || !ref.current) {
