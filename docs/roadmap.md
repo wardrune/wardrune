@@ -23,3 +23,7 @@ Setup, unlock, typed entries, edit/delete on Home, clipboard copy, and encrypted
 - [ ] Tags or folders — three entry types exist; there is no grouping once search is not enough.
 - [ ] Import from other managers — filling a real vault still means typing entries one by one.
 - [ ] Short README — there is no user-facing usage doc outside `AGENTS.md`.
+
+## Won't do
+
+- Full TUI end-to-end suite — vault crypto/persistence tests already cover the main risk; an Ink/PTY harness is brittle relative to app size. Revisit when interactive flows multiply (search, lock, restore-from-TUI).
