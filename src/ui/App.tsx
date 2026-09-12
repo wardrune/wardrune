@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Setup } from "./Setup.js";
 import { Unlock } from "./Unlock.js";
 import { Home } from "./Home.js";
 import { AddEntry } from "./AddEntry.js";
 import { Backup } from "./Backup.js";
 import { enableMouseTracking, disableMouseTracking } from "./mouse.js";
+import { useIdleLock } from "./useIdleLock.js";
 import {
   addEntry,
   backupVault,
@@ -24,6 +25,14 @@ type Screen = "setup" | "unlock" | "home" | "add" | "backup";
 export function App() {
   const [screen, setScreen] = useState<Screen>(vaultExists() ? "unlock" : "setup");
   const [session, setSession] = useState<VaultSession | null>(null);
+
+  const lock = useCallback(() => {
+    const next = lockSession();
+    setScreen(next.screen);
+    setSession(next.session);
+  }, []);
+
+  useIdleLock(session !== null, lock);
 
   useEffect(() => {
     enableMouseTracking();
@@ -59,12 +68,6 @@ export function App() {
   if (!session) {
     return null;
   }
-
-  const lock = () => {
-    const next = lockSession();
-    setScreen(next.screen);
-    setSession(next.session);
-  };
 
   if (screen === "add") {
     return (
