@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Box, Text, useInput, useApp, useStdout } from "ink";
 import type { EntryFields, VaultEntry } from "../types.js";
-import { secretFor, writeClipboard } from "../clipboard.js";
+import { CLIPBOARD_CLEAR_DELAY_MS, copyToClipboard, secretFor } from "../clipboard.js";
 import { detailFields } from "../secrets.js";
 import { Action } from "./Action.js";
 import { Frame } from "./Frame.js";
@@ -116,9 +116,18 @@ export function Home({
   const copySecret = async (entry: VaultEntry) => {
     const { label, value } = secretFor(entry);
     try {
-      await writeClipboard(value);
+      await copyToClipboard(value, {
+        onCleared: () => {
+          setCopyFailed(false);
+          setCopyStatus("clipboard cleared");
+        },
+        onError: () => {
+          setCopyFailed(true);
+          setCopyStatus("could not clear clipboard");
+        },
+      });
       setCopyFailed(false);
-      setCopyStatus(`copied ${label}`);
+      setCopyStatus(`copied ${label} · ${CLIPBOARD_CLEAR_DELAY_MS / 1000}s`);
     } catch {
       setCopyFailed(true);
       setCopyStatus("clipboard unavailable");
@@ -336,7 +345,7 @@ export function Home({
     return (
       <Frame
         title={focused.name}
-        footer={`c copy  r ${revealLabel.toLowerCase()}  e edit  d delete  l lock  Esc back  q quit`}
+        footer={`c copy (${CLIPBOARD_CLEAR_DELAY_MS / 1000}s)  r ${revealLabel.toLowerCase()}  e edit  d delete  l lock  Esc back  q quit`}
       >
         <Text dimColor>{TYPE_LABEL[focused.type]}</Text>
         <Box flexDirection="column" marginTop={1}>

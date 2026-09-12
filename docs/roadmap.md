@@ -10,7 +10,7 @@ Setup, unlock, typed entries, edit/delete on Home, clipboard copy, and encrypted
 ## Next
 
 - [ ] Generate a password on add/edit — reuse `AddEntry` so new logins do not require inventing secrets by hand.
-- [ ] Clear the clipboard after copy — the secret otherwise sits in the paste buffer until something else overwrites it.
+- [x] Clear the clipboard after copy — the secret otherwise sits in the paste buffer until something else overwrites it.
 - [ ] Restore from the TUI — backup already has a screen; recover-from-file today is CLI-only (`wardrune restore`).
 - [x] Page or scroll the home list — `Frame` clips overflow, so long vaults hide entries even after search.
 - [ ] Change the master password — re-seal with the same envelope; there is no path today without recreating the vault.

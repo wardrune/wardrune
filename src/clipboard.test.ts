@@ -4,10 +4,13 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Writable } from "node:stream";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  CLIPBOARD_CLEAR_DELAY_MS,
   ClipboardUnavailableError,
+  cancelScheduledClipboardClear,
   clipboardCommands,
+  copyToClipboard,
   secretFor,
   writeClipboard,
   type SpawnLike,
@@ -213,5 +216,122 @@ describe("writeClipboard", () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("copyToClipboard", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    cancelScheduledClipboardClear();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("writes the secret then overwrites the clipboard after the delay", async () => {
+    const writes: string[] = [];
+    const calls: SpawnCall[] = [];
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const debug = vi.spyOn(console, "debug").mockImplementation(() => {});
+    const onCleared = vi.fn();
+
+    await copyToClipboard("super-secret", {
+      platform: "darwin",
+      spawn: mockSpawn({ writes, calls }),
+      onCleared,
+    });
+
+    expect(writes).toEqual(["super-secret"]);
+    expect(onCleared).not.toHaveBeenCalled();
+    expect(JSON.stringify(calls)).not.toContain("super-secret");
+
+    await vi.advanceTimersByTimeAsync(CLIPBOARD_CLEAR_DELAY_MS - 1);
+    expect(writes).toEqual(["super-secret"]);
+    expect(onCleared).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(writes).toEqual(["super-secret", ""]);
+    expect(calls).toEqual([
+      { command: "pbcopy", args: [] },
+      { command: "pbcopy", args: [] },
+    ]);
+    expect(JSON.stringify(calls)).not.toContain("super-secret");
+    expect(onCleared).toHaveBeenCalledTimes(1);
+    expect(log).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalled();
+    expect(debug).not.toHaveBeenCalled();
+  });
+
+  it("resets the timer when copying again before the delay", async () => {
+    const writes: string[] = [];
+    const calls: SpawnCall[] = [];
+    const spawnFn = mockSpawn({ writes, calls });
+
+    await copyToClipboard("first-secret", {
+      platform: "darwin",
+      spawn: spawnFn,
+      delayMs: 1000,
+    });
+    await vi.advanceTimersByTimeAsync(600);
+    await copyToClipboard("second-secret", {
+      platform: "darwin",
+      spawn: spawnFn,
+      delayMs: 1000,
+    });
+    await vi.advanceTimersByTimeAsync(600);
+    expect(writes).toEqual(["first-secret", "second-secret"]);
+
+    await vi.advanceTimersByTimeAsync(400);
+    expect(writes).toEqual(["first-secret", "second-secret", ""]);
+    expect(JSON.stringify(calls)).not.toContain("first-secret");
+    expect(JSON.stringify(calls)).not.toContain("second-secret");
+  });
+
+  it("does not schedule a clear when the copy write fails", async () => {
+    const calls: SpawnCall[] = [];
+    const missing = Object.assign(new Error("not found"), { code: "ENOENT" });
+
+    await expect(
+      copyToClipboard("token", {
+        platform: "darwin",
+        spawn: mockSpawn({
+          writes: [],
+          calls,
+          failCommands: { pbcopy: missing },
+        }),
+      }),
+    ).rejects.toBeInstanceOf(ClipboardUnavailableError);
+
+    await vi.advanceTimersByTimeAsync(CLIPBOARD_CLEAR_DELAY_MS);
+    expect(calls).toEqual([{ command: "pbcopy", args: [] }]);
+  });
+
+  it("notifies onError when clearing the clipboard fails", async () => {
+    const writes: string[] = [];
+    const calls: SpawnCall[] = [];
+    let n = 0;
+    const spawnFn: SpawnLike = (command, args, options) => {
+      n += 1;
+      return mockSpawn({
+        writes,
+        calls,
+        failCommands: n === 2 ? { pbcopy: 1 } : undefined,
+      })(command, args, options);
+    };
+    const onError = vi.fn();
+
+    await copyToClipboard("token", {
+      platform: "darwin",
+      spawn: spawnFn,
+      onError,
+    });
+    await vi.advanceTimersByTimeAsync(CLIPBOARD_CLEAR_DELAY_MS);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(calls)).not.toContain("token");
   });
 });
