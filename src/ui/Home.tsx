@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Box, Text, useInput, useApp } from "ink";
 import type { EntryFields, EntryType, VaultEntry } from "../types.js";
 import { secretFor, writeClipboard } from "../clipboard.js";
+import { detailFields } from "../secrets.js";
 import { Frame } from "./Frame.js";
 import { Clickable } from "./mouse.js";
 import { AddEntry } from "./AddEntry.js";
@@ -18,25 +19,20 @@ const TYPE_LABEL: Record<EntryType, string> = {
   note: "note",
 };
 
-function DetailRows({ entry }: { entry: VaultEntry }) {
-  if (entry.type === "password") {
-    return (
-      <>
-        <DetailRow label="username" value={entry.username || "—"} />
-        <DetailRow label="password" value={entry.password} />
-        <DetailRow label="url" value={entry.url || "—"} />
-      </>
-    );
-  }
-  if (entry.type === "apiKey") {
-    return (
-      <>
-        <DetailRow label="key" value={entry.key} />
-        <DetailRow label="url" value={entry.url || "—"} />
-      </>
-    );
-  }
-  return <DetailRow label="body" value={entry.body || "—"} />;
+function DetailRows({
+  entry,
+  revealed,
+}: {
+  entry: VaultEntry;
+  revealed: boolean;
+}) {
+  return (
+    <>
+      {detailFields(entry, revealed).map((row) => (
+        <DetailRow key={row.label} label={row.label} value={row.value} />
+      ))}
+    </>
+  );
 }
 
 function DetailRow({ label, value }: { label: string; value: string }) {
@@ -95,6 +91,7 @@ export function Home({
   const [copyFailed, setCopyFailed] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [revealed, setRevealed] = useState(false);
 
   const focused =
     view.kind === "list"
@@ -102,6 +99,10 @@ export function Home({
       : (entries.find((entry) => entry.id === view.id) ?? null);
   const current = focused ? view : { kind: "list" as const };
   const safeIndex = entries.length === 0 ? 0 : Math.min(selected, entries.length - 1);
+
+  useEffect(() => {
+    setRevealed(false);
+  }, [current.kind, focused?.id]);
 
   const copySecret = async (entry: VaultEntry) => {
     const { label, value } = secretFor(entry);
@@ -172,6 +173,10 @@ export function Home({
       if (current.kind === "detail" && focused) {
         if (input === "c") {
           void copySecret(focused);
+          return;
+        }
+        if (input === "r") {
+          setRevealed((value) => !value);
           return;
         }
         if (input === "e") {
@@ -256,12 +261,13 @@ export function Home({
   }
 
   if (focused) {
+    const revealHint = revealed ? "r/click hide" : "r/click reveal";
     return (
-      <Frame footer="c/click copy  e/click edit  d/click delete  Esc back  q quit">
+      <Frame footer={`c/click copy  ${revealHint}  e/click edit  d/click delete  Esc back  q quit`}>
         <Text color="yellow">{focused.name}</Text>
         <Text dimColor>{TYPE_LABEL[focused.type]}</Text>
         <Box flexDirection="column" marginTop={1}>
-          <DetailRows entry={focused} />
+          <DetailRows entry={focused} revealed={revealed} />
         </Box>
         <Box marginTop={1} gap={2}>
           <Clickable
@@ -270,6 +276,9 @@ export function Home({
             }}
           >
             <Text color="yellow">[ Copy ]</Text>
+          </Clickable>
+          <Clickable onClick={() => setRevealed((value) => !value)}>
+            <Text color="yellow">{revealed ? "[ Hide ]" : "[ Reveal ]"}</Text>
           </Clickable>
           <Clickable onClick={() => setView({ kind: "edit", id: focused.id })}>
             <Text color="yellow">[ Edit ]</Text>

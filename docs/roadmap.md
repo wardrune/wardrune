@@ -5,7 +5,7 @@ Setup, unlock, typed entries, edit/delete on Home, clipboard copy, and encrypted
 ## Now
 
 - [ ] Search/filter the home list — ↑↓ through an unfiltered, overflow-clipped list does not scale past a handful of entries.
-- [ ] Mask secrets on detail until reveal — copy already works; password, key, and note body still print in full when an entry is opened.
+- [x] Mask secrets on detail until reveal — copy already works; password, key, and note body still print in full when an entry is opened.
 
 ## Next
 
