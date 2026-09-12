@@ -14,7 +14,7 @@ Setup, unlock, typed entries, edit/delete on Home, clipboard copy, and encrypted
 - [ ] Restore from the TUI — backup already has a screen; recover-from-file today is CLI-only (`wardrune restore`).
 - [x] Page or scroll the home list — `Frame` clips overflow, so long vaults hide entries even after search.
 - [ ] Change the master password — re-seal with the same envelope; there is no path today without recreating the vault.
-- [ ] Lock back to Unlock without quitting — `q` only exits; a shared terminal needs a lock that drops the session.
+- [x] Lock back to Unlock without quitting — `q` only exits; a shared terminal needs a lock that drops the session.
 
 ## Later
 
