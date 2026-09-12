@@ -3,6 +3,7 @@ import { Box, Text, useInput } from "ink";
 import type { EntryFields, EntryType } from "../types.js";
 import { Frame } from "./Frame.js";
 import { Field, TextInput } from "./TextInput.js";
+import { theme } from "./theme.js";
 
 const ENTRY_TYPES: EntryType[] = ["password", "apiKey", "note"];
 
@@ -199,12 +200,11 @@ export function AddEntry({
       : "Tab next  Enter save  Esc cancel";
 
   return (
-    <Frame footer={footer}>
-      <Text>{title}</Text>
+    <Frame title={title.replace(/\.$/, "")} footer={footer}>
       {lockType ? (
         <Box marginTop={1}>
           <Text dimColor>
-            type <Text color="yellow">{TYPE_LABEL[type]}</Text>
+            type <Text color={theme.accent}>{TYPE_LABEL[type]}</Text>
           </Text>
         </Box>
       ) : null}
@@ -215,7 +215,7 @@ export function AddEntry({
               <Field key="type" label="type" active={field === "type"}>
                 <Text>
                   {field === "type" ? (
-                    <Text color="yellow">
+                    <Text color={theme.accent}>
                       ◂ {TYPE_LABEL[type]} ▸
                     </Text>
                   ) : (
@@ -247,7 +247,7 @@ export function AddEntry({
       </Box>
       {error ? (
         <Box marginTop={1}>
-          <Text color="red">{error}</Text>
+          <Text color={theme.danger}>{error}</Text>
         </Box>
       ) : null}
       {busy ? (

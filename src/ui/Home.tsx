@@ -1,11 +1,21 @@
-import { useEffect, useState } from "react";
-import { Box, Text, useInput, useApp } from "ink";
-import type { EntryFields, EntryType, VaultEntry } from "../types.js";
+import { useEffect, useMemo, useState } from "react";
+import { Box, Text, useInput, useApp, useStdout } from "ink";
+import type { EntryFields, VaultEntry } from "../types.js";
 import { secretFor, writeClipboard } from "../clipboard.js";
 import { detailFields } from "../secrets.js";
+import { Action } from "./Action.js";
 import { Frame } from "./Frame.js";
 import { Clickable } from "./mouse.js";
 import { AddEntry } from "./AddEntry.js";
+import { Field, TextInput } from "./TextInput.js";
+import { theme } from "./theme.js";
+import {
+  TYPE_LABEL,
+  filterEntries,
+  listStatus,
+  visibleWindow,
+  windowSize,
+} from "./list.js";
 
 type View =
   | { kind: "list" }
@@ -13,11 +23,7 @@ type View =
   | { kind: "edit"; id: string }
   | { kind: "confirm-delete"; id: string };
 
-const TYPE_LABEL: Record<EntryType, string> = {
-  password: "pass",
-  apiKey: "api",
-  note: "note",
-};
+type ListFocus = "filter" | "rows";
 
 function DetailRows({
   entry,
@@ -85,6 +91,7 @@ export function Home({
   onDelete: (id: string) => void | Promise<void>;
 }) {
   const { exit } = useApp();
+  const { stdout } = useStdout();
   const [selected, setSelected] = useState(0);
   const [view, setView] = useState<View>({ kind: "list" });
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
@@ -92,17 +99,32 @@ export function Home({
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [revealed, setRevealed] = useState(false);
+  const [filter, setFilter] = useState("");
+  const [listFocus, setListFocus] = useState<ListFocus>("rows");
 
   const focused =
     view.kind === "list"
       ? null
       : (entries.find((entry) => entry.id === view.id) ?? null);
   const current = focused ? view : { kind: "list" as const };
-  const safeIndex = entries.length === 0 ? 0 : Math.min(selected, entries.length - 1);
+
+  const filtered = useMemo(() => filterEntries(entries, filter), [entries, filter]);
+  const safeIndex =
+    filtered.length === 0 ? 0 : Math.min(selected, filtered.length - 1);
+  const size = windowSize(stdout?.rows);
+  const { start, end } = visibleWindow(filtered.length, safeIndex, size);
+  const visible = filtered.slice(start, end);
+  const status = listStatus(safeIndex, filtered.length, start, end);
 
   useEffect(() => {
     setRevealed(false);
   }, [current.kind, focused?.id]);
+
+  useEffect(() => {
+    setSelected((index) =>
+      filtered.length === 0 ? 0 : Math.min(index, filtered.length - 1),
+    );
+  }, [filtered.length]);
 
   const copySecret = async (entry: VaultEntry) => {
     const { label, value } = secretFor(entry);
@@ -158,7 +180,7 @@ export function Home({
 
   useInput(
     (input, key) => {
-      if (input === "q") {
+      if (input === "q" && listFocus !== "filter") {
         exit();
         return;
       }
@@ -167,6 +189,18 @@ export function Home({
           setCopyStatus(null);
           setCopyFailed(false);
           setView({ kind: "list" });
+          return;
+        }
+        if (current.kind === "list") {
+          if (filter) {
+            setFilter("");
+            setSelected(0);
+            setListFocus("rows");
+            return;
+          }
+          if (listFocus === "filter") {
+            setListFocus("rows");
+          }
         }
         return;
       }
@@ -189,6 +223,19 @@ export function Home({
         }
         return;
       }
+      if (current.kind !== "list") {
+        return;
+      }
+      if (listFocus === "filter") {
+        if (key.tab || key.downArrow || key.return) {
+          setListFocus("rows");
+        }
+        return;
+      }
+      if (input === "/") {
+        setListFocus("filter");
+        return;
+      }
       if (input === "a") {
         onAdd();
         return;
@@ -198,15 +245,38 @@ export function Home({
         return;
       }
       if (key.upArrow) {
+        if (safeIndex === 0 && entries.length > 0) {
+          setListFocus("filter");
+          return;
+        }
         setSelected((index) => Math.max(0, index - 1));
         return;
       }
       if (key.downArrow) {
-        setSelected((index) => Math.min(Math.max(entries.length - 1, 0), index + 1));
+        setSelected((index) =>
+          Math.min(Math.max(filtered.length - 1, 0), index + 1),
+        );
         return;
       }
-      if (key.return && entries[safeIndex]) {
-        setView({ kind: "detail", id: entries[safeIndex].id });
+      if (key.return && filtered[safeIndex]) {
+        setView({ kind: "detail", id: filtered[safeIndex].id });
+        return;
+      }
+      if (
+        input &&
+        !key.ctrl &&
+        !key.meta &&
+        !key.upArrow &&
+        !key.downArrow &&
+        !key.leftArrow &&
+        !key.rightArrow &&
+        !key.tab &&
+        !key.return &&
+        !input.startsWith("[<")
+      ) {
+        setListFocus("filter");
+        setFilter((value) => value + input);
+        setSelected(0);
       }
     },
     { isActive: current.kind !== "edit" && current.kind !== "confirm-delete" },
@@ -228,27 +298,25 @@ export function Home({
 
   if (current.kind === "confirm-delete" && focused) {
     return (
-      <Frame footer="Enter/y delete  Esc/n cancel">
-        <Text color="yellow">{focused.name}</Text>
+      <Frame title="Delete entry" footer="Enter/y delete  Esc/n cancel">
+        <Text color={theme.accent}>{focused.name}</Text>
         <Text dimColor>{TYPE_LABEL[focused.type]}</Text>
         <Box marginTop={1}>
           <Text>Delete this entry? This cannot be undone.</Text>
         </Box>
         <Box marginTop={1} gap={2}>
-          <Clickable
+          <Action
+            label="Delete"
+            variant="danger"
             onClick={() => {
               void confirmDelete(focused.id);
             }}
-          >
-            <Text color="yellow">[ Delete ]</Text>
-          </Clickable>
-          <Clickable onClick={cancelDelete}>
-            <Text color="yellow">[ Cancel ]</Text>
-          </Clickable>
+          />
+          <Action label="Cancel" variant="ghost" onClick={cancelDelete} />
         </Box>
         {deleteError ? (
           <Box marginTop={1}>
-            <Text color="red">{deleteError}</Text>
+            <Text color={theme.danger}>{deleteError}</Text>
           </Box>
         ) : null}
         {deleteBusy ? (
@@ -261,43 +329,46 @@ export function Home({
   }
 
   if (focused) {
-    const revealHint = revealed ? "r/click hide" : "r/click reveal";
+    const revealLabel = revealed ? "Hide" : "Reveal";
     return (
-      <Frame footer={`c/click copy  ${revealHint}  e/click edit  d/click delete  Esc back  q quit`}>
-        <Text color="yellow">{focused.name}</Text>
+      <Frame
+        title={focused.name}
+        footer={`c copy  r ${revealLabel.toLowerCase()}  e edit  d delete  Esc back  q quit`}
+      >
         <Text dimColor>{TYPE_LABEL[focused.type]}</Text>
         <Box flexDirection="column" marginTop={1}>
           <DetailRows entry={focused} revealed={revealed} />
         </Box>
         <Box marginTop={1} gap={2}>
-          <Clickable
+          <Action
+            label="Copy"
             onClick={() => {
               void copySecret(focused);
             }}
-          >
-            <Text color="yellow">[ Copy ]</Text>
-          </Clickable>
-          <Clickable onClick={() => setRevealed((value) => !value)}>
-            <Text color="yellow">{revealed ? "[ Hide ]" : "[ Reveal ]"}</Text>
-          </Clickable>
-          <Clickable onClick={() => setView({ kind: "edit", id: focused.id })}>
-            <Text color="yellow">[ Edit ]</Text>
-          </Clickable>
-          <Clickable
+          />
+          <Action
+            label={revealLabel}
+            onClick={() => setRevealed((value) => !value)}
+          />
+          <Action
+            label="Edit"
+            onClick={() => setView({ kind: "edit", id: focused.id })}
+          />
+          <Action
+            label="Delete"
+            variant="danger"
             onClick={() => {
               setDeleteError(null);
               setView({ kind: "confirm-delete", id: focused.id });
             }}
-          >
-            <Text color="yellow">[ Delete ]</Text>
-          </Clickable>
+          />
         </Box>
         {copyStatus ? (
           <Box marginTop={1}>
             {copyFailed ? (
-              <Text color="red">{copyStatus}</Text>
+              <Text color={theme.danger}>{copyStatus}</Text>
             ) : (
-              <Text dimColor>{copyStatus}</Text>
+              <Text color={theme.success}>{copyStatus}</Text>
             )}
           </Box>
         ) : null}
@@ -305,39 +376,72 @@ export function Home({
     );
   }
 
+  const filterActive = listFocus === "filter";
+  const statusLine =
+    entries.length === 0
+      ? undefined
+      : filter.trim()
+        ? `${status} · filter`
+        : status;
+
   return (
-    <Frame footer="↑↓ move  Enter/click open  a add  b backup  q quit">
+    <Frame
+      title="Entries"
+      status={statusLine}
+      footer={
+        filterActive
+          ? "Type to filter  Tab/↓ list  Esc clear"
+          : "↑↓ move  / filter (a/b/q too)  Enter open  a add  b backup  q quit"
+      }
+    >
       {entries.length === 0 ? (
         <Text dimColor>No entries yet. Press a or click Add.</Text>
       ) : (
         <Box flexDirection="column">
-          {entries.map((entry, index) => {
-            const active = index === safeIndex;
-            return (
-              <Clickable
-                key={entry.id}
-                onClick={() => {
-                  setSelected(index);
-                  setView({ kind: "detail", id: entry.id });
-                }}
-              >
-                <Text color={active ? "yellow" : undefined} inverse={active}>
-                  {active ? "› " : "  "}
-                  <Text dimColor={!active}>{TYPE_LABEL[entry.type].padEnd(4)} </Text>
-                  {entry.name}
-                </Text>
-              </Clickable>
-            );
-          })}
+          <Field label="filter" active={filterActive}>
+            <TextInput
+              value={filter}
+              onChange={(value) => {
+                setFilter(value);
+                setSelected(0);
+              }}
+              focus={filterActive}
+              onSubmit={() => setListFocus("rows")}
+            />
+          </Field>
+          <Box flexDirection="column" marginTop={1}>
+            {filtered.length === 0 ? (
+              <Text dimColor>No matches.</Text>
+            ) : (
+              visible.map((entry, offset) => {
+                const index = start + offset;
+                const active = index === safeIndex && listFocus === "rows";
+                return (
+                  <Clickable
+                    key={entry.id}
+                    onClick={() => {
+                      setSelected(index);
+                      setListFocus("rows");
+                      setView({ kind: "detail", id: entry.id });
+                    }}
+                  >
+                    <Text color={active ? theme.accent : undefined} inverse={active}>
+                      {active ? "› " : "  "}
+                      <Text dimColor={!active}>
+                        {TYPE_LABEL[entry.type].padEnd(4)}{" "}
+                      </Text>
+                      {entry.name}
+                    </Text>
+                  </Clickable>
+                );
+              })
+            )}
+          </Box>
         </Box>
       )}
       <Box marginTop={1} gap={2}>
-        <Clickable onClick={onAdd}>
-          <Text color="yellow">[ Add ]</Text>
-        </Clickable>
-        <Clickable onClick={onBackup}>
-          <Text color="yellow">[ Backup ]</Text>
-        </Clickable>
+        <Action label="Add" onClick={onAdd} />
+        <Action label="Backup" variant="ghost" onClick={onBackup} />
       </Box>
     </Frame>
   );

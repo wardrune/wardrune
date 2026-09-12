@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Box, Text, useInput } from "ink";
 import { Frame } from "./Frame.js";
 import { Field, TextInput } from "./TextInput.js";
+import { theme } from "./theme.js";
 
 export function Setup({
   onCreated,
@@ -44,8 +45,7 @@ export function Setup({
   });
 
   return (
-    <Frame footer="Tab switch field  Enter create  Ctrl+C quit">
-      <Text>Create a master password.</Text>
+    <Frame title="Create vault" footer="Tab switch field  Enter create  Ctrl+C quit">
       <Text dimColor>If you forget it, the vault cannot be recovered.</Text>
       <Box flexDirection="column" marginTop={1} gap={0}>
         <Field label="password" active={field === "password"}>
@@ -77,7 +77,7 @@ export function Setup({
       </Box>
       {error ? (
         <Box marginTop={1}>
-          <Text color="red">{error}</Text>
+          <Text color={theme.danger}>{error}</Text>
         </Box>
       ) : null}
       {busy ? (

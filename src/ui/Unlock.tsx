@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Box, Text } from "ink";
 import { Frame } from "./Frame.js";
 import { Field, TextInput } from "./TextInput.js";
+import { theme } from "./theme.js";
 
 export function Unlock({
   onUnlock,
@@ -32,27 +33,24 @@ export function Unlock({
   };
 
   return (
-    <Frame footer="Enter unlock  Ctrl+C quit">
-      <Text>Unlock the vault.</Text>
-      <Box marginTop={1}>
-        <Field label="password" active>
-          <TextInput
-            value={password}
-            onChange={(value) => {
-              setPassword(value);
-              setError(null);
-            }}
-            mask
-            focus={!busy}
-            onSubmit={() => {
-              void submit();
-            }}
-          />
-        </Field>
-      </Box>
+    <Frame title="Unlock" footer="Enter unlock  Ctrl+C quit">
+      <Field label="password" active>
+        <TextInput
+          value={password}
+          onChange={(value) => {
+            setPassword(value);
+            setError(null);
+          }}
+          mask
+          focus={!busy}
+          onSubmit={() => {
+            void submit();
+          }}
+        />
+      </Field>
       {error ? (
         <Box marginTop={1}>
-          <Text color="red">{error}</Text>
+          <Text color={theme.danger}>{error}</Text>
         </Box>
       ) : null}
       {busy ? (

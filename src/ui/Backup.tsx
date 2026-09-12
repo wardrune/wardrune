@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Box, Text, useInput } from "ink";
 import { Frame } from "./Frame.js";
 import { Field, TextInput } from "./TextInput.js";
+import { theme } from "./theme.js";
 
 export function Backup({
   defaultPath,
@@ -42,10 +43,9 @@ export function Backup({
   });
 
   return (
-    <Frame footer="Enter copy  Esc cancel">
-      <Text>Copy the encrypted vault to a file.</Text>
+    <Frame title="Backup" footer="Enter copy  Esc cancel">
       <Text dimColor>
-        The master password is not in the file. A private GitHub repo is a valid place to keep it.
+        Copy the encrypted vault. The master password is not in the file.
       </Text>
       <Box flexDirection="column" marginTop={1}>
         <Field label="path" active>
@@ -64,7 +64,7 @@ export function Backup({
       </Box>
       {error ? (
         <Box marginTop={1}>
-          <Text color="red">{error}</Text>
+          <Text color={theme.danger}>{error}</Text>
         </Box>
       ) : null}
       {busy ? (

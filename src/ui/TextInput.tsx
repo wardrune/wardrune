@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Box, Text, useInput } from "ink";
+import { theme } from "./theme.js";
 
 export function TextInput({
   value,
@@ -18,7 +19,9 @@ export function TextInput({
 }) {
   useInput(
     (input, key) => {
-      if (key.return) {
+      // Mouse stdin PassThrough sometimes delivers Enter as raw \r/\n
+      // without key.return — treat those as Enter too.
+      if (key.return || input === "\r" || input === "\n") {
         if (multiline) {
           onChange(value + "\n");
           return;
@@ -56,7 +59,7 @@ export function TextInput({
   return (
     <Text>
       {shown}
-      {focus ? <Text color="yellow">█</Text> : null}
+      {focus ? <Text color={theme.accent}>█</Text> : null}
     </Text>
   );
 }
@@ -73,7 +76,7 @@ export function Field({
   return (
     <Box>
       <Box width={12}>
-        <Text color={active ? "yellow" : "gray"}>{label}</Text>
+        <Text color={active ? theme.accent : theme.label}>{label}</Text>
       </Box>
       <Box>{children}</Box>
     </Box>
