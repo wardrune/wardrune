@@ -16,6 +16,7 @@ import {
   updateEntry,
   vaultExists,
 } from "../vault.js";
+import { lockSession } from "../session.js";
 import type { VaultSession } from "../types.js";
 
 type Screen = "setup" | "unlock" | "home" | "add" | "backup";
@@ -59,6 +60,12 @@ export function App() {
     return null;
   }
 
+  const lock = () => {
+    const next = lockSession();
+    setScreen(next.screen);
+    setSession(next.session);
+  };
+
   if (screen === "add") {
     return (
       <AddEntry
@@ -91,6 +98,7 @@ export function App() {
       entries={session.payload.entries}
       onAdd={() => setScreen("add")}
       onBackup={() => setScreen("backup")}
+      onLock={lock}
       onUpdate={async (id, fields) => {
         const next = updateEntry(session, id, fields);
         await saveVault(next);

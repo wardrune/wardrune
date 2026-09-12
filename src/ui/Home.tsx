@@ -69,12 +69,14 @@ export function Home({
   entries,
   onAdd,
   onBackup,
+  onLock,
   onUpdate,
   onDelete,
 }: {
   entries: VaultEntry[];
   onAdd: () => void;
   onBackup: () => void;
+  onLock: () => void;
   onUpdate: (id: string, fields: EntryFields) => void | Promise<void>;
   onDelete: (id: string) => void | Promise<void>;
 }) {
@@ -152,6 +154,10 @@ export function Home({
       if (!focused || deleteBusy) {
         return;
       }
+      if (input === "l") {
+        onLock();
+        return;
+      }
       if (key.escape || input === "n") {
         cancelDelete();
         return;
@@ -165,6 +171,10 @@ export function Home({
 
   useInput(
     (input, key) => {
+      if (input === "l" && listFocus !== "filter") {
+        onLock();
+        return;
+      }
       if (input === "q" && listFocus !== "filter") {
         exit();
         return;
@@ -281,7 +291,7 @@ export function Home({
 
   if (current.kind === "confirm-delete" && focused) {
     return (
-      <Frame title="Delete entry" footer="Enter/y delete  Esc/n cancel">
+      <Frame title="Delete entry" footer="Enter/y delete  Esc/n cancel  l lock">
         <Text color={theme.accent}>{focused.name}</Text>
         <Text dimColor>{TYPE_LABEL[focused.type]}</Text>
         <Box marginTop={1}>
@@ -296,6 +306,16 @@ export function Home({
             }}
           />
           <Action label="Cancel" variant="ghost" onClick={cancelDelete} />
+          <Action
+            label="Lock"
+            variant="ghost"
+            onClick={() => {
+              if (deleteBusy) {
+                return;
+              }
+              onLock();
+            }}
+          />
         </Box>
         {deleteError ? (
           <Box marginTop={1}>
@@ -316,7 +336,7 @@ export function Home({
     return (
       <Frame
         title={focused.name}
-        footer={`c copy  r ${revealLabel.toLowerCase()}  e edit  d delete  Esc back  q quit`}
+        footer={`c copy  r ${revealLabel.toLowerCase()}  e edit  d delete  l lock  Esc back  q quit`}
       >
         <Text dimColor>{TYPE_LABEL[focused.type]}</Text>
         <Box flexDirection="column" marginTop={1}>
@@ -339,6 +359,7 @@ export function Home({
               setView({ kind: "confirm-delete", id: focused.id });
             }}
           />
+          <Action label="Lock" variant="ghost" onClick={onLock} />
         </Box>
         {copyStatus ? (
           <Box marginTop={1}>
@@ -364,7 +385,7 @@ export function Home({
       footer={
         filterActive
           ? "Type to filter  Tab/↓ list  Esc clear"
-          : "↑↓ move  / filter (a/b/q too)  Enter open  a add  b backup  q quit"
+          : "↑↓ move  / filter (a/b/l/q too)  Enter open  a add  b backup  l lock  q quit"
       }
     >
       {entries.length === 0 ? (
@@ -413,6 +434,7 @@ export function Home({
       <Box marginTop={1} gap={2}>
         <Action label="Add" onClick={onAdd} />
         <Action label="Backup" variant="ghost" onClick={onBackup} />
+        <Action label="Lock" variant="ghost" onClick={onLock} />
       </Box>
     </Frame>
   );
