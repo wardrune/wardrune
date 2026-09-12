@@ -99,12 +99,57 @@ function writeToProcess(
   });
 }
 
+export type ClipboardWriteOptions = {
+  platform?: NodeJS.Platform;
+  spawn?: SpawnLike;
+};
+
+export type ClipboardCopyOptions = ClipboardWriteOptions & {
+  delayMs?: number;
+  onCleared?: () => void;
+  onError?: () => void;
+};
+
+/** How long a copied secret stays in the paste buffer before we overwrite it. */
+export const CLIPBOARD_CLEAR_DELAY_MS = 30_000;
+
+let pendingClear: ReturnType<typeof setTimeout> | null = null;
+let clearSeq = 0;
+
+export function cancelScheduledClipboardClear(): void {
+  if (pendingClear !== null) {
+    clearTimeout(pendingClear);
+    pendingClear = null;
+  }
+}
+
+export function scheduleClipboardClear(options: ClipboardCopyOptions = {}): void {
+  cancelScheduledClipboardClear();
+  const seq = ++clearSeq;
+  const delayMs = options.delayMs ?? CLIPBOARD_CLEAR_DELAY_MS;
+  pendingClear = setTimeout(() => {
+    pendingClear = null;
+    void writeClipboard("", {
+      platform: options.platform,
+      spawn: options.spawn,
+    }).then(
+      () => {
+        if (seq === clearSeq) {
+          options.onCleared?.();
+        }
+      },
+      () => {
+        if (seq === clearSeq) {
+          options.onError?.();
+        }
+      },
+    );
+  }, delayMs);
+}
+
 export async function writeClipboard(
   text: string,
-  options: {
-    platform?: NodeJS.Platform;
-    spawn?: SpawnLike;
-  } = {},
+  options: ClipboardWriteOptions = {},
 ): Promise<void> {
   const spawnFn: SpawnLike = options.spawn ?? (spawn as SpawnLike);
   const candidates = clipboardCommands(options.platform ?? process.platform);
@@ -127,4 +172,17 @@ export async function writeClipboard(
     throw lastError;
   }
   throw new ClipboardUnavailableError();
+}
+
+/** Write a secret, then overwrite the clipboard after a short delay. */
+export async function copyToClipboard(
+  text: string,
+  options: ClipboardCopyOptions = {},
+): Promise<void> {
+  cancelScheduledClipboardClear();
+  await writeClipboard(text, {
+    platform: options.platform,
+    spawn: options.spawn,
+  });
+  scheduleClipboardClear(options);
 }
