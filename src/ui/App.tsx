@@ -4,11 +4,13 @@ import { Unlock } from "./Unlock.js";
 import { Home } from "./Home.js";
 import { AddEntry } from "./AddEntry.js";
 import { Backup } from "./Backup.js";
+import { ChangeMasterPassword } from "./ChangeMasterPassword.js";
 import { enableMouseTracking, disableMouseTracking } from "./mouse.js";
 import { useIdleLock } from "./useIdleLock.js";
 import {
   addEntry,
   backupVault,
+  changeMasterPassword,
   createVault,
   defaultBackupPath,
   deleteEntry,
@@ -20,7 +22,7 @@ import {
 import { lockSession } from "../session.js";
 import type { VaultSession } from "../types.js";
 
-type Screen = "setup" | "unlock" | "home" | "add" | "backup";
+type Screen = "setup" | "unlock" | "home" | "add" | "backup" | "change-master";
 
 export function App() {
   const [screen, setScreen] = useState<Screen>(vaultExists() ? "unlock" : "setup");
@@ -96,11 +98,25 @@ export function App() {
     );
   }
 
+  if (screen === "change-master") {
+    return (
+      <ChangeMasterPassword
+        onCancel={() => setScreen("home")}
+        onSave={async (currentPassword, newPassword) => {
+          const next = await changeMasterPassword(session, currentPassword, newPassword);
+          setSession(next);
+          setScreen("home");
+        }}
+      />
+    );
+  }
+
   return (
     <Home
       entries={session.payload.entries}
       onAdd={() => setScreen("add")}
       onBackup={() => setScreen("backup")}
+      onChangeMaster={() => setScreen("change-master")}
       onLock={lock}
       onUpdate={async (id, fields) => {
         const next = updateEntry(session, id, fields);

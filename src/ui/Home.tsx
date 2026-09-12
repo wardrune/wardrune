@@ -69,6 +69,7 @@ export function Home({
   entries,
   onAdd,
   onBackup,
+  onChangeMaster,
   onLock,
   onUpdate,
   onDelete,
@@ -76,6 +77,7 @@ export function Home({
   entries: VaultEntry[];
   onAdd: () => void;
   onBackup: () => void;
+  onChangeMaster: () => void;
   onLock: () => void;
   onUpdate: (id: string, fields: EntryFields) => void | Promise<void>;
   onDelete: (id: string) => void | Promise<void>;
@@ -248,6 +250,10 @@ export function Home({
         onBackup();
         return;
       }
+      if (input === "m") {
+        onChangeMaster();
+        return;
+      }
       if (key.upArrow) {
         if (safeIndex === 0 && entries.length > 0) {
           setListFocus("filter");
@@ -394,7 +400,7 @@ export function Home({
       footer={
         filterActive
           ? "Type to filter  Tab/↓ list  Esc clear"
-          : "↑↓ move  / filter (a/b/l/q too)  Enter open  a add  b backup  l lock  q quit"
+          : "↑↓ move  / filter (a/b/m/l/q too)  Enter open  a add  b backup  m master  l lock  q quit"
       }
     >
       {entries.length === 0 ? (
@@ -443,6 +449,7 @@ export function Home({
       <Box marginTop={1} gap={2}>
         <Action label="Add" onClick={onAdd} />
         <Action label="Backup" variant="ghost" onClick={onBackup} />
+        <Action label="Master" variant="ghost" onClick={onChangeMaster} />
         <Action label="Lock" variant="ghost" onClick={onLock} />
       </Box>
     </Frame>

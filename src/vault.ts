@@ -276,6 +276,30 @@ export async function saveVault(session: VaultSession): Promise<void> {
   await writeEnvelope(envelope);
 }
 
+/** Re-seal the vault under a new master password (new salt; same envelope format). */
+export async function changeMasterPassword(
+  session: VaultSession,
+  currentPassword: string,
+  newPassword: string,
+): Promise<VaultSession> {
+  if (!newPassword) {
+    throw new Error("Master password cannot be empty");
+  }
+  const current = Buffer.from(currentPassword);
+  const expected = Buffer.from(session.masterPassword);
+  if (current.length !== expected.length || !crypto.timingSafeEqual(current, expected)) {
+    throw new InvalidMasterPasswordError();
+  }
+
+  const envelope = await encryptPayload(session.payload, newPassword);
+  await writeEnvelope(envelope);
+  return {
+    masterPassword: newPassword,
+    salt: envelope.salt,
+    payload: session.payload,
+  };
+}
+
 export async function backupVault(destPath: string): Promise<string> {
   if (!vaultExists()) {
     throw new VaultMissingError();

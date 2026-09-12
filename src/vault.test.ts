@@ -10,6 +10,7 @@ import {
   VaultMissingError,
   addEntry,
   backupVault,
+  changeMasterPassword,
   createVault,
   decryptPayload,
   deleteEntry,
@@ -194,6 +195,64 @@ describe("vault files", () => {
   it("fails to load with the wrong master password", async () => {
     await createVault("master-key");
     await expect(loadVault("nope")).rejects.toBeInstanceOf(InvalidMasterPasswordError);
+  });
+
+  it("re-seals under a new master password", async () => {
+    const created = await createVault("old-master");
+    const withEntry = addEntry(created, {
+      type: "password",
+      name: "github",
+      username: "octo",
+      password: "hunter2",
+      url: "https://github.com",
+    });
+    await saveVault(withEntry);
+    const oldSalt = withEntry.salt;
+
+    const changed = await changeMasterPassword(withEntry, "old-master", "new-master");
+    expect(changed.masterPassword).toBe("new-master");
+    expect(changed.salt).not.toBe(oldSalt);
+    expect(changed.payload.entries).toHaveLength(1);
+    expect(changed.payload.entries[0]).toMatchObject({
+      type: "password",
+      name: "github",
+      username: "octo",
+      password: "hunter2",
+    });
+
+    const raw = await readFile(getVaultPath(), "utf8");
+    expect(raw).not.toContain("hunter2");
+    expect(raw).not.toContain("octo");
+    expect(raw).not.toContain("old-master");
+    expect(raw).not.toContain("new-master");
+
+    await expect(loadVault("old-master")).rejects.toBeInstanceOf(InvalidMasterPasswordError);
+    const loaded = await loadVault("new-master");
+    expect(loaded.salt).toBe(changed.salt);
+    expect(loaded.payload.entries).toHaveLength(1);
+    expect(loaded.payload.entries[0]).toMatchObject({
+      type: "password",
+      name: "github",
+      username: "octo",
+      password: "hunter2",
+      url: "https://github.com",
+    });
+  });
+
+  it("rejects change when the current password is wrong", async () => {
+    const created = await createVault("master-key");
+    await expect(changeMasterPassword(created, "wrong", "new-master")).rejects.toBeInstanceOf(
+      InvalidMasterPasswordError,
+    );
+    const loaded = await loadVault("master-key");
+    expect(loaded.payload.entries).toEqual([]);
+  });
+
+  it("rejects an empty new master password", async () => {
+    const created = await createVault("master-key");
+    await expect(changeMasterPassword(created, "master-key", "")).rejects.toThrow(
+      "Master password cannot be empty",
+    );
   });
 
   it("updates an entry and reloads the change", async () => {
