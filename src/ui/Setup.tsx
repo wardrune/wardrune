@@ -1,10 +1,17 @@
 import { useState } from "react";
 import { Box, Text, useInput } from "ink";
+import { Action } from "./Action.js";
 import { Frame } from "./Frame.js";
 import { Field, TextInput } from "./TextInput.js";
 import { theme } from "./theme.js";
 
-export function Setup({ onCreated }: { onCreated: (password: string) => void | Promise<void> }) {
+export function Setup({
+  onCreated,
+  onRestore,
+}: {
+  onCreated: (password: string) => void | Promise<void>;
+  onRestore: () => void;
+}) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [field, setField] = useState<"password" | "confirm">("password");
@@ -34,14 +41,24 @@ export function Setup({ onCreated }: { onCreated: (password: string) => void | P
     }
   };
 
-  useInput((_input, key) => {
+  useInput((input, key) => {
+    if (busy) {
+      return;
+    }
+    if (key.ctrl && input === "r") {
+      onRestore();
+      return;
+    }
     if (key.tab || key.downArrow || key.upArrow) {
       setField((current) => (current === "password" ? "confirm" : "password"));
     }
   });
 
   return (
-    <Frame title="Create vault" footer="Tab switch field  Enter create  Ctrl+C quit">
+    <Frame
+      title="Create vault"
+      footer="Tab switch field  Enter create  Ctrl+R restore  Ctrl+C quit"
+    >
       <Text dimColor>If you forget it, the vault cannot be recovered.</Text>
       <Box flexDirection="column" marginTop={1} gap={0}>
         <Field label="password" active={field === "password"}>
@@ -70,6 +87,17 @@ export function Setup({ onCreated }: { onCreated: (password: string) => void | P
             }}
           />
         </Field>
+      </Box>
+      <Box marginTop={1}>
+        <Action
+          label="Restore"
+          variant="ghost"
+          onClick={() => {
+            if (!busy) {
+              onRestore();
+            }
+          }}
+        />
       </Box>
       {error ? (
         <Box marginTop={1}>
