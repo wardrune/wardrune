@@ -1,6 +1,13 @@
 import { useMemo, useState } from "react";
 import { Box, Text, useInput } from "ink";
-import { generatePassword } from "../password.js";
+import {
+  DEFAULT_PASSWORD_CHARSET,
+  DEFAULT_PASSWORD_LENGTH,
+  cyclePasswordCharset,
+  cyclePasswordLength,
+  generatePassword,
+  type PasswordCharset,
+} from "../password.js";
 import type { EntryFields, EntryType } from "../types.js";
 import { Action } from "./Action.js";
 import { Frame } from "./Frame.js";
@@ -15,12 +22,21 @@ const TYPE_LABEL: Record<EntryType, string> = {
   note: "note",
 };
 
-type FieldName = "type" | "name" | "username" | "password" | "url" | "key" | "body";
+type FieldName =
+  | "type"
+  | "name"
+  | "username"
+  | "password"
+  | "length"
+  | "charset"
+  | "url"
+  | "key"
+  | "body";
 
 function fieldsForType(type: EntryType, lockType: boolean): FieldName[] {
   const rest: FieldName[] =
     type === "password"
-      ? ["name", "username", "password", "url"]
+      ? ["name", "username", "password", "length", "charset", "url"]
       : type === "apiKey"
         ? ["name", "key", "url"]
         : ["name", "body"];
@@ -116,6 +132,8 @@ export function AddEntry({
   const [values, setValues] = useState(() =>
     initial ? valuesFromInitial(initial) : emptyValues("password"),
   );
+  const [genLength, setGenLength] = useState(DEFAULT_PASSWORD_LENGTH);
+  const [genCharset, setGenCharset] = useState<PasswordCharset>(DEFAULT_PASSWORD_CHARSET);
   const fields = useMemo(() => fieldsForType(type, lockType), [type, lockType]);
   const [field, setField] = useState<FieldName>(fields[0]);
   const [error, setError] = useState<string | null>(null);
@@ -140,7 +158,7 @@ export function AddEntry({
     if (busy || type !== "password") {
       return;
     }
-    setValue("password", generatePassword());
+    setValue("password", generatePassword(genLength, genCharset));
     setField("password");
   };
 
@@ -189,11 +207,20 @@ export function AddEntry({
       fillGeneratedPassword();
       return;
     }
-    if (field === "type" && !lockType) {
-      if (key.leftArrow || key.rightArrow) {
-        cycleType(key.rightArrow ? 1 : -1);
+    if (key.leftArrow || key.rightArrow) {
+      const direction = key.rightArrow ? 1 : -1;
+      if (field === "type" && !lockType) {
+        cycleType(direction);
         return;
       }
+      if (field === "length") {
+        setGenLength((current) => cyclePasswordLength(current, direction));
+        return;
+      }
+      if (field === "charset") {
+        setGenCharset((current) => cyclePasswordCharset(current, direction));
+      }
+      return;
     }
     if (key.tab) {
       cycle(key.shift ? -1 : 1);
@@ -212,7 +239,7 @@ export function AddEntry({
     type === "note"
       ? "Tab next  Enter newline  Ctrl+S save  Esc cancel"
       : type === "password"
-        ? "Tab next  Enter save  Ctrl+G generate  Esc cancel"
+        ? "Tab next  ←→ length/charset  Ctrl+G generate  Esc cancel"
         : "Tab next  Enter save  Esc cancel";
 
   return (
@@ -226,16 +253,17 @@ export function AddEntry({
       ) : null}
       <Box flexDirection="column" marginTop={1}>
         {fields.map((name) => {
-          if (name === "type") {
+          if (name === "type" || name === "length" || name === "charset") {
+            const value =
+              name === "type"
+                ? TYPE_LABEL[type]
+                : name === "length"
+                  ? String(genLength)
+                  : genCharset;
+            const active = field === name;
             return (
-              <Field key="type" label="type" active={field === "type"}>
-                <Text>
-                  {field === "type" ? (
-                    <Text color={theme.accent}>◂ {TYPE_LABEL[type]} ▸</Text>
-                  ) : (
-                    TYPE_LABEL[type]
-                  )}
-                </Text>
+              <Field key={name} label={name} active={active}>
+                <Text>{active ? <Text color={theme.accent}>◂ {value} ▸</Text> : value}</Text>
               </Field>
             );
           }
