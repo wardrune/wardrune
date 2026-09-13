@@ -1,11 +1,12 @@
 # Roadmap
 
-Setup, unlock, typed entries, edit/delete on Home, clipboard copy, and encrypted backup/restore already work. Envelope stays AES-256-GCM + scrypt.
+Setup, unlock, typed entries, edit/delete on Home, search, scroll, masked secrets, clipboard copy (auto-clear), password generate, lock, idle auto-lock, change master password, CI, encrypted backup/restore (CLI), and a short README already work. Envelope stays AES-256-GCM + scrypt.
 
 ## Now
 
 - [x] Search/filter the home list — ↑↓ through an unfiltered, overflow-clipped list does not scale past a handful of entries.
 - [x] Mask secrets on detail until reveal — copy already works; password, key, and note body still print in full when an entry is opened.
+- [ ] Restore from the TUI — backup already has a screen; recover-from-file today is CLI-only (`wardrune restore`).
 
 ## Next
 
@@ -15,16 +16,19 @@ Setup, unlock, typed entries, edit/delete on Home, clipboard copy, and encrypted
 - [x] Page or scroll the home list — `Frame` clips overflow, so long vaults hide entries even after search.
 - [x] Change the master password — re-seal with the same envelope; there is no path today without recreating the vault.
 - [x] Lock back to Unlock without quitting — `q` only exits; a shared terminal needs a lock that drops the session.
+- [ ] Password generation options — length and charset on add/edit; today generate uses fixed defaults.
+- [ ] Export entries — encrypted or plain export for migration without one-by-one retyping.
+- [ ] Favorite / pin entries — keep important rows at the top of the home list once search alone is not enough.
 
 ## Later
 
 - [x] CI: lint + typecheck + test — Biome, `tsc --noEmit`, Vitest on PR/push to `main`.
 - [x] Auto-lock after idle — an unlocked TUI still holds the session until quit.
+- [x] Short README — user-facing usage at repo root (`README.md`); contributor notes stay in `AGENTS.md`.
 - [ ] TOTP on password entries — 2FA secrets are outside the current field set.
 - [ ] Tags or folders — three entry types exist; there is no grouping once search is not enough.
 - [ ] Import from other managers — filling a real vault still means typing entries one by one.
-- [ ] Short README — there is no user-facing usage doc outside `AGENTS.md`.
 
 ## Won't do
 
-- Full TUI end-to-end suite — vault crypto/persistence tests already cover the main risk; an Ink/PTY harness is brittle relative to app size. Revisit when interactive flows multiply (search, lock, restore-from-TUI).
+- Full TUI end-to-end suite — vault crypto/persistence tests already cover the main risk; an Ink/PTY harness is brittle relative to app size. Revisit when interactive flows multiply (restore-from-TUI, export).

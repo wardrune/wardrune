@@ -1,0 +1,40 @@
+# Wardrune
+
+Local encrypted password manager TUI (Ink + React). Vaults use AES-256-GCM with scrypt; secrets stay on disk only inside the sealed envelope.
+
+## Requirements
+
+- Node.js 22+
+
+## Install & run
+
+```bash
+npm install
+npm run build
+npm start          # or: npm run dev
+```
+
+The binary is `wardrune` after build (`dist/index.js`). Needs an interactive TTY.
+
+## Vault location
+
+- `$WARDRUNE_HOME/vault.json` when set
+- otherwise `~/.wardrune/vault.json`
+
+Idle auto-lock defaults to 5 minutes; override with `WARDRUNE_IDLE_LOCK_MS` (milliseconds).
+
+## CLI
+
+```bash
+wardrune                      # open the TUI
+wardrune backup [path]       # write an encrypted vault copy
+wardrune restore [--force] <path>
+```
+
+Backup files are encrypted the same way as the live vault. The master password is not stored in the backup.
+
+## In the TUI
+
+After setup or unlock: browse and search entries, add/edit/delete, copy secrets (clipboard clears after 30s), generate passwords on add/edit, backup, change the master password, or lock without quitting.
+
+See [docs/roadmap.md](docs/roadmap.md) for what’s next.
