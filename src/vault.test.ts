@@ -2,6 +2,7 @@ import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { generatePassword } from "./password.js";
 import {
   EntryNotFoundError,
   InvalidMasterPasswordError,
@@ -155,6 +156,29 @@ describe("vault files", () => {
       username: "octo",
       password: "hunter2",
       url: "https://github.com",
+    });
+  });
+
+  it("keeps a generated password inside the envelope", async () => {
+    const created = await createVault("master-key");
+    const password = generatePassword(24, "alnum");
+    const withEntry = addEntry(created, {
+      type: "password",
+      name: "generated",
+      username: "ada",
+      password,
+      url: "",
+    });
+    await saveVault(withEntry);
+
+    const raw = await readFile(getVaultPath(), "utf8");
+    expect(raw).not.toContain(password);
+
+    const loaded = await loadVault("master-key");
+    expect(loaded.payload.entries[0]).toMatchObject({
+      type: "password",
+      name: "generated",
+      password,
     });
   });
 

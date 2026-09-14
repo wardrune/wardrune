@@ -16,7 +16,7 @@ Setup, unlock, typed entries, edit/delete on Home, search, scroll, masked secret
 - [x] Page or scroll the home list — `Frame` clips overflow, so long vaults hide entries even after search.
 - [x] Change the master password — re-seal with the same envelope; there is no path today without recreating the vault.
 - [x] Lock back to Unlock without quitting — `q` only exits; a shared terminal needs a lock that drops the session.
-- [ ] Password generation options — length and charset on add/edit; today generate uses fixed defaults.
+- [x] Password generation options — length and charset on add/edit; today generate uses fixed defaults.
 - [ ] Export entries — encrypted or plain export for migration without one-by-one retyping.
 - [ ] Favorite / pin entries — keep important rows at the top of the home list once search alone is not enough.
 
