@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { VaultEntry } from "./types.js";
-import { filterEntries, listStatus, visibleWindow, windowSize } from "./ui/list.js";
+import {
+  filterEntries,
+  listedEntries,
+  listStatus,
+  sortPinnedFirst,
+  visibleWindow,
+  windowSize,
+} from "./ui/list.js";
 
 function entry(
   partial: Pick<VaultEntry, "id" | "name" | "type"> & Partial<VaultEntry>,
@@ -14,6 +21,7 @@ function entry(
       password: partial.password ?? "x",
       url: partial.url ?? "",
       createdAt: partial.createdAt ?? "2020-01-01T00:00:00.000Z",
+      ...(partial.pinned ? { pinned: true } : {}),
     };
   }
   if (partial.type === "apiKey") {
@@ -24,6 +32,7 @@ function entry(
       key: partial.key ?? "k",
       url: partial.url ?? "",
       createdAt: partial.createdAt ?? "2020-01-01T00:00:00.000Z",
+      ...(partial.pinned ? { pinned: true } : {}),
     };
   }
   return {
@@ -32,6 +41,7 @@ function entry(
     name: partial.name,
     body: partial.body ?? "body",
     createdAt: partial.createdAt ?? "2020-01-01T00:00:00.000Z",
+    ...(partial.pinned ? { pinned: true } : {}),
   };
 }
 
@@ -87,6 +97,35 @@ describe("filterEntries", () => {
     expect(filterEntries(rich, "milk").map((e) => e.id)).toEqual(["3"]);
     expect(filterEntries(rich, "s3cret")).toEqual([]);
     expect(filterEntries(rich, "sk-live")).toEqual([]);
+  });
+});
+
+describe("sortPinnedFirst", () => {
+  it("keeps original order when nothing is pinned", () => {
+    expect(sortPinnedFirst(sample).map((e) => e.id)).toEqual(["1", "2", "3", "4"]);
+  });
+
+  it("lifts pinned rows without shuffling the rest", () => {
+    const mixed: VaultEntry[] = [
+      entry({ id: "1", name: "GitHub", type: "password" }),
+      entry({ id: "2", name: "OpenAI", type: "apiKey", pinned: true }),
+      entry({ id: "3", name: "Shopping", type: "note" }),
+      entry({ id: "4", name: "gitlab", type: "password", pinned: true }),
+    ];
+    expect(sortPinnedFirst(mixed).map((e) => e.id)).toEqual(["2", "4", "1", "3"]);
+  });
+});
+
+describe("listedEntries", () => {
+  it("filters then pins matches at the top", () => {
+    const mixed: VaultEntry[] = [
+      entry({ id: "1", name: "GitHub", type: "password" }),
+      entry({ id: "2", name: "OpenAI", type: "apiKey", pinned: true }),
+      entry({ id: "3", name: "Shopping", type: "note" }),
+      entry({ id: "4", name: "gitlab", type: "password", pinned: true }),
+    ];
+    expect(listedEntries(mixed, "git").map((e) => e.id)).toEqual(["4", "1"]);
+    expect(listedEntries(mixed, "").map((e) => e.id)).toEqual(["2", "4", "1", "3"]);
   });
 });
 

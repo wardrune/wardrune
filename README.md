@@ -35,6 +35,6 @@ Backup files are encrypted the same way as the live vault. The master password i
 
 ## In the TUI
 
-After setup or unlock: browse and search entries, add/edit/delete, copy secrets (clipboard clears after 30s), generate passwords on add/edit (length and charset), backup, change the master password, or lock without quitting.
+After setup or unlock: browse, search, and pin entries (pinned rows stay at the top of the home list), add/edit/delete, copy secrets (clipboard clears after 30s), generate passwords on add/edit (length and charset), backup, change the master password, or lock without quitting.
 
 See [docs/roadmap.md](docs/roadmap.md) for what’s next.

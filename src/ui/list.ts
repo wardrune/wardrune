@@ -38,6 +38,29 @@ export function filterEntries(entries: VaultEntry[], query: string): VaultEntry[
   return entries.filter((entry) => searchableText(entry).includes(needle));
 }
 
+export function isPinned(entry: VaultEntry): boolean {
+  return entry.pinned === true;
+}
+
+/** Pinned rows first; relative order inside each group is unchanged. */
+export function sortPinnedFirst(entries: VaultEntry[]): VaultEntry[] {
+  const pinned: VaultEntry[] = [];
+  const rest: VaultEntry[] = [];
+  for (const entry of entries) {
+    if (isPinned(entry)) {
+      pinned.push(entry);
+    } else {
+      rest.push(entry);
+    }
+  }
+  return [...pinned, ...rest];
+}
+
+/** Filter, then pin-sort — Home list order. */
+export function listedEntries(entries: VaultEntry[], query: string): VaultEntry[] {
+  return sortPinnedFirst(filterEntries(entries, query));
+}
+
 /** Inclusive start, exclusive end — keeps `selected` inside the window. */
 export function visibleWindow(
   total: number,

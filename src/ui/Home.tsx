@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Box, Text, useInput, useApp, useStdout } from "ink";
 import type { EntryFields, VaultEntry } from "../types.js";
 import { CLIPBOARD_CLEAR_DELAY_MS, copyToClipboard, secretFor } from "../clipboard.js";
@@ -9,7 +9,14 @@ import { Clickable } from "./mouse.js";
 import { AddEntry } from "./AddEntry.js";
 import { Field, TextInput } from "./TextInput.js";
 import { theme } from "./theme.js";
-import { TYPE_LABEL, filterEntries, listStatus, visibleWindow, windowSize } from "./list.js";
+import {
+  TYPE_LABEL,
+  isPinned,
+  listedEntries,
+  listStatus,
+  visibleWindow,
+  windowSize,
+} from "./list.js";
 
 type View =
   | { kind: "list" }
@@ -74,6 +81,7 @@ export function Home({
   onLock,
   onUpdate,
   onDelete,
+  onTogglePin,
 }: {
   entries: VaultEntry[];
   onAdd: () => void;
@@ -83,6 +91,7 @@ export function Home({
   onLock: () => void;
   onUpdate: (id: string, fields: EntryFields) => void | Promise<void>;
   onDelete: (id: string) => void | Promise<void>;
+  onTogglePin: (id: string) => void | Promise<void>;
 }) {
   const { exit } = useApp();
   const { stdout } = useStdout();
@@ -95,12 +104,13 @@ export function Home({
   const [revealed, setRevealed] = useState(false);
   const [filter, setFilter] = useState("");
   const [listFocus, setListFocus] = useState<ListFocus>("rows");
+  const followId = useRef<string | null>(null);
 
   const focused =
     view.kind === "list" ? null : (entries.find((entry) => entry.id === view.id) ?? null);
   const current = focused ? view : { kind: "list" as const };
 
-  const filtered = useMemo(() => filterEntries(entries, filter), [entries, filter]);
+  const filtered = useMemo(() => listedEntries(entries, filter), [entries, filter]);
   const safeIndex = filtered.length === 0 ? 0 : Math.min(selected, filtered.length - 1);
   const size = windowSize(stdout?.rows);
   const { start, end } = visibleWindow(filtered.length, safeIndex, size);
@@ -116,6 +126,18 @@ export function Home({
   useEffect(() => {
     setSelected((index) => (filtered.length === 0 ? 0 : Math.min(index, filtered.length - 1)));
   }, [filtered.length]);
+
+  useEffect(() => {
+    const id = followId.current;
+    if (!id) {
+      return;
+    }
+    followId.current = null;
+    const index = filtered.findIndex((entry) => entry.id === id);
+    if (index >= 0) {
+      setSelected(index);
+    }
+  }, [filtered]);
 
   const copySecret = async (entry: VaultEntry) => {
     const { label, value } = secretFor(entry);
@@ -152,6 +174,11 @@ export function Home({
     } finally {
       setDeleteBusy(false);
     }
+  };
+
+  const togglePin = (entry: VaultEntry) => {
+    followId.current = entry.id;
+    void onTogglePin(entry.id);
   };
 
   const cancelDelete = () => {
@@ -225,6 +252,10 @@ export function Home({
           setView({ kind: "edit", id: focused.id });
           return;
         }
+        if (input === "p") {
+          togglePin(focused);
+          return;
+        }
         if (input === "d") {
           setDeleteError(null);
           setView({ kind: "confirm-delete", id: focused.id });
@@ -258,6 +289,13 @@ export function Home({
       }
       if (input === "m") {
         onChangeMaster();
+        return;
+      }
+      if (input === "p") {
+        const entry = filtered[safeIndex];
+        if (entry) {
+          togglePin(entry);
+        }
         return;
       }
       if (key.upArrow) {
@@ -357,9 +395,12 @@ export function Home({
     return (
       <Frame
         title={focused.name}
-        footer={`c copy (${CLIPBOARD_CLEAR_DELAY_MS / 1000}s)  r ${revealLabel.toLowerCase()}  e edit  d delete  l lock  Esc back  q quit`}
+        footer={`c copy (${CLIPBOARD_CLEAR_DELAY_MS / 1000}s)  r ${revealLabel.toLowerCase()}  e edit  p ${isPinned(focused) ? "unpin" : "pin"}  d delete  l lock  Esc back  q quit`}
       >
-        <Text dimColor>{TYPE_LABEL[focused.type]}</Text>
+        <Text dimColor>
+          {TYPE_LABEL[focused.type]}
+          {isPinned(focused) ? " · pinned" : ""}
+        </Text>
         <Box flexDirection="column" marginTop={1}>
           <DetailRows entry={focused} revealed={revealed} />
         </Box>
@@ -372,6 +413,11 @@ export function Home({
           />
           <Action label={revealLabel} onClick={() => setRevealed((value) => !value)} />
           <Action label="Edit" onClick={() => setView({ kind: "edit", id: focused.id })} />
+          <Action
+            label={isPinned(focused) ? "Unpin" : "Pin"}
+            variant="ghost"
+            onClick={() => togglePin(focused)}
+          />
           <Action
             label="Delete"
             variant="danger"
@@ -396,6 +442,7 @@ export function Home({
   }
 
   const filterActive = listFocus === "filter";
+  const selectedEntry = filtered[safeIndex];
   const statusLine =
     entries.length === 0 ? undefined : filter.trim() ? `${status} · filter` : status;
 
@@ -406,7 +453,7 @@ export function Home({
       footer={
         filterActive
           ? "Type to filter  Tab/↓ list  Esc clear"
-          : "↑↓ move  / filter (a/b/r/m/l/q too)  Enter open  a add  b backup  r restore  m master  l lock  q quit"
+          : "↑↓ move  / filter (a/b/r/m/p/l/q too)  Enter open  p pin  a add  b backup  r restore  m master  l lock  q quit"
       }
     >
       {entries.length === 0 ? (
@@ -431,21 +478,38 @@ export function Home({
               visible.map((entry, offset) => {
                 const index = start + offset;
                 const active = index === safeIndex && listFocus === "rows";
+                const pinned = isPinned(entry);
                 return (
-                  <Clickable
-                    key={entry.id}
-                    onClick={() => {
-                      setSelected(index);
-                      setListFocus("rows");
-                      setView({ kind: "detail", id: entry.id });
-                    }}
-                  >
-                    <Text color={active ? theme.accent : undefined} inverse={active}>
-                      {active ? "› " : "  "}
-                      <Text dimColor={!active}>{TYPE_LABEL[entry.type].padEnd(4)} </Text>
-                      {entry.name}
-                    </Text>
-                  </Clickable>
+                  <Box key={entry.id}>
+                    <Clickable
+                      onClick={() => {
+                        setSelected(index);
+                        setListFocus("rows");
+                        togglePin(entry);
+                      }}
+                    >
+                      <Text
+                        color={active || pinned ? theme.accent : undefined}
+                        inverse={active}
+                        dimColor={!active && !pinned}
+                      >
+                        {pinned ? "* " : "  "}
+                      </Text>
+                    </Clickable>
+                    <Clickable
+                      onClick={() => {
+                        setSelected(index);
+                        setListFocus("rows");
+                        setView({ kind: "detail", id: entry.id });
+                      }}
+                    >
+                      <Text color={active ? theme.accent : undefined} inverse={active}>
+                        {active ? "› " : "  "}
+                        <Text dimColor={!active}>{TYPE_LABEL[entry.type].padEnd(4)} </Text>
+                        {entry.name}
+                      </Text>
+                    </Clickable>
+                  </Box>
                 );
               })
             )}
@@ -454,6 +518,16 @@ export function Home({
       )}
       <Box marginTop={1} gap={2}>
         <Action label="Add" onClick={onAdd} />
+        {selectedEntry ? (
+          <Action
+            label={isPinned(selectedEntry) ? "Unpin" : "Pin"}
+            variant="ghost"
+            onClick={() => {
+              setListFocus("rows");
+              togglePin(selectedEntry);
+            }}
+          />
+        ) : null}
         <Action label="Backup" variant="ghost" onClick={onBackup} />
         <Action label="Restore" variant="ghost" onClick={onRestore} />
         <Action label="Master" variant="ghost" onClick={onChangeMaster} />

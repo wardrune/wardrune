@@ -21,6 +21,7 @@ import {
   normalizeEntry,
   restoreVault,
   saveVault,
+  setEntryPinned,
   updateEntry,
 } from "./vault.js";
 
@@ -107,6 +108,43 @@ describe("normalizeEntry", () => {
       name: "wifi",
       body: "guest network\npw inside",
     });
+  });
+
+  it("keeps pinned true and treats anything else as unpinned", () => {
+    expect(
+      normalizeEntry({
+        id: "a",
+        type: "password",
+        name: "mail",
+        username: "ada",
+        password: "secret",
+        url: "",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        pinned: true,
+      }).pinned,
+    ).toBe(true);
+    expect(
+      normalizeEntry({
+        id: "b",
+        type: "password",
+        name: "mail",
+        username: "ada",
+        password: "secret",
+        url: "",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        pinned: false,
+      }).pinned,
+    ).toBeUndefined();
+    expect(
+      normalizeEntry({
+        id: "c",
+        type: "note",
+        name: "wifi",
+        body: "x",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        pinned: "yes",
+      }).pinned,
+    ).toBeUndefined();
   });
 });
 
@@ -378,6 +416,102 @@ describe("vault files", () => {
   it("rejects deleting an unknown entry id", async () => {
     const created = await createVault("master-key");
     expect(() => deleteEntry(created, "missing")).toThrow(EntryNotFoundError);
+  });
+
+  it("pins and unpins an entry through saveVault", async () => {
+    const created = await createVault("master-key");
+    const withFirst = addEntry(created, {
+      type: "password",
+      name: "github",
+      username: "octo",
+      password: "hunter2",
+      url: "https://github.com",
+    });
+    const withBoth = addEntry(withFirst, {
+      type: "note",
+      name: "recovery",
+      body: "line one\nline two",
+    });
+    const [login, note] = withBoth.payload.entries;
+    const pinned = setEntryPinned(withBoth, note.id, true);
+    expect(pinned.payload.entries[0]).toMatchObject({
+      id: login.id,
+      createdAt: login.createdAt,
+      type: "password",
+      name: "github",
+    });
+    expect(pinned.payload.entries[0]?.pinned).toBeUndefined();
+    expect(pinned.payload.entries[1]).toMatchObject({
+      id: note.id,
+      createdAt: note.createdAt,
+      type: "note",
+      name: "recovery",
+      pinned: true,
+    });
+    await saveVault(pinned);
+
+    const raw = await readFile(getVaultPath(), "utf8");
+    expect(raw).not.toContain("hunter2");
+    expect(raw).not.toContain("octo");
+    expect(raw).not.toContain("line one");
+
+    const loaded = await loadVault("master-key");
+    expect(loaded.payload.entries[1]).toMatchObject({
+      id: note.id,
+      createdAt: note.createdAt,
+      pinned: true,
+    });
+
+    const unpinned = setEntryPinned(loaded, note.id, false);
+    expect(unpinned.payload.entries[1]?.pinned).toBeUndefined();
+    await saveVault(unpinned);
+    const reloaded = await loadVault("master-key");
+    expect(reloaded.payload.entries[1]?.id).toBe(note.id);
+    expect(reloaded.payload.entries[1]?.pinned).toBeUndefined();
+  });
+
+  it("keeps pin, id, and createdAt when editing fields", async () => {
+    const created = await createVault("master-key");
+    const withEntry = addEntry(created, {
+      type: "password",
+      name: "github",
+      username: "octo",
+      password: "hunter2",
+      url: "https://github.com",
+    });
+    const existing = withEntry.payload.entries[0];
+    const pinned = setEntryPinned(withEntry, existing.id, true);
+    const updated = updateEntry(pinned, existing.id, {
+      type: "password",
+      name: "gh",
+      username: "mona",
+      password: "letmein",
+      url: "https://github.com/mona",
+    });
+    expect(updated.payload.entries[0]).toMatchObject({
+      id: existing.id,
+      createdAt: existing.createdAt,
+      pinned: true,
+      type: "password",
+      name: "gh",
+      username: "mona",
+      password: "letmein",
+    });
+    await saveVault(updated);
+
+    const loaded = await loadVault("master-key");
+    expect(loaded.payload.entries[0]).toMatchObject({
+      id: existing.id,
+      createdAt: existing.createdAt,
+      pinned: true,
+      name: "gh",
+      username: "mona",
+    });
+  });
+
+  it("rejects pinning an unknown entry id", async () => {
+    const created = await createVault("master-key");
+    expect(() => setEntryPinned(created, "missing", true)).toThrow(EntryNotFoundError);
   });
 
   it("copies the encrypted vault and restores it elsewhere", async () => {

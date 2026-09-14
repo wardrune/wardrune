@@ -149,6 +149,17 @@ function asString(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
+function withPinned<T extends object>(entry: T, raw: Record<string, unknown>): T {
+  if (raw.pinned === true) {
+    return { ...entry, pinned: true };
+  }
+  return entry;
+}
+
+function preservePinned(entry: VaultEntry): Pick<VaultEntry, "pinned"> | Record<string, never> {
+  return entry.pinned === true ? { pinned: true } : {};
+}
+
 /** Normalize legacy password-only entries and coerce typed fields. */
 export function normalizeEntry(raw: unknown): VaultEntry {
   if (!raw || typeof raw !== "object") {
@@ -161,34 +172,43 @@ export function normalizeEntry(raw: unknown): VaultEntry {
   const type = entry.type;
 
   if (type === undefined || type === "password") {
-    return {
-      type: "password",
-      id,
-      name,
-      username: asString(entry.username),
-      password: asString(entry.password),
-      url: asString(entry.url),
-      createdAt,
-    };
+    return withPinned(
+      {
+        type: "password",
+        id,
+        name,
+        username: asString(entry.username),
+        password: asString(entry.password),
+        url: asString(entry.url),
+        createdAt,
+      },
+      entry,
+    );
   }
   if (type === "apiKey") {
-    return {
-      type: "apiKey",
-      id,
-      name,
-      key: asString(entry.key),
-      url: asString(entry.url),
-      createdAt,
-    };
+    return withPinned(
+      {
+        type: "apiKey",
+        id,
+        name,
+        key: asString(entry.key),
+        url: asString(entry.url),
+        createdAt,
+      },
+      entry,
+    );
   }
   if (type === "note") {
-    return {
-      type: "note",
-      id,
-      name,
-      body: asString(entry.body),
-      createdAt,
-    };
+    return withPinned(
+      {
+        type: "note",
+        id,
+        name,
+        body: asString(entry.body),
+        createdAt,
+      },
+      entry,
+    );
   }
   throw new VaultCorruptError();
 }
@@ -353,7 +373,23 @@ export function updateEntry(session: VaultSession, id: string, fields: EntryFiel
     ...fields,
     id: current.id,
     createdAt: current.createdAt,
+    ...preservePinned(current),
   };
+  return {
+    ...session,
+    payload: { entries },
+  };
+}
+
+export function setEntryPinned(session: VaultSession, id: string, pinned: boolean): VaultSession {
+  const index = session.payload.entries.findIndex((entry) => entry.id === id);
+  if (index === -1) {
+    throw new EntryNotFoundError();
+  }
+  const current = session.payload.entries[index];
+  const entries = session.payload.entries.slice();
+  const { pinned: _pinned, ...rest } = current;
+  entries[index] = pinned ? { ...rest, pinned: true } : rest;
   return {
     ...session,
     payload: { entries },

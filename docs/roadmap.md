@@ -18,7 +18,7 @@ Setup, unlock, typed entries, edit/delete on Home, search, scroll, masked secret
 - [x] Lock back to Unlock without quitting — `q` only exits; a shared terminal needs a lock that drops the session.
 - [x] Password generation options — length and charset on add/edit; today generate uses fixed defaults.
 - [ ] Export entries — encrypted or plain export for migration without one-by-one retyping.
-- [ ] Favorite / pin entries — keep important rows at the top of the home list once search alone is not enough.
+- [x] Favorite / pin entries — keep important rows at the top of the home list once search alone is not enough.
 
 ## Later
 

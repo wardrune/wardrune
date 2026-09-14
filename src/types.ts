@@ -26,6 +26,8 @@ export type EntryFields = PasswordFields | ApiKeyFields | NoteFields;
 export type VaultEntry = EntryFields & {
   id: string;
   createdAt: string;
+  /** When true, Home sorts this row above unpinned entries. */
+  pinned?: boolean;
 };
 
 export type VaultPayload = {
