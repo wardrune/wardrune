@@ -18,6 +18,7 @@ import {
   loadVault,
   restoreVault,
   saveVault,
+  setEntryPinned,
   updateEntry,
   vaultExists,
 } from "../vault.js";
@@ -151,6 +152,12 @@ export function App() {
       }}
       onDelete={async (id) => {
         const next = deleteEntry(session, id);
+        await saveVault(next);
+        setSession(next);
+      }}
+      onTogglePin={async (id) => {
+        const entry = session.payload.entries.find((item) => item.id === id);
+        const next = setEntryPinned(session, id, entry?.pinned !== true);
         await saveVault(next);
         setSession(next);
       }}
