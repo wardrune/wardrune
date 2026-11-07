@@ -5,7 +5,7 @@ import { CLIPBOARD_CLEAR_DELAY_MS, copyToClipboard, secretFor } from "../clipboa
 import { detailFields } from "../secrets.js";
 import { Action } from "./Action.js";
 import { Frame } from "./Frame.js";
-import { Clickable } from "./mouse.js";
+import { Clickable, disableMouseTracking, enableMouseTracking } from "./mouse.js";
 import { AddEntry } from "./AddEntry.js";
 import { Field, TextInput } from "./TextInput.js";
 import { theme } from "./theme.js";
@@ -102,6 +102,7 @@ export function Home({
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [revealed, setRevealed] = useState(false);
+  const [selectMode, setSelectMode] = useState(false);
   const [filter, setFilter] = useState("");
   const [listFocus, setListFocus] = useState<ListFocus>("rows");
   const followId = useRef<string | null>(null);
@@ -121,7 +122,19 @@ export function Home({
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-run when view/entry changes
   useEffect(() => {
     setRevealed(false);
+    setSelectMode(false);
   }, [current.kind, focused?.id]);
+
+  // Select mode turns terminal mouse tracking off so the terminal's native
+  // text selection works on a note body. Cleanup always restores tracking.
+  const selecting = selectMode && current.kind === "detail" && focused?.type === "note";
+  useEffect(() => {
+    if (!selecting) {
+      return;
+    }
+    disableMouseTracking();
+    return () => enableMouseTracking();
+  }, [selecting]);
 
   useEffect(() => {
     setSelected((index) => (filtered.length === 0 ? 0 : Math.min(index, filtered.length - 1)));
@@ -246,6 +259,13 @@ export function Home({
         }
         if (input === "r") {
           setRevealed((value) => !value);
+          return;
+        }
+        if (input === "m" && focused.type === "note") {
+          if (!selectMode) {
+            setRevealed(true);
+          }
+          setSelectMode((value) => !value);
           return;
         }
         if (input === "e") {
@@ -395,7 +415,7 @@ export function Home({
     return (
       <Frame
         title={focused.name}
-        footer={`c copy (${CLIPBOARD_CLEAR_DELAY_MS / 1000}s)  r ${revealLabel.toLowerCase()}  e edit  p ${isPinned(focused) ? "unpin" : "pin"}  d delete  l lock  Esc back  q quit`}
+        footer={`c copy (${CLIPBOARD_CLEAR_DELAY_MS / 1000}s)  r ${revealLabel.toLowerCase()}${focused.type === "note" ? `  m ${selecting ? "mouse" : "select"}` : ""}  e edit  p ${isPinned(focused) ? "unpin" : "pin"}  d delete  l lock  Esc back  q quit`}
       >
         <Text dimColor>
           {TYPE_LABEL[focused.type]}
@@ -428,6 +448,13 @@ export function Home({
           />
           <Action label="Lock" variant="ghost" onClick={onLock} />
         </Box>
+        {selecting ? (
+          <Box marginTop={1}>
+            <Text dimColor>
+              Select mode: drag to highlight, click buttons disabled. m restores mouse.
+            </Text>
+          </Box>
+        ) : null}
         {copyStatus ? (
           <Box marginTop={1}>
             {copyFailed ? (
