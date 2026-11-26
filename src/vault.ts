@@ -10,6 +10,7 @@ import type {
   VaultPayload,
   VaultSession,
 } from "./types.js";
+import { isSiteKey } from "./sites.js";
 
 const SCRYPT_N = 32_768;
 const SCRYPT_R = 8;
@@ -240,6 +241,22 @@ export function normalizeEntry(raw: unknown): VaultEntry {
         id,
         name,
         body: asString(entry.body),
+        createdAt,
+      },
+      entry,
+    );
+  }
+  if (type === "bookmark") {
+    if (!Array.isArray(entry.links)) {
+      throw new VaultCorruptError();
+    }
+    return withPinned(
+      {
+        type: "bookmark",
+        id,
+        name,
+        site: isSiteKey(entry.site) ? entry.site : "other",
+        links: entry.links.filter((link): link is string => typeof link === "string"),
         createdAt,
       },
       entry,

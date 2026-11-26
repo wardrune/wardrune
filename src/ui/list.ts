@@ -1,9 +1,11 @@
+import { SITES } from "../sites.js";
 import type { EntryType, VaultEntry } from "../types.js";
 
 export const TYPE_LABEL: Record<EntryType, string> = {
   password: "pass",
   apiKey: "api",
   note: "note",
+  bookmark: "link",
 };
 
 /** Frame chrome lines: brand, tagline, title, filter, actions, rule, footer. */
@@ -24,8 +26,10 @@ function searchableText(entry: VaultEntry): string {
     parts.push(entry.username, entry.url);
   } else if (entry.type === "apiKey") {
     parts.push(entry.url);
-  } else {
+  } else if (entry.type === "note") {
     parts.push(entry.body);
+  } else {
+    parts.push(SITES[entry.site].label, ...entry.links);
   }
   return parts.join("\n").toLowerCase();
 }

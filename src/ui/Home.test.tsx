@@ -3,8 +3,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { VaultEntry } from "../types.js";
 import { Home } from "./Home.js";
 
+const opener = vi.hoisted(() => ({ openUrl: vi.fn((_url: string) => Promise.resolve()) }));
+vi.mock("../opener.js", () => opener);
+
 const ENTER = "\r";
 const ESC = "\u001b";
+const DOWN = "\u001b[B";
+const CTRL_S = "\u0013";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 25));
 
@@ -153,5 +158,60 @@ describe("Home", () => {
     expect(frame()).toContain("git█");
     expect(frame()).toContain("github");
     expect(frame()).not.toContain("recovery codes");
+  });
+
+  it("lists bookmark links and opens the selected one with Enter", async () => {
+    opener.openUrl.mockClear();
+    const { stdin, frame, unmount } = renderHome({
+      entries: [
+        {
+          id: "k",
+          createdAt: "2026-01-03T00:00:00.000Z",
+          type: "bookmark",
+          name: "tiktok follows",
+          site: "tiktok",
+          links: ["@first", "second", "https://example.com/x"],
+        },
+      ],
+    });
+    cleanup = unmount;
+    await tick();
+
+    await type(stdin, ENTER);
+    expect(frame()).toContain("TikTok");
+    expect(frame()).toContain("https://www.tiktok.com/@first");
+    expect(frame()).toContain("https://www.tiktok.com/@second");
+    expect(frame()).not.toContain("•••");
+
+    await type(stdin, DOWN, ENTER);
+    expect(opener.openUrl).toHaveBeenCalledWith("https://www.tiktok.com/@second");
+    expect(frame()).toContain("opened in browser");
+  });
+
+  it("converts a note into bookmarks in place with b", async () => {
+    const { stdin, frame, props, unmount } = renderHome({
+      entries: [
+        {
+          id: "n",
+          createdAt: "2026-01-02T00:00:00.000Z",
+          type: "note",
+          name: "TikTok",
+          body: "@a\n\nb\n",
+        },
+      ],
+    });
+    cleanup = unmount;
+    await tick();
+
+    await type(stdin, ENTER, "b");
+    expect(frame()).toContain("Convert to bookmarks");
+
+    await type(stdin, CTRL_S);
+    expect(props.onUpdate).toHaveBeenCalledWith("n", {
+      type: "bookmark",
+      name: "TikTok",
+      site: "tiktok",
+      links: ["@a", "b"],
+    });
   });
 });

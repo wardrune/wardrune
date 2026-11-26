@@ -1,11 +1,18 @@
 import { useEffect, useState } from "react";
 import { Box, Text, useApp, useInput } from "ink";
 import type { VaultEntry } from "../types.js";
-import { CLIPBOARD_CLEAR_DELAY_MS, copyToClipboard, secretFor } from "../clipboard.js";
+import {
+  CLIPBOARD_CLEAR_DELAY_MS,
+  copyToClipboard,
+  secretFor,
+  writeClipboard,
+} from "../clipboard.js";
+import { openUrl } from "../opener.js";
 import { detailFields } from "../secrets.js";
+import { SITES, handleOf, linkUrl } from "../sites.js";
 import { Action } from "./Action.js";
 import { Frame } from "./Frame.js";
-import { disableMouseTracking, enableMouseTracking } from "./mouse.js";
+import { Clickable, disableMouseTracking, enableMouseTracking } from "./mouse.js";
 import { TYPE_LABEL, isPinned } from "./list.js";
 import { theme } from "./theme.js";
 
@@ -20,6 +27,45 @@ function DetailRow({ label, value }: { label: string; value: string }) {
   );
 }
 
+type BookmarkEntry = Extract<VaultEntry, { type: "bookmark" }>;
+
+/** One row per link; the selected row is what Enter opens and c copies. */
+function BookmarkLinks({
+  entry,
+  selected,
+  onOpen,
+}: {
+  entry: BookmarkEntry;
+  selected: number;
+  onOpen: (index: number) => void;
+}) {
+  if (entry.links.length === 0) {
+    return <Text dimColor>No links.</Text>;
+  }
+  return (
+    <Box flexDirection="column">
+      {entry.links.map((line, index) => {
+        const url = linkUrl(entry.site, line);
+        const active = index === selected;
+        return (
+          // biome-ignore lint/suspicious/noArrayIndexKey: duplicate handles are allowed
+          <Clickable key={index} onClick={() => onOpen(index)}>
+            <Text color={active ? theme.accent : undefined}>{active ? "▸ " : "  "}</Text>
+            <Box width={24}>
+              <Text color={active ? theme.accent : undefined} wrap="truncate-end">
+                {handleOf(line)}
+              </Text>
+            </Box>
+            <Text dimColor wrap="truncate-end">
+              {url ?? "no URL (needs a site or full link)"}
+            </Text>
+          </Clickable>
+        );
+      })}
+    </Box>
+  );
+}
+
 /**
  * One entry, secrets masked until reveal. Mount with `key={entry.id}` so
  * reveal/select/copy state resets when the entry changes.
@@ -29,6 +75,7 @@ export function EntryDetail({
   notice,
   onBack,
   onEdit,
+  onConvert,
   onDelete,
   onTogglePin,
   onLock,
@@ -38,6 +85,8 @@ export function EntryDetail({
   notice?: string | null;
   onBack: () => void;
   onEdit: () => void;
+  /** Notes only: reopen this entry as a bookmark form prefilled from its lines. */
+  onConvert?: () => void;
   onDelete: () => void;
   onTogglePin: () => void;
   onLock: () => void;
@@ -47,6 +96,8 @@ export function EntryDetail({
   const [selectMode, setSelectMode] = useState(false);
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
   const [copyFailed, setCopyFailed] = useState(false);
+  const [linkIndex, setLinkIndex] = useState(0);
+  const isBookmark = entry.type === "bookmark";
 
   // Select mode turns terminal mouse tracking off so the terminal's native
   // text selection works on a note body. Cleanup always restores tracking.
@@ -59,7 +110,51 @@ export function EntryDetail({
     return () => enableMouseTracking();
   }, [selecting]);
 
+  const report = (message: string, failed: boolean) => {
+    setCopyFailed(failed);
+    setCopyStatus(message);
+  };
+
+  const selectedUrl = (index: number): string | null =>
+    entry.type === "bookmark" && entry.links[index] !== undefined
+      ? linkUrl(entry.site, entry.links[index])
+      : null;
+
+  const openLink = async (index: number) => {
+    setLinkIndex(index);
+    const url = selectedUrl(index);
+    if (!url) {
+      report("no URL for this line", true);
+      return;
+    }
+    try {
+      await openUrl(url);
+      report("opened in browser", false);
+    } catch (err) {
+      report(err instanceof Error ? err.message : "could not open browser", true);
+    }
+  };
+
+  // Links are not secrets: plain write, no scheduled clear.
+  const copyLink = async () => {
+    const url = selectedUrl(linkIndex);
+    if (!url) {
+      report("no URL for this line", true);
+      return;
+    }
+    try {
+      await writeClipboard(url);
+      report("copied link", false);
+    } catch {
+      report("clipboard unavailable", true);
+    }
+  };
+
   const copySecret = async () => {
+    if (entry.type === "bookmark") {
+      await copyLink();
+      return;
+    }
     const { label, value } = secretFor(entry);
     try {
       await copyToClipboard(value, {
@@ -97,7 +192,23 @@ export function EntryDetail({
       void copySecret();
       return;
     }
-    if (input === "r") {
+    if (isBookmark && entry.type === "bookmark") {
+      const count = entry.links.length;
+      if (count > 0 && (key.upArrow || key.downArrow)) {
+        const step = key.downArrow ? 1 : -1;
+        setLinkIndex((index) => (index + step + count) % count);
+        return;
+      }
+      if (key.return || input === "\r" || input === "\n") {
+        void openLink(linkIndex);
+        return;
+      }
+    }
+    if (input === "b" && entry.type === "note" && onConvert) {
+      onConvert();
+      return;
+    }
+    if (input === "r" && !isBookmark) {
       setRevealed((value) => !value);
       return;
     }
@@ -123,29 +234,54 @@ export function EntryDetail({
 
   const revealLabel = revealed ? "Hide" : "Reveal";
   const pinned = isPinned(entry);
+  const tail = `e edit  p ${pinned ? "unpin" : "pin"}  d delete  l lock  Esc back  q quit`;
+  const footer = isBookmark
+    ? `↑↓ select  Enter open  c copy link  ${tail}`
+    : `c copy (${CLIPBOARD_CLEAR_DELAY_MS / 1000}s)  r ${revealLabel.toLowerCase()}${entry.type === "note" ? `  m ${selecting ? "mouse" : "select"}  b to bookmarks` : ""}  ${tail}`;
   return (
-    <Frame
-      title={entry.name}
-      footer={`c copy (${CLIPBOARD_CLEAR_DELAY_MS / 1000}s)  r ${revealLabel.toLowerCase()}${entry.type === "note" ? `  m ${selecting ? "mouse" : "select"}` : ""}  e edit  p ${pinned ? "unpin" : "pin"}  d delete  l lock  Esc back  q quit`}
-    >
+    <Frame title={entry.name} footer={footer}>
       <Text dimColor>
         {TYPE_LABEL[entry.type]}
+        {entry.type === "bookmark" ? ` · ${SITES[entry.site].label}` : ""}
         {pinned ? " · pinned" : ""}
       </Text>
       <Box flexDirection="column" marginTop={1}>
-        {detailFields(entry, revealed).map((row) => (
-          <DetailRow key={row.label} label={row.label} value={row.value} />
-        ))}
+        {entry.type === "bookmark" ? (
+          <BookmarkLinks
+            entry={entry}
+            selected={linkIndex}
+            onOpen={(index) => {
+              void openLink(index);
+            }}
+          />
+        ) : (
+          detailFields(entry, revealed).map((row) => (
+            <DetailRow key={row.label} label={row.label} value={row.value} />
+          ))
+        )}
       </Box>
       <Box marginTop={1} gap={2}>
+        {isBookmark ? (
+          <Action
+            label="Open"
+            onClick={() => {
+              void openLink(linkIndex);
+            }}
+          />
+        ) : null}
         <Action
-          label="Copy"
+          label={isBookmark ? "Copy link" : "Copy"}
           onClick={() => {
             void copySecret();
           }}
         />
-        <Action label={revealLabel} onClick={() => setRevealed((value) => !value)} />
+        {isBookmark ? null : (
+          <Action label={revealLabel} onClick={() => setRevealed((value) => !value)} />
+        )}
         <Action label="Edit" onClick={onEdit} />
+        {entry.type === "note" && onConvert ? (
+          <Action label="To bookmarks" variant="ghost" onClick={onConvert} />
+        ) : null}
         <Action label={pinned ? "Unpin" : "Pin"} variant="ghost" onClick={onTogglePin} />
         <Action label="Delete" variant="danger" onClick={onDelete} />
         <Action label="Lock" variant="ghost" onClick={onLock} />
