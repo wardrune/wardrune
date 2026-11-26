@@ -1,11 +1,29 @@
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import crypto from "node:crypto";
+import { chmod, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const fsControl = vi.hoisted(() => ({ failRename: false }));
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  return {
+    ...actual,
+    rename: async (...args: Parameters<typeof actual.rename>) => {
+      if (fsControl.failRename) {
+        throw Object.assign(new Error("simulated crash before rename"), { code: "EIO" });
+      }
+      return actual.rename(...args);
+    },
+  };
+});
 import { generatePassword } from "./password.js";
 import {
   EntryNotFoundError,
+  BackupReadError,
   InvalidMasterPasswordError,
+  VaultAccessError,
   VaultCorruptError,
   VaultExistsError,
   VaultMissingError,
@@ -607,5 +625,100 @@ describe("vault files", () => {
     } finally {
       await rm(otherHome, { recursive: true, force: true });
     }
+  });
+
+  it("reports a missing vault file as VaultMissingError", async () => {
+    await expect(loadVault("anything")).rejects.toBeInstanceOf(VaultMissingError);
+  });
+
+  it.skipIf(process.getuid?.() === 0)(
+    "reports an unreadable vault file as VaultAccessError",
+    async () => {
+      await createVault("master-key");
+      await chmod(getVaultPath(), 0o000);
+      try {
+        await expect(loadVault("master-key")).rejects.toBeInstanceOf(VaultAccessError);
+      } finally {
+        await chmod(getVaultPath(), 0o600);
+      }
+    },
+  );
+
+  it("reports a missing restore source as BackupReadError", async () => {
+    await expect(restoreVault(path.join(home, "missing.json"))).rejects.toBeInstanceOf(
+      BackupReadError,
+    );
+  });
+});
+
+describe("decrypt error mapping", () => {
+  it("treats authenticated but unparseable plaintext as corrupt, not a wrong password", async () => {
+    const salt = crypto.randomBytes(16);
+    const iv = crypto.randomBytes(12);
+    const key = crypto.scryptSync("right", salt, 32, {
+      N: 32_768,
+      r: 8,
+      p: 1,
+      maxmem: 128 * 1024 * 1024,
+    });
+    const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+    const data = Buffer.concat([cipher.update("not json", "utf8"), cipher.final()]);
+    const envelope = {
+      version: 1 as const,
+      kdf: "scrypt" as const,
+      salt: salt.toString("base64"),
+      iv: iv.toString("base64"),
+      authTag: cipher.getAuthTag().toString("base64"),
+      data: data.toString("base64"),
+    };
+    await expect(decryptPayload(envelope, "right")).rejects.toBeInstanceOf(VaultCorruptError);
+    await expect(decryptPayload(envelope, "wrong")).rejects.toBeInstanceOf(
+      InvalidMasterPasswordError,
+    );
+  });
+});
+
+describe("atomic vault writes", () => {
+  let home: string;
+  let previousHome: string | undefined;
+
+  beforeEach(async () => {
+    previousHome = process.env.WARDRUNE_HOME;
+    home = await mkdtemp(path.join(os.tmpdir(), "wardrune-"));
+    process.env.WARDRUNE_HOME = home;
+  });
+
+  afterEach(async () => {
+    if (previousHome === undefined) {
+      delete process.env.WARDRUNE_HOME;
+    } else {
+      process.env.WARDRUNE_HOME = previousHome;
+    }
+    await rm(home, { recursive: true, force: true });
+  });
+
+  it("leaves only vault.json behind, mode 0600", async () => {
+    const created = await createVault("master-key");
+    await saveVault(addEntry(created, { type: "note", name: "n", body: "b" }));
+    expect(await readdir(home)).toEqual(["vault.json"]);
+    expect((await stat(getVaultPath())).mode & 0o777).toBe(0o600);
+  });
+
+  it("keeps the old vault and cleans up when a write cannot complete", async () => {
+    const created = await createVault("master-key");
+    const before = await readFile(getVaultPath(), "utf8");
+
+    fsControl.failRename = true;
+    try {
+      await expect(
+        saveVault(addEntry(created, { type: "note", name: "n", body: "b" })),
+      ).rejects.toThrow("simulated crash");
+    } finally {
+      fsControl.failRename = false;
+    }
+
+    expect(await readFile(getVaultPath(), "utf8")).toBe(before);
+    expect(await readdir(home)).toEqual(["vault.json"]);
+    await expect(loadVault("master-key")).resolves.toBeDefined();
   });
 });

@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile, chmod, copyFile } from "node:fs/promises";
+import { mkdir, readFile, chmod, copyFile, open, rename, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -52,6 +52,41 @@ export class VaultExistsError extends Error {
     super("Vault already exists");
     this.name = "VaultExistsError";
   }
+}
+
+export class VaultAccessError extends Error {
+  constructor() {
+    super("Cannot read vault file");
+    this.name = "VaultAccessError";
+  }
+}
+
+export class BackupReadError extends Error {
+  constructor() {
+    super("Could not read backup file");
+    this.name = "BackupReadError";
+  }
+}
+
+export class VaultLockedError extends Error {
+  /** Lock file path, so a user can remove it if its owner is truly gone. */
+  readonly lockPath?: string;
+
+  constructor(lockPath?: string) {
+    super(
+      lockPath
+        ? `Vault is open in another wardrune process (lock: ${lockPath})`
+        : "Vault is open in another wardrune process",
+    );
+    this.name = "VaultLockedError";
+    this.lockPath = lockPath;
+  }
+}
+
+function errorCode(err: unknown): unknown {
+  return typeof err === "object" && err !== null && "code" in err
+    ? (err as { code: unknown }).code
+    : undefined;
 }
 
 export function getVaultDir(): string {
@@ -232,35 +267,62 @@ export async function decryptPayload(
     throw new VaultCorruptError();
   }
 
+  const salt = Buffer.from(envelope.salt, "base64");
+  const iv = Buffer.from(envelope.iv, "base64");
+  const authTag = Buffer.from(envelope.authTag, "base64");
+  const data = Buffer.from(envelope.data, "base64");
+  const key = await deriveKey(password, salt);
+
+  let plaintext: Buffer;
   try {
-    const salt = Buffer.from(envelope.salt, "base64");
-    const iv = Buffer.from(envelope.iv, "base64");
-    const authTag = Buffer.from(envelope.authTag, "base64");
-    const data = Buffer.from(envelope.data, "base64");
-    const key = await deriveKey(password, salt);
     const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
     decipher.setAuthTag(authTag);
-    const plaintext = Buffer.concat([decipher.update(data), decipher.final()]);
-    const payload = JSON.parse(plaintext.toString("utf8")) as unknown;
-    return normalizePayload(payload);
-  } catch (err) {
-    if (err instanceof VaultCorruptError) {
-      throw err;
-    }
+    plaintext = Buffer.concat([decipher.update(data), decipher.final()]);
+  } catch {
     throw new InvalidMasterPasswordError();
   }
+
+  // Authenticated, so the password was right: anything wrong past here is damage.
+  let payload: unknown;
+  try {
+    payload = JSON.parse(plaintext.toString("utf8"));
+  } catch {
+    throw new VaultCorruptError();
+  }
+  return normalizePayload(payload);
 }
 
+/**
+ * Write the envelope atomically: temp file in the same dir, fsync, rename over
+ * vault.json, fsync the dir. A crash or kill mid-write leaves the old vault.
+ */
 async function writeEnvelope(envelope: VaultEnvelope): Promise<void> {
   const dir = getVaultDir();
   await mkdir(dir, { recursive: true, mode: 0o700 });
   await chmod(dir, 0o700).catch(() => undefined);
   const file = getVaultPath();
-  await writeFile(file, `${JSON.stringify(envelope, null, 2)}\n`, {
-    encoding: "utf8",
-    mode: 0o600,
-  });
-  await chmod(file, 0o600);
+  const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+
+  try {
+    const handle = await open(tmp, "wx", 0o600);
+    try {
+      await handle.writeFile(`${JSON.stringify(envelope, null, 2)}\n`, "utf8");
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await rename(tmp, file);
+  } catch (err) {
+    await rm(tmp, { force: true }).catch(() => undefined);
+    throw err;
+  }
+
+  await chmod(file, 0o600).catch(() => undefined);
+  const dirHandle = await open(dir, "r").catch(() => null);
+  if (dirHandle) {
+    await dirHandle.sync().catch(() => undefined);
+    await dirHandle.close();
+  }
 }
 
 export async function createVault(masterPassword: string): Promise<VaultSession> {
@@ -278,7 +340,14 @@ export async function loadVault(masterPassword: string): Promise<VaultSession> {
   let raw: string;
   try {
     raw = await readFile(getVaultPath(), "utf8");
-  } catch {
+  } catch (err) {
+    const code = errorCode(err);
+    if (code === "ENOENT") {
+      throw new VaultMissingError();
+    }
+    if (code === "EACCES" || code === "EPERM") {
+      throw new VaultAccessError();
+    }
     throw new VaultCorruptError();
   }
 
@@ -343,7 +412,7 @@ export async function restoreVault(
   try {
     raw = await readFile(srcPath, "utf8");
   } catch {
-    throw new VaultCorruptError();
+    throw new BackupReadError();
   }
 
   const envelope = parseEnvelope(raw);
