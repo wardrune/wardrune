@@ -19,6 +19,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
   };
 });
 import { generatePassword } from "./password.js";
+import type { VaultEntry, VaultSession } from "./types.js";
 import {
   EntryNotFoundError,
   BackupReadError,
@@ -163,6 +164,63 @@ describe("normalizeEntry", () => {
         pinned: "yes",
       }).pinned,
     ).toBeUndefined();
+  });
+
+  it("normalizes bookmarks: unknown site → other, non-string links dropped", () => {
+    expect(
+      normalizeEntry({
+        id: "d",
+        type: "bookmark",
+        name: "follows",
+        site: "myspace",
+        links: ["@a", 3, "b", null],
+        createdAt: "2026-01-01T00:00:00.000Z",
+        pinned: true,
+      }),
+    ).toEqual({
+      id: "d",
+      type: "bookmark",
+      name: "follows",
+      site: "other",
+      links: ["@a", "b"],
+      createdAt: "2026-01-01T00:00:00.000Z",
+      pinned: true,
+    });
+  });
+
+  it("rejects a bookmark without a links array", () => {
+    expect(() =>
+      normalizeEntry({ id: "e", type: "bookmark", name: "x", site: "tiktok", links: "@a" }),
+    ).toThrow(VaultCorruptError);
+  });
+
+  it("converts a note to a bookmark in place, keeping id, createdAt, and pin", () => {
+    const note: VaultEntry = {
+      id: "n1",
+      type: "note",
+      name: "TikTok",
+      body: "@a\nb",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      pinned: true,
+    };
+    const session: VaultSession = { masterPassword: "m", salt: "s", payload: { entries: [note] } };
+    const next = updateEntry(session, "n1", {
+      type: "bookmark",
+      name: "TikTok",
+      site: "tiktok",
+      links: ["@a", "b"],
+    });
+    expect(next.payload.entries).toEqual([
+      {
+        id: "n1",
+        type: "bookmark",
+        name: "TikTok",
+        site: "tiktok",
+        links: ["@a", "b"],
+        createdAt: "2026-01-01T00:00:00.000Z",
+        pinned: true,
+      },
+    ]);
   });
 });
 

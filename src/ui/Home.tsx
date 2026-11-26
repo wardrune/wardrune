@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { guessSite, linesToLinks } from "../sites.js";
 import type { EntryFields, VaultEntry } from "../types.js";
 import { AddEntry } from "./AddEntry.js";
 import { ConfirmDelete } from "./ConfirmDelete.js";
@@ -10,6 +11,7 @@ type View =
   | { kind: "list" }
   | { kind: "detail"; id: string }
   | { kind: "edit"; id: string }
+  | { kind: "convert"; id: string }
   | { kind: "confirm-delete"; id: string };
 
 function entryFields(entry: VaultEntry): EntryFields {
@@ -30,6 +32,14 @@ function entryFields(entry: VaultEntry): EntryFields {
       url: entry.url,
     };
   }
+  if (entry.type === "bookmark") {
+    return {
+      type: "bookmark",
+      name: entry.name,
+      site: entry.site,
+      links: entry.links,
+    };
+  }
   return {
     type: "note",
     name: entry.name,
@@ -37,8 +47,19 @@ function entryFields(entry: VaultEntry): EntryFields {
   };
 }
 
+/** Prefill for turning a note's lines into a bookmark entry. */
+function bookmarkFromNote(entry: Extract<VaultEntry, { type: "note" }>): EntryFields {
+  return {
+    type: "bookmark",
+    name: entry.name,
+    site: guessSite(entry.name),
+    links: linesToLinks(entry.body),
+  };
+}
+
 /**
- * Entries home: routes between list, detail, edit, and confirm-delete. Holds
+ * Entries home: routes between list, detail, edit (or note→bookmark convert),
+ * and confirm-delete. Holds
  * the state that must survive those switches (filter, selection, focus).
  */
 export function Home({
@@ -107,11 +128,13 @@ export function Home({
     setView(next);
   };
 
-  if (view.kind === "edit" && focused) {
+  if ((view.kind === "edit" || view.kind === "convert") && focused) {
+    const converting = view.kind === "convert" && focused.type === "note";
     return (
       <AddEntry
-        title="Edit entry."
-        initial={entryFields(focused)}
+        key={view.kind}
+        title={converting ? "Convert to bookmarks." : "Edit entry."}
+        initial={converting ? bookmarkFromNote(focused) : entryFields(focused)}
         onCancel={() => show({ kind: "detail", id: focused.id })}
         onSave={async (fields) => {
           await onUpdate(focused.id, fields);
@@ -143,6 +166,7 @@ export function Home({
         notice={notice}
         onBack={() => show({ kind: "list" })}
         onEdit={() => show({ kind: "edit", id: focused.id })}
+        onConvert={() => show({ kind: "convert", id: focused.id })}
         onDelete={() => show({ kind: "confirm-delete", id: focused.id })}
         onTogglePin={() => togglePin(focused)}
         onLock={onLock}

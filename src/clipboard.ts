@@ -19,7 +19,10 @@ export type SpawnLike = (
   options?: SpawnOptions,
 ) => Pick<ChildProcess, "stdin" | "once">;
 
-export function secretFor(entry: VaultEntry): SecretCopy {
+/** Entries that carry a secret. Bookmarks copy one link at a time instead. */
+export type SecretEntry = Exclude<VaultEntry, { type: "bookmark" }>;
+
+export function secretFor(entry: SecretEntry): SecretCopy {
   if (entry.type === "password") {
     return { label: "password", value: entry.password };
   }

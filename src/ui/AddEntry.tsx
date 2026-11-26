@@ -8,18 +8,20 @@ import {
   generatePassword,
   type PasswordCharset,
 } from "../password.js";
+import { SITES, cycleSite, linesToLinks, type SiteKey } from "../sites.js";
 import type { EntryFields, EntryType } from "../types.js";
 import { Action } from "./Action.js";
 import { Frame } from "./Frame.js";
 import { Field, TextInput } from "./TextInput.js";
 import { theme } from "./theme.js";
 
-const ENTRY_TYPES: EntryType[] = ["password", "apiKey", "note"];
+const ENTRY_TYPES: EntryType[] = ["password", "apiKey", "note", "bookmark"];
 
 const TYPE_LABEL: Record<EntryType, string> = {
   password: "password",
   apiKey: "api key",
   note: "note",
+  bookmark: "bookmarks",
 };
 
 type FieldName =
@@ -31,7 +33,9 @@ type FieldName =
   | "charset"
   | "url"
   | "key"
-  | "body";
+  | "body"
+  | "site"
+  | "links";
 
 function fieldsForType(type: EntryType, lockType: boolean): FieldName[] {
   const rest: FieldName[] =
@@ -39,7 +43,9 @@ function fieldsForType(type: EntryType, lockType: boolean): FieldName[] {
       ? ["name", "username", "password", "length", "charset", "url"]
       : type === "apiKey"
         ? ["name", "key", "url"]
-        : ["name", "body"];
+        : type === "bookmark"
+          ? ["name", "site", "links"]
+          : ["name", "body"];
   return lockType ? rest : ["type", ...rest];
 }
 
@@ -49,6 +55,9 @@ function emptyValues(type: EntryType): Record<string, string> {
   }
   if (type === "apiKey") {
     return { name: "", key: "", url: "" };
+  }
+  if (type === "bookmark") {
+    return { name: "", links: "" };
   }
   return { name: "", body: "" };
 }
@@ -69,6 +78,12 @@ function valuesFromInitial(initial: EntryFields): Record<string, string> {
       url: initial.url,
     };
   }
+  if (initial.type === "bookmark") {
+    return {
+      name: initial.name,
+      links: initial.links.join("\n"),
+    };
+  }
   return {
     name: initial.name,
     body: initial.body,
@@ -78,6 +93,7 @@ function valuesFromInitial(initial: EntryFields): Record<string, string> {
 function buildFields(
   type: EntryType,
   values: Record<string, string>,
+  site: SiteKey,
 ): EntryFields | { error: string; field: FieldName } {
   const name = (values.name ?? "").trim();
   if (!name) {
@@ -105,6 +121,13 @@ function buildFields(
       key: values.key ?? "",
       url: (values.url ?? "").trim(),
     };
+  }
+  if (type === "bookmark") {
+    const links = linesToLinks(values.links ?? "");
+    if (links.length === 0) {
+      return { error: "Add at least one link", field: "links" };
+    }
+    return { type: "bookmark", name, site, links };
   }
   if (!(values.body ?? "").trim()) {
     return { error: "Body is required", field: "body" };
@@ -134,6 +157,7 @@ export function AddEntry({
   );
   const [genLength, setGenLength] = useState(DEFAULT_PASSWORD_LENGTH);
   const [genCharset, setGenCharset] = useState<PasswordCharset>(DEFAULT_PASSWORD_CHARSET);
+  const [site, setSite] = useState<SiteKey>(initial?.type === "bookmark" ? initial.site : "tiktok");
   const fields = useMemo(() => fieldsForType(type, lockType), [type, lockType]);
   const [field, setField] = useState<FieldName>(fields[0]);
   const [error, setError] = useState<string | null>(null);
@@ -166,7 +190,7 @@ export function AddEntry({
     if (busy) {
       return;
     }
-    const built = buildFields(type, values);
+    const built = buildFields(type, values, site);
     if ("error" in built) {
       setError(built.error);
       setField(built.field);
@@ -219,6 +243,10 @@ export function AddEntry({
       }
       if (field === "charset") {
         setGenCharset((current) => cyclePasswordCharset(current, direction));
+        return;
+      }
+      if (field === "site") {
+        setSite((current) => cycleSite(current, direction));
       }
       return;
     }
@@ -238,9 +266,11 @@ export function AddEntry({
   const footer =
     type === "note"
       ? "Tab next  Enter newline  Ctrl+S save  Esc cancel"
-      : type === "password"
-        ? "Tab next  ←→ length/charset  Ctrl+G generate  Esc cancel"
-        : "Tab next  Enter save  Esc cancel";
+      : type === "bookmark"
+        ? "Tab next  ←→ site  Enter newline  Ctrl+S save  Esc cancel"
+        : type === "password"
+          ? "Tab next  ←→ length/charset  Ctrl+G generate  Esc cancel"
+          : "Tab next  Enter save  Esc cancel";
 
   return (
     <Frame title={title.replace(/\.$/, "")} footer={footer}>
@@ -253,13 +283,15 @@ export function AddEntry({
       ) : null}
       <Box flexDirection="column" marginTop={1}>
         {fields.map((name) => {
-          if (name === "type" || name === "length" || name === "charset") {
+          if (name === "type" || name === "length" || name === "charset" || name === "site") {
             const value =
               name === "type"
                 ? TYPE_LABEL[type]
                 : name === "length"
                   ? String(genLength)
-                  : genCharset;
+                  : name === "site"
+                    ? SITES[site].label
+                    : genCharset;
             const active = field === name;
             return (
               <Field key={name} label={name} active={active}>
@@ -273,7 +305,7 @@ export function AddEntry({
                 value={values[name] ?? ""}
                 onChange={(value) => setValue(name, value)}
                 mask={name === "password" || name === "key"}
-                multiline={name === "body"}
+                multiline={name === "body" || name === "links"}
                 focus={field === name && !busy}
                 onSubmit={() => {
                   if (name === fields[fields.length - 1]) {
@@ -290,6 +322,14 @@ export function AddEntry({
       {type === "password" ? (
         <Box marginTop={1} gap={2}>
           <Action label="Generate" onClick={fillGeneratedPassword} />
+        </Box>
+      ) : null}
+      {type === "bookmark" ? (
+        <Box marginTop={1}>
+          <Text dimColor>
+            One handle or full URL per line.
+            {SITES[site].template ? "" : " Other site: use full URLs."}
+          </Text>
         </Box>
       ) : null}
       {error ? (

@@ -6,6 +6,8 @@ import { AddEntry } from "./AddEntry.js";
 const TAB = "\t";
 const CTRL_G = "\u0007";
 const CTRL_S = "\u0013";
+const RIGHT = "\u001b[C";
+const ENTER = "\r";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 25));
 
@@ -66,5 +68,45 @@ describe("AddEntry", () => {
     await tick();
     expect(lastFrame()).toContain("Edit entry");
     expect(lastFrame()).not.toContain("◂");
+  });
+
+  it("creates a bookmark with a site and one link per line", async () => {
+    const onSave = vi.fn<(fields: EntryFields) => void>();
+    const { stdin, lastFrame, unmount } = render(<AddEntry onCancel={vi.fn()} onSave={onSave} />);
+    cleanup = unmount;
+    await tick();
+
+    // password → api key → note → bookmarks
+    await type(stdin, RIGHT, RIGHT, RIGHT);
+    expect(lastFrame()).toContain("bookmarks");
+
+    await type(stdin, TAB, "t", "t", TAB);
+    expect(lastFrame()).toContain("TikTok");
+    await type(stdin, RIGHT);
+    expect(lastFrame()).toContain("Instagram");
+
+    await type(stdin, TAB, "@", "a", ENTER, "b", ENTER, CTRL_S);
+    expect(onSave).toHaveBeenCalledWith({
+      type: "bookmark",
+      name: "tt",
+      site: "instagram",
+      links: ["@a", "b"],
+    });
+  });
+
+  it("requires at least one bookmark link", async () => {
+    const onSave = vi.fn();
+    const { stdin, lastFrame, unmount } = render(
+      <AddEntry
+        initial={{ type: "bookmark", name: "x", site: "x", links: [] }}
+        onCancel={vi.fn()}
+        onSave={onSave}
+      />,
+    );
+    cleanup = unmount;
+    await tick();
+    await type(stdin, CTRL_S);
+    expect(lastFrame()).toContain("Add at least one link");
+    expect(onSave).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,6 @@
-export type EntryType = "password" | "apiKey" | "note";
+import type { SiteKey } from "./sites.js";
+
+export type EntryType = "password" | "apiKey" | "note" | "bookmark";
 
 export type PasswordFields = {
   type: "password";
@@ -21,7 +23,16 @@ export type NoteFields = {
   body: string;
 };
 
-export type EntryFields = PasswordFields | ApiKeyFields | NoteFields;
+/** Links to other people's accounts on one site. Not secret, never masked. */
+export type BookmarkFields = {
+  type: "bookmark";
+  name: string;
+  site: SiteKey;
+  /** One handle or full URL per item. */
+  links: string[];
+};
+
+export type EntryFields = PasswordFields | ApiKeyFields | NoteFields | BookmarkFields;
 
 export type VaultEntry = EntryFields & {
   id: string;

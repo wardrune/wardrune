@@ -24,12 +24,15 @@ Needs an interactive TTY. Vault file lives at `$WARDRUNE_HOME/vault.json`, or `~
 - `src/cli.ts` — argv parsing (`node:util` `parseArgs`); `src/index.ts` runs CLI commands or the TUI
 - `src/idleLock.ts` — idle timeout ms (`WARDRUNE_IDLE_LOCK_MS`)
 - `src/types.ts` — vault and entry types
-- `src/ui/` — Ink screens. `App` only routes (setup / unlock / home / add / backup / restore / change-master) and calls the controller via `useVaultController`. `Home` routes its modes to `HomeList`, `EntryDetail`, `ConfirmDelete`, and `AddEntry` for edit
+- `src/sites.ts` — bookmark site presets; `linkUrl` turns a handle or URL line into an http(s) link
+- `src/opener.ts` — open an http(s) URL in the system browser (`OpenerUnavailableError`, `UnsafeUrlError`)
+- `src/ui/` — Ink screens. `App` only routes (setup / unlock / home / add / backup / restore / change-master) and calls the controller via `useVaultController`. `Home` routes its modes to `HomeList`, `EntryDetail`, `ConfirmDelete`, and `AddEntry` for edit and note→bookmark convert
 - `src/vault.test.ts` — crypto and file persistence; `src/vaultController.test.ts` — session flows; `src/ui/*.test.tsx` — render tests via `ink-testing-library`
 
 ## Conventions
 
 - Persist only through `saveVault`, called from `VaultController` (screens never write the vault directly). Never write plaintext secrets or log passwords, usernames, or master keys.
+- Bookmarks (`type: "bookmark"`) are links, not secrets: unmasked, copied without the clipboard auto-clear, and opened only through `openUrl` (http(s) only).
 - Keep vault crypto in `src/vault.ts`. Envelope is AES-256-GCM + scrypt; do not change KDF/cipher params casually.
 - Mutate entries with helpers (`addEntry`, `updateEntry`, `deleteEntry`). Preserve `id` and `createdAt` on edit.
 - Reuse existing screens and form fields instead of adding parallel UI. Add/edit share `AddEntry`.
