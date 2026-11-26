@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { generatePassword } from "./password.js";
 import {
+  BackupNotFoundError,
   EntryNotFoundError,
   InvalidMasterPasswordError,
   VaultCorruptError,
@@ -561,6 +562,28 @@ describe("vault files", () => {
     await expect(backupVault(path.join(home, "nope.json"))).rejects.toBeInstanceOf(
       VaultMissingError,
     );
+  });
+
+  it("reports a missing restore file as not found, not corrupt", async () => {
+    const missing = path.join(home, "missing.json");
+    await expect(restoreVault(missing)).rejects.toBeInstanceOf(BackupNotFoundError);
+  });
+
+  it("expands ~ in backup and restore paths", async () => {
+    await createVault("tilde-key");
+    const fakeHome = await mkdtemp(path.join(os.tmpdir(), "wardrune-userhome-"));
+    const previousUserHome = process.env.HOME;
+    process.env.HOME = fakeHome;
+    try {
+      const written = await backupVault("~/backups/vault.json");
+      expect(written).toBe(path.join(fakeHome, "backups", "vault.json"));
+      await restoreVault("~/backups/vault.json", { force: true });
+      const loaded = await loadVault("tilde-key");
+      expect(loaded.payload.entries).toEqual([]);
+    } finally {
+      process.env.HOME = previousUserHome;
+      await rm(fakeHome, { recursive: true, force: true });
+    }
   });
 
   it("rejects a garbage restore file", async () => {

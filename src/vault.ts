@@ -54,6 +54,13 @@ export class VaultExistsError extends Error {
   }
 }
 
+export class BackupNotFoundError extends Error {
+  constructor(filePath: string) {
+    super(`Backup file not found: ${filePath}`);
+    this.name = "BackupNotFoundError";
+  }
+}
+
 export function getVaultDir(): string {
   return process.env.WARDRUNE_HOME ?? path.join(os.homedir(), ".wardrune");
 }
@@ -69,6 +76,17 @@ export function vaultExists(): boolean {
 export function defaultBackupPath(): string {
   const date = new Date().toISOString().slice(0, 10);
   return path.join(process.cwd(), `wardrune-vault-${date}.json`);
+}
+
+/** Resolve a user-typed path, expanding a leading `~` (the TUI gets no shell expansion). */
+export function resolveUserPath(input: string): string {
+  if (input === "~") {
+    return os.homedir();
+  }
+  if (input.startsWith("~/")) {
+    return path.join(os.homedir(), input.slice(2));
+  }
+  return path.resolve(input);
 }
 
 function parseEnvelope(raw: string): VaultEnvelope {
@@ -324,7 +342,7 @@ export async function backupVault(destPath: string): Promise<string> {
   if (!vaultExists()) {
     throw new VaultMissingError();
   }
-  const dest = path.resolve(destPath);
+  const dest = resolveUserPath(destPath);
   await mkdir(path.dirname(dest), { recursive: true });
   await copyFile(getVaultPath(), dest);
   await chmod(dest, 0o600).catch(() => undefined);
@@ -339,11 +357,12 @@ export async function restoreVault(
     throw new VaultExistsError();
   }
 
+  const src = resolveUserPath(srcPath);
   let raw: string;
   try {
-    raw = await readFile(srcPath, "utf8");
+    raw = await readFile(src, "utf8");
   } catch {
-    throw new VaultCorruptError();
+    throw new BackupNotFoundError(src);
   }
 
   const envelope = parseEnvelope(raw);
