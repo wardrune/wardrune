@@ -21,6 +21,8 @@ The binary is `wardrune` after build (`dist/index.js`). Needs an interactive TTY
 - `$WARDRUNE_HOME/vault.json` when set
 - otherwise `~/.wardrune/vault.json`
 
+Only one wardrune process can open a vault at a time (`wardrune.lock` next to `vault.json`; a lock left by a crashed process is reclaimed).
+
 Idle auto-lock defaults to 5 minutes; override with `WARDRUNE_IDLE_LOCK_MS` (milliseconds).
 
 ## CLI
@@ -35,6 +37,6 @@ Backup files are encrypted the same way as the live vault. The master password i
 
 ## In the TUI
 
-After setup or unlock: browse, search, and pin entries (pinned rows stay at the top of the home list), add/edit/delete, copy secrets (clipboard clears after 30s), generate passwords on add/edit (length and charset), backup, change the master password, or lock without quitting.
+After setup or unlock: browse, search, and pin entries (pinned rows stay at the top of the home list), add/edit/delete, copy secrets (clipboard clears after 30s, or right away when you lock or quit), generate passwords on add/edit (length and charset), backup, change the master password, or lock without quitting.
 
 See [docs/roadmap.md](docs/roadmap.md) for what’s next.
