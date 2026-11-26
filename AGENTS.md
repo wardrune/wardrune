@@ -27,6 +27,7 @@ Needs an interactive TTY. Vault file lives at `$WARDRUNE_HOME/vault.json`, or `~
 - `src/sites.ts` — bookmark site presets; `linkUrl` turns a handle or URL line into an http(s) link
 - `src/opener.ts` — open an http(s) URL in the system browser (`OpenerUnavailableError`, `UnsafeUrlError`)
 - `src/ui/` — Ink screens. `App` only routes (setup / unlock / home / add / backup / restore / change-master) and calls the controller via `useVaultController`. `Home` routes its modes to `HomeList`, `EntryDetail`, `ConfirmDelete`, and `AddEntry` for edit and note→bookmark convert
+- `src/ui/Frame.tsx` — shared screen chrome; fills the terminal via `useTerminalSize` (re-renders on resize — don't read `stdout.rows`/`columns` directly)
 - `src/vault.test.ts` — crypto and file persistence; `src/vaultController.test.ts` — session flows; `src/ui/*.test.tsx` — render tests via `ink-testing-library`
 
 ## Conventions

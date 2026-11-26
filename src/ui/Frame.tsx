@@ -1,6 +1,7 @@
-import { Box, Text, useStdout } from "ink";
+import { Box, Text } from "ink";
 import type { ReactNode } from "react";
 import { theme } from "./theme.js";
+import { useTerminalSize } from "./useTerminalSize.js";
 
 export function Frame({
   children,
@@ -13,11 +14,19 @@ export function Frame({
   title?: string;
   status?: string;
 }) {
-  const { stdout } = useStdout();
-  const ruleWidth = Math.max(20, Math.min(stdout?.columns ?? 40, 80));
+  const { columns, rows } = useTerminalSize();
+  // Ink sizes only the root's width, so fill the terminal with explicit dimensions.
+  const ruleWidth = columns ? Math.max(1, columns - 2) : 40;
 
   return (
-    <Box flexDirection="column" width="100%" height="100%" paddingX={1} paddingY={0}>
+    <Box
+      flexDirection="column"
+      width={columns ?? "100%"}
+      height={rows}
+      overflow="hidden"
+      paddingX={1}
+      paddingY={0}
+    >
       <Text color={theme.accent} bold>
         ᛉ Wardrune
       </Text>

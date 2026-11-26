@@ -1,10 +1,11 @@
-import { Box, Text, useApp, useInput, useStdout } from "ink";
+import { Box, Text, useApp, useInput } from "ink";
 import type { VaultEntry } from "../types.js";
 import { Action } from "./Action.js";
 import { Frame } from "./Frame.js";
 import { Clickable } from "./mouse.js";
 import { Field, TextInput } from "./TextInput.js";
 import { theme } from "./theme.js";
+import { useTerminalSize } from "./useTerminalSize.js";
 import { TYPE_LABEL, isPinned, listStatus, visibleWindow, windowSize } from "./list.js";
 
 export type ListFocus = "filter" | "rows";
@@ -49,8 +50,8 @@ export function HomeList({
   onLock: () => void;
 }) {
   const { exit } = useApp();
-  const { stdout } = useStdout();
-  const size = windowSize(stdout?.rows);
+  const { rows } = useTerminalSize();
+  const size = windowSize(rows);
   const { start, end } = visibleWindow(filtered.length, selected, size);
   const visible = filtered.slice(start, end);
   const status = listStatus(selected, filtered.length, start, end);
