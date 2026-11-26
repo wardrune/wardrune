@@ -8,34 +8,19 @@ import { Restore } from "./Restore.js";
 import { ChangeMasterPassword } from "./ChangeMasterPassword.js";
 import { enableMouseTracking, disableMouseTracking } from "./mouse.js";
 import { useIdleLock } from "./useIdleLock.js";
-import {
-  addEntry,
-  backupVault,
-  changeMasterPassword,
-  createVault,
-  defaultBackupPath,
-  deleteEntry,
-  loadVault,
-  restoreVault,
-  saveVault,
-  setEntryPinned,
-  updateEntry,
-  vaultExists,
-} from "../vault.js";
-import { lockSession } from "../session.js";
-import type { VaultSession } from "../types.js";
+import { useVaultController } from "./useVaultController.js";
+import { defaultBackupPath, vaultExists } from "../vault.js";
 
 type Screen = "setup" | "unlock" | "home" | "add" | "backup" | "restore" | "change-master";
 
+/** Routes between screens; the controller owns the session and every vault write. */
 export function App() {
+  const [vault, session] = useVaultController();
   const [screen, setScreen] = useState<Screen>(vaultExists() ? "unlock" : "setup");
-  const [session, setSession] = useState<VaultSession | null>(null);
 
   const lock = useCallback(() => {
-    const next = lockSession();
-    setScreen(next.screen);
-    setSession(next.session);
-  }, []);
+    setScreen(vault.lock());
+  }, [vault]);
 
   useIdleLock(session !== null, lock);
 
@@ -50,8 +35,7 @@ export function App() {
     return (
       <Setup
         onCreated={async (password) => {
-          const created = await createVault(password);
-          setSession(created);
+          await vault.create(password);
           setScreen("home");
         }}
         onRestore={() => setScreen("restore")}
@@ -63,8 +47,7 @@ export function App() {
     return (
       <Unlock
         onUnlock={async (password) => {
-          const unlocked = await loadVault(password);
-          setSession(unlocked);
+          await vault.unlock(password);
           setScreen("home");
         }}
         onRestore={() => setScreen("restore")}
@@ -85,8 +68,7 @@ export function App() {
           setScreen(vaultExists() ? "unlock" : "setup");
         }}
         onRestore={async (srcPath, { force }) => {
-          await restoreVault(srcPath, { force });
-          setSession(null);
+          await vault.restore(srcPath, { force });
           setScreen("unlock");
         }}
       />
@@ -102,9 +84,7 @@ export function App() {
       <AddEntry
         onCancel={() => setScreen("home")}
         onSave={async (fields) => {
-          const next = addEntry(session, fields);
-          await saveVault(next);
-          setSession(next);
+          await vault.add(fields);
           setScreen("home");
         }}
       />
@@ -117,7 +97,7 @@ export function App() {
         defaultPath={defaultBackupPath()}
         onCancel={() => setScreen("home")}
         onSave={async (destPath) => {
-          await backupVault(destPath);
+          await vault.backup(destPath);
           setScreen("home");
         }}
       />
@@ -129,8 +109,7 @@ export function App() {
       <ChangeMasterPassword
         onCancel={() => setScreen("home")}
         onSave={async (currentPassword, newPassword) => {
-          const next = await changeMasterPassword(session, currentPassword, newPassword);
-          setSession(next);
+          await vault.changeMaster(currentPassword, newPassword);
           setScreen("home");
         }}
       />
@@ -145,22 +124,9 @@ export function App() {
       onRestore={() => setScreen("restore")}
       onChangeMaster={() => setScreen("change-master")}
       onLock={lock}
-      onUpdate={async (id, fields) => {
-        const next = updateEntry(session, id, fields);
-        await saveVault(next);
-        setSession(next);
-      }}
-      onDelete={async (id) => {
-        const next = deleteEntry(session, id);
-        await saveVault(next);
-        setSession(next);
-      }}
-      onTogglePin={async (id) => {
-        const entry = session.payload.entries.find((item) => item.id === id);
-        const next = setEntryPinned(session, id, entry?.pinned !== true);
-        await saveVault(next);
-        setSession(next);
-      }}
+      onUpdate={(id, fields) => vault.update(id, fields)}
+      onDelete={(id) => vault.remove(id)}
+      onTogglePin={(id) => vault.togglePin(id)}
     />
   );
 }

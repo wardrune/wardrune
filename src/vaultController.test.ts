@@ -1,0 +1,144 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { EntryFields } from "./types.js";
+import { InvalidMasterPasswordError, backupVault, loadVault } from "./vault.js";
+import { SessionLockedError, VaultController } from "./vaultController.js";
+
+const github: EntryFields = {
+  type: "password",
+  name: "github",
+  username: "octo",
+  password: "hunter2",
+  url: "https://github.com",
+};
+
+const note: EntryFields = { type: "note", name: "recovery", body: "codes" };
+
+describe("VaultController", () => {
+  let home: string;
+  let previousHome: string | undefined;
+  let clearClipboard: ReturnType<typeof vi.fn<() => Promise<unknown>>>;
+  let vault: VaultController;
+
+  beforeEach(async () => {
+    previousHome = process.env.WARDRUNE_HOME;
+    home = await mkdtemp(path.join(os.tmpdir(), "wardrune-"));
+    process.env.WARDRUNE_HOME = home;
+    clearClipboard = vi.fn(() => Promise.resolve(true));
+    vault = new VaultController({ clearClipboard });
+  });
+
+  afterEach(async () => {
+    if (previousHome === undefined) {
+      delete process.env.WARDRUNE_HOME;
+    } else {
+      process.env.WARDRUNE_HOME = previousHome;
+    }
+    await rm(home, { recursive: true, force: true });
+  });
+
+  const entries = () => vault.getSession()?.payload.entries ?? [];
+
+  it("creates, adds, and persists entries", async () => {
+    await vault.create("master");
+    await vault.add(github);
+    expect(entries().map((entry) => entry.name)).toEqual(["github"]);
+
+    const reloaded = await loadVault("master");
+    expect(reloaded.payload.entries).toEqual(entries());
+  });
+
+  it("notifies subscribers on every session change", async () => {
+    const listener = vi.fn();
+    const unsubscribe = vault.subscribe(listener);
+    await vault.create("master");
+    await vault.add(github);
+    vault.lock();
+    expect(listener).toHaveBeenCalledTimes(3);
+    unsubscribe();
+    await vault.unlock("master");
+    expect(listener).toHaveBeenCalledTimes(3);
+  });
+
+  it("applies back-to-back mutations started without awaiting", async () => {
+    await vault.create("master");
+    await vault.add(github);
+    await vault.add(note);
+    const [first, second] = entries();
+
+    await Promise.all([vault.togglePin(first.id), vault.togglePin(second.id)]);
+    expect(entries().every((entry) => entry.pinned === true)).toBe(true);
+
+    await Promise.all([vault.togglePin(first.id), vault.togglePin(first.id)]);
+    expect(entries().find((entry) => entry.id === first.id)?.pinned).toBe(true);
+
+    const reloaded = await loadVault("master");
+    expect(reloaded.payload.entries).toEqual(entries());
+  });
+
+  it("update keeps id, createdAt, and pinned", async () => {
+    await vault.create("master");
+    await vault.add(github);
+    const [before] = entries();
+    await vault.togglePin(before.id);
+
+    await vault.update(before.id, { ...github, name: "github work" });
+    const [after] = entries();
+    expect(after).toMatchObject({
+      id: before.id,
+      createdAt: before.createdAt,
+      pinned: true,
+      name: "github work",
+    });
+  });
+
+  it("removes entries", async () => {
+    await vault.create("master");
+    await vault.add(github);
+    await vault.remove(entries()[0].id);
+    expect(entries()).toEqual([]);
+    expect((await loadVault("master")).payload.entries).toEqual([]);
+  });
+
+  it("rejects change-master with the wrong current password and keeps the session", async () => {
+    await vault.create("master");
+    await expect(vault.changeMaster("nope", "next")).rejects.toBeInstanceOf(
+      InvalidMasterPasswordError,
+    );
+    expect(vault.getSession()?.masterPassword).toBe("master");
+
+    await vault.changeMaster("master", "next");
+    await expect(loadVault("master")).rejects.toBeInstanceOf(InvalidMasterPasswordError);
+    await expect(loadVault("next")).resolves.toBeDefined();
+  });
+
+  it("lock drops the session, clears the clipboard, and blocks writes", async () => {
+    await vault.create("master");
+    expect(vault.lock()).toBe("unlock");
+    expect(vault.getSession()).toBeNull();
+    expect(clearClipboard).toHaveBeenCalledTimes(1);
+    await expect(vault.add(github)).rejects.toBeInstanceOf(SessionLockedError);
+  });
+
+  it("a write that finishes after lock does not re-open the session", async () => {
+    await vault.create("master");
+    const pending = vault.add(github);
+    vault.lock();
+    await pending.catch(() => undefined);
+    expect(vault.getSession()).toBeNull();
+  });
+
+  it("restore replaces the vault and locks", async () => {
+    await vault.create("old");
+    const backup = path.join(home, "backup.json");
+    await backupVault(backup);
+    await vault.add(github);
+
+    await vault.restore(backup, { force: true });
+    expect(vault.getSession()).toBeNull();
+    await vault.unlock("old");
+    expect(entries()).toEqual([]);
+  });
+});
