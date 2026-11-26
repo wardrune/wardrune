@@ -1,11 +1,14 @@
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import crypto from "node:crypto";
+import { chmod, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { generatePassword } from "./password.js";
 import {
   EntryNotFoundError,
+  BackupReadError,
   InvalidMasterPasswordError,
+  VaultAccessError,
   VaultCorruptError,
   VaultExistsError,
   VaultMissingError,
@@ -607,5 +610,55 @@ describe("vault files", () => {
     } finally {
       await rm(otherHome, { recursive: true, force: true });
     }
+  });
+
+  it("reports a missing vault file as VaultMissingError", async () => {
+    await expect(loadVault("anything")).rejects.toBeInstanceOf(VaultMissingError);
+  });
+
+  it.skipIf(process.getuid?.() === 0)(
+    "reports an unreadable vault file as VaultAccessError",
+    async () => {
+      await createVault("master-key");
+      await chmod(getVaultPath(), 0o000);
+      try {
+        await expect(loadVault("master-key")).rejects.toBeInstanceOf(VaultAccessError);
+      } finally {
+        await chmod(getVaultPath(), 0o600);
+      }
+    },
+  );
+
+  it("reports a missing restore source as BackupReadError", async () => {
+    await expect(restoreVault(path.join(home, "missing.json"))).rejects.toBeInstanceOf(
+      BackupReadError,
+    );
+  });
+});
+
+describe("decrypt error mapping", () => {
+  it("treats authenticated but unparseable plaintext as corrupt, not a wrong password", async () => {
+    const salt = crypto.randomBytes(16);
+    const iv = crypto.randomBytes(12);
+    const key = crypto.scryptSync("right", salt, 32, {
+      N: 32_768,
+      r: 8,
+      p: 1,
+      maxmem: 128 * 1024 * 1024,
+    });
+    const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+    const data = Buffer.concat([cipher.update("not json", "utf8"), cipher.final()]);
+    const envelope = {
+      version: 1 as const,
+      kdf: "scrypt" as const,
+      salt: salt.toString("base64"),
+      iv: iv.toString("base64"),
+      authTag: cipher.getAuthTag().toString("base64"),
+      data: data.toString("base64"),
+    };
+    await expect(decryptPayload(envelope, "right")).rejects.toBeInstanceOf(VaultCorruptError);
+    await expect(decryptPayload(envelope, "wrong")).rejects.toBeInstanceOf(
+      InvalidMasterPasswordError,
+    );
   });
 });

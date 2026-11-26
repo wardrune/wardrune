@@ -54,6 +54,33 @@ export class VaultExistsError extends Error {
   }
 }
 
+export class VaultAccessError extends Error {
+  constructor() {
+    super("Cannot read vault file");
+    this.name = "VaultAccessError";
+  }
+}
+
+export class BackupReadError extends Error {
+  constructor() {
+    super("Could not read backup file");
+    this.name = "BackupReadError";
+  }
+}
+
+export class VaultLockedError extends Error {
+  constructor() {
+    super("Vault is open in another wardrune process");
+    this.name = "VaultLockedError";
+  }
+}
+
+function errorCode(err: unknown): unknown {
+  return typeof err === "object" && err !== null && "code" in err
+    ? (err as { code: unknown }).code
+    : undefined;
+}
+
 export function getVaultDir(): string {
   return process.env.WARDRUNE_HOME ?? path.join(os.homedir(), ".wardrune");
 }
@@ -232,23 +259,29 @@ export async function decryptPayload(
     throw new VaultCorruptError();
   }
 
+  const salt = Buffer.from(envelope.salt, "base64");
+  const iv = Buffer.from(envelope.iv, "base64");
+  const authTag = Buffer.from(envelope.authTag, "base64");
+  const data = Buffer.from(envelope.data, "base64");
+  const key = await deriveKey(password, salt);
+
+  let plaintext: Buffer;
   try {
-    const salt = Buffer.from(envelope.salt, "base64");
-    const iv = Buffer.from(envelope.iv, "base64");
-    const authTag = Buffer.from(envelope.authTag, "base64");
-    const data = Buffer.from(envelope.data, "base64");
-    const key = await deriveKey(password, salt);
     const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
     decipher.setAuthTag(authTag);
-    const plaintext = Buffer.concat([decipher.update(data), decipher.final()]);
-    const payload = JSON.parse(plaintext.toString("utf8")) as unknown;
-    return normalizePayload(payload);
-  } catch (err) {
-    if (err instanceof VaultCorruptError) {
-      throw err;
-    }
+    plaintext = Buffer.concat([decipher.update(data), decipher.final()]);
+  } catch {
     throw new InvalidMasterPasswordError();
   }
+
+  // Authenticated, so the password was right: anything wrong past here is damage.
+  let payload: unknown;
+  try {
+    payload = JSON.parse(plaintext.toString("utf8"));
+  } catch {
+    throw new VaultCorruptError();
+  }
+  return normalizePayload(payload);
 }
 
 async function writeEnvelope(envelope: VaultEnvelope): Promise<void> {
@@ -278,7 +311,14 @@ export async function loadVault(masterPassword: string): Promise<VaultSession> {
   let raw: string;
   try {
     raw = await readFile(getVaultPath(), "utf8");
-  } catch {
+  } catch (err) {
+    const code = errorCode(err);
+    if (code === "ENOENT") {
+      throw new VaultMissingError();
+    }
+    if (code === "EACCES" || code === "EPERM") {
+      throw new VaultAccessError();
+    }
     throw new VaultCorruptError();
   }
 
@@ -343,7 +383,7 @@ export async function restoreVault(
   try {
     raw = await readFile(srcPath, "utf8");
   } catch {
-    throw new VaultCorruptError();
+    throw new BackupReadError();
   }
 
   const envelope = parseEnvelope(raw);
