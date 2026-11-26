@@ -141,4 +141,48 @@ describe("VaultController", () => {
     await vault.unlock("old");
     expect(entries()).toEqual([]);
   });
+
+  it("a write queued before lock still persists but does not reopen the session", async () => {
+    await vault.create("master");
+    await vault.add(github);
+    const [entry] = entries();
+
+    const first = vault.togglePin(entry.id);
+    const second = vault.add(note);
+    vault.lock();
+    await Promise.all([first, second]);
+
+    expect(vault.getSession()).toBeNull();
+    const reloaded = await loadVault("master");
+    expect(reloaded.payload.entries.map((item) => item.name)).toEqual(["github", "recovery"]);
+    expect(reloaded.payload.entries[0].pinned).toBe(true);
+  });
+
+  it("unlock waits for queued writes and never receives them", async () => {
+    await vault.create("master");
+    const pending = vault.add(github);
+    vault.lock();
+    const unlocked = vault.unlock("master");
+    await Promise.all([pending, unlocked]);
+
+    // The new unlock loaded the file after the save, so it sees the entry.
+    expect(entries().map((item) => item.name)).toEqual(["github"]);
+
+    // A later write from the new unlock builds on that, not on a stale copy.
+    await vault.add(note);
+    expect((await loadVault("master")).payload.entries).toHaveLength(2);
+  });
+
+  it("rejects writes requested while locked", async () => {
+    await expect(vault.add(github)).rejects.toBeInstanceOf(SessionLockedError);
+  });
+
+  it("idle resolves after queued writes finish, even failed ones", async () => {
+    await vault.create("master");
+    const done: string[] = [];
+    void vault.add(github).then(() => done.push("add"));
+    void vault.remove("missing").catch(() => done.push("remove failed"));
+    await vault.idle();
+    expect(done).toEqual(["add", "remove failed"]);
+  });
 });

@@ -1,8 +1,23 @@
 import crypto from "node:crypto";
-import { chmod, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const fsControl = vi.hoisted(() => ({ failRename: false }));
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  return {
+    ...actual,
+    rename: async (...args: Parameters<typeof actual.rename>) => {
+      if (fsControl.failRename) {
+        throw Object.assign(new Error("simulated crash before rename"), { code: "EIO" });
+      }
+      return actual.rename(...args);
+    },
+  };
+});
 import { generatePassword } from "./password.js";
 import {
   EntryNotFoundError,
@@ -660,5 +675,50 @@ describe("decrypt error mapping", () => {
     await expect(decryptPayload(envelope, "wrong")).rejects.toBeInstanceOf(
       InvalidMasterPasswordError,
     );
+  });
+});
+
+describe("atomic vault writes", () => {
+  let home: string;
+  let previousHome: string | undefined;
+
+  beforeEach(async () => {
+    previousHome = process.env.WARDRUNE_HOME;
+    home = await mkdtemp(path.join(os.tmpdir(), "wardrune-"));
+    process.env.WARDRUNE_HOME = home;
+  });
+
+  afterEach(async () => {
+    if (previousHome === undefined) {
+      delete process.env.WARDRUNE_HOME;
+    } else {
+      process.env.WARDRUNE_HOME = previousHome;
+    }
+    await rm(home, { recursive: true, force: true });
+  });
+
+  it("leaves only vault.json behind, mode 0600", async () => {
+    const created = await createVault("master-key");
+    await saveVault(addEntry(created, { type: "note", name: "n", body: "b" }));
+    expect(await readdir(home)).toEqual(["vault.json"]);
+    expect((await stat(getVaultPath())).mode & 0o777).toBe(0o600);
+  });
+
+  it("keeps the old vault and cleans up when a write cannot complete", async () => {
+    const created = await createVault("master-key");
+    const before = await readFile(getVaultPath(), "utf8");
+
+    fsControl.failRename = true;
+    try {
+      await expect(
+        saveVault(addEntry(created, { type: "note", name: "n", body: "b" })),
+      ).rejects.toThrow("simulated crash");
+    } finally {
+      fsControl.failRename = false;
+    }
+
+    expect(await readFile(getVaultPath(), "utf8")).toBe(before);
+    expect(await readdir(home)).toEqual(["vault.json"]);
+    await expect(loadVault("master-key")).resolves.toBeDefined();
   });
 });

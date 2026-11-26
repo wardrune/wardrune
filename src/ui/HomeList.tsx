@@ -32,7 +32,8 @@ export function HomeList({
   total: number;
   filtered: VaultEntry[];
   filter: string;
-  onFilterChange: (value: string) => void;
+  /** Accepts an updater so back-to-back keystrokes never read a stale filter. */
+  onFilterChange: (value: string | ((previous: string) => string)) => void;
   /** Index into `filtered`, already clamped. */
   selected: number;
   onSelect: (index: number | ((index: number) => number)) => void;
@@ -139,7 +140,7 @@ export function HomeList({
       !input.startsWith("[<")
     ) {
       onFocus("filter");
-      onFilterChange(filter + input);
+      onFilterChange((previous) => previous + input);
     }
   });
 

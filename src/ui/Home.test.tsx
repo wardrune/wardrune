@@ -139,4 +139,19 @@ describe("Home", () => {
     await type(stdin, "l");
     expect(props.onLock).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps every character when keys arrive before a re-render", async () => {
+    const { stdin, frame, unmount } = renderHome();
+    cleanup = unmount;
+    await tick();
+
+    // Not shortcuts, so all three go to the filter.
+    stdin.write("g");
+    stdin.write("i");
+    stdin.write("t");
+    await tick();
+    expect(frame()).toContain("git█");
+    expect(frame()).toContain("github");
+    expect(frame()).not.toContain("recovery codes");
+  });
 });

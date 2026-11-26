@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile, chmod, copyFile } from "node:fs/promises";
+import { mkdir, readFile, chmod, copyFile, open, rename, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -69,9 +69,17 @@ export class BackupReadError extends Error {
 }
 
 export class VaultLockedError extends Error {
-  constructor() {
-    super("Vault is open in another wardrune process");
+  /** Lock file path, so a user can remove it if its owner is truly gone. */
+  readonly lockPath?: string;
+
+  constructor(lockPath?: string) {
+    super(
+      lockPath
+        ? `Vault is open in another wardrune process (lock: ${lockPath})`
+        : "Vault is open in another wardrune process",
+    );
     this.name = "VaultLockedError";
+    this.lockPath = lockPath;
   }
 }
 
@@ -284,16 +292,37 @@ export async function decryptPayload(
   return normalizePayload(payload);
 }
 
+/**
+ * Write the envelope atomically: temp file in the same dir, fsync, rename over
+ * vault.json, fsync the dir. A crash or kill mid-write leaves the old vault.
+ */
 async function writeEnvelope(envelope: VaultEnvelope): Promise<void> {
   const dir = getVaultDir();
   await mkdir(dir, { recursive: true, mode: 0o700 });
   await chmod(dir, 0o700).catch(() => undefined);
   const file = getVaultPath();
-  await writeFile(file, `${JSON.stringify(envelope, null, 2)}\n`, {
-    encoding: "utf8",
-    mode: 0o600,
-  });
-  await chmod(file, 0o600);
+  const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+
+  try {
+    const handle = await open(tmp, "wx", 0o600);
+    try {
+      await handle.writeFile(`${JSON.stringify(envelope, null, 2)}\n`, "utf8");
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await rename(tmp, file);
+  } catch (err) {
+    await rm(tmp, { force: true }).catch(() => undefined);
+    throw err;
+  }
+
+  await chmod(file, 0o600).catch(() => undefined);
+  const dirHandle = await open(dir, "r").catch(() => null);
+  if (dirHandle) {
+    await dirHandle.sync().catch(() => undefined);
+    await dirHandle.close();
+  }
 }
 
 export async function createVault(masterPassword: string): Promise<VaultSession> {

@@ -6,6 +6,7 @@ import { clearClipboardNow } from "./clipboard.js";
 import { acquireInstanceLock } from "./instanceLock.js";
 import { App } from "./ui/App.js";
 import { disableMouseTracking, installMouseStdin } from "./ui/mouse.js";
+import { VaultController } from "./vaultController.js";
 import {
   VaultExistsError,
   VaultLockedError,
@@ -77,7 +78,8 @@ async function launchTui(): Promise<void> {
     release();
   });
 
-  const app = render(createElement(App), {
+  const vault = new VaultController();
+  const app = render(createElement(App, { controller: vault }), {
     stdin,
     alternateScreen: true,
     exitOnCtrlC: true,
@@ -88,13 +90,18 @@ async function launchTui(): Promise<void> {
   process.once("SIGTERM", stop);
   process.once("SIGHUP", stop);
 
-  let code = 0;
+  let crash: unknown;
   try {
     await app.waitUntilExit();
-  } catch {
-    code = 1;
+  } catch (err) {
+    crash = err ?? new Error("Wardrune exited with an error");
   }
+  // Let an in-flight save finish before the process goes away.
+  await vault.idle();
   await clearClipboardNow().catch(() => undefined);
   release();
-  process.exit(code);
+  if (crash !== undefined) {
+    fail(crash);
+  }
+  process.exit(0);
 }

@@ -29,16 +29,17 @@ export type VaultControllerDeps = {
   clearClipboard?: () => Promise<unknown>;
 };
 
+/** One unlock. Queued writes keep the context they were made in. */
+type SessionContext = { session: VaultSession | null };
+
 /**
  * Owns the unlocked session and every vault write so screens only route.
- * Writes run one at a time and always start from the latest session, so two
- * quick mutations (e.g. pin, pin) both land instead of the second clobbering
- * the first. A write that finishes after `lock()` persists but does not
- * re-open the session.
+ * Writes, unlock, and create run one at a time in call order. Each write is
+ * bound to the unlock it was made in: a write queued before `lock()` still
+ * persists, but never re-opens the session or lands on a later unlock.
  */
 export class VaultController {
-  #session: VaultSession | null = null;
-  #generation = 0;
+  #context: SessionContext = { session: null };
   #queue: Promise<unknown> = Promise.resolve();
   readonly #listeners = new Set<Listener>();
   readonly #clearClipboard: () => Promise<unknown>;
@@ -54,16 +55,23 @@ export class VaultController {
     };
   };
 
-  getSession = (): VaultSession | null => this.#session;
+  getSession = (): VaultSession | null => this.#context.session;
 
-  async create(masterPassword: string): Promise<void> {
-    const session = await createVault(masterPassword);
-    this.#set(session);
+  /** Resolves once every queued write has finished (successfully or not). */
+  idle(): Promise<void> {
+    return this.#queue.then(() => undefined);
   }
 
-  async unlock(masterPassword: string): Promise<void> {
-    const session = await loadVault(masterPassword);
-    this.#set(session);
+  create(masterPassword: string): Promise<void> {
+    return this.#enqueue(async () => {
+      this.#open(await createVault(masterPassword));
+    });
+  }
+
+  unlock(masterPassword: string): Promise<void> {
+    return this.#enqueue(async () => {
+      this.#open(await loadVault(masterPassword));
+    });
   }
 
   add(fields: EntryFields): Promise<void> {
@@ -89,12 +97,10 @@ export class VaultController {
   }
 
   changeMaster(currentPassword: string, newPassword: string): Promise<void> {
+    const context = this.#context;
     return this.#enqueue(async () => {
-      const generation = this.#generation;
-      const next = await changeMasterPassword(this.#require(), currentPassword, newPassword);
-      if (generation === this.#generation) {
-        this.#set(next);
-      }
+      const next = await changeMasterPassword(this.#require(context), currentPassword, newPassword);
+      this.#update(context, next);
     });
   }
 
@@ -111,27 +117,41 @@ export class VaultController {
   /** Drop the session, clear any pending copied secret, and return the screen to show. */
   lock(): "unlock" {
     const next = lockSession();
-    this.#generation += 1;
-    this.#set(next.session);
+    this.#context = { session: next.session };
+    this.#notify();
     void this.#clearClipboard().catch(() => undefined);
     return next.screen;
   }
 
-  #require(): VaultSession {
-    if (!this.#session) {
+  #open(session: VaultSession): void {
+    this.#context = { session };
+    this.#notify();
+  }
+
+  #require(context: SessionContext): VaultSession {
+    if (!context.session) {
       throw new SessionLockedError();
     }
-    return this.#session;
+    return context.session;
+  }
+
+  /** Record a saved session on its context; only the live context re-renders. */
+  #update(context: SessionContext, session: VaultSession): void {
+    context.session = session;
+    if (context === this.#context) {
+      this.#notify();
+    }
   }
 
   #commit(mutate: (session: VaultSession) => VaultSession): Promise<void> {
+    const context = this.#context;
+    if (!context.session) {
+      return Promise.reject(new SessionLockedError());
+    }
     return this.#enqueue(async () => {
-      const generation = this.#generation;
-      const next = mutate(this.#require());
+      const next = mutate(this.#require(context));
       await saveVault(next);
-      if (generation === this.#generation) {
-        this.#set(next);
-      }
+      this.#update(context, next);
     });
   }
 
@@ -141,8 +161,7 @@ export class VaultController {
     return run;
   }
 
-  #set(session: VaultSession | null): void {
-    this.#session = session;
+  #notify(): void {
     for (const listener of this.#listeners) {
       listener();
     }

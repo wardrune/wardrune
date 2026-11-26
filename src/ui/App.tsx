@@ -10,12 +10,13 @@ import { enableMouseTracking, disableMouseTracking } from "./mouse.js";
 import { useIdleLock } from "./useIdleLock.js";
 import { useVaultController } from "./useVaultController.js";
 import { defaultBackupPath, vaultExists } from "../vault.js";
+import type { VaultController } from "../vaultController.js";
 
 type Screen = "setup" | "unlock" | "home" | "add" | "backup" | "restore" | "change-master";
 
 /** Routes between screens; the controller owns the session and every vault write. */
-export function App() {
-  const [vault, session] = useVaultController();
+export function App({ controller }: { controller?: VaultController }) {
+  const [vault, session] = useVaultController(controller);
   const [screen, setScreen] = useState<Screen>(vaultExists() ? "unlock" : "setup");
 
   const lock = useCallback(() => {
