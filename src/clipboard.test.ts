@@ -9,6 +9,7 @@ import {
   CLIPBOARD_CLEAR_DELAY_MS,
   ClipboardUnavailableError,
   cancelScheduledClipboardClear,
+  clearClipboardNow,
   clipboardCommands,
   copyToClipboard,
   secretFor,
@@ -333,5 +334,46 @@ describe("copyToClipboard", () => {
     await vi.advanceTimersByTimeAsync(CLIPBOARD_CLEAR_DELAY_MS);
     expect(onError).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(calls)).not.toContain("token");
+  });
+});
+
+describe("clearClipboardNow", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    cancelScheduledClipboardClear();
+    vi.useRealTimers();
+  });
+
+  it("does nothing when no copied secret is pending", async () => {
+    const writes: string[] = [];
+    const calls: SpawnCall[] = [];
+    await expect(
+      clearClipboardNow({ platform: "darwin", spawn: mockSpawn({ writes, calls }) }),
+    ).resolves.toBe(false);
+    expect(calls).toEqual([]);
+  });
+
+  it("overwrites a pending secret immediately and cancels the scheduled clear", async () => {
+    const writes: string[] = [];
+    const calls: SpawnCall[] = [];
+    const onCleared = vi.fn();
+    await copyToClipboard("hunter2", {
+      platform: "darwin",
+      spawn: mockSpawn({ writes, calls }),
+      onCleared,
+    });
+
+    // Reuses the copy's platform/spawn when called without options.
+    await expect(clearClipboardNow()).resolves.toBe(true);
+    expect(writes).toEqual(["hunter2", ""]);
+
+    await vi.advanceTimersByTimeAsync(CLIPBOARD_CLEAR_DELAY_MS);
+    expect(writes).toEqual(["hunter2", ""]);
+    expect(onCleared).not.toHaveBeenCalled();
+
+    await expect(clearClipboardNow()).resolves.toBe(false);
   });
 });
