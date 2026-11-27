@@ -2,6 +2,7 @@ import { render } from "ink-testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EntryFields } from "../types.js";
 import { AddEntry } from "./AddEntry.js";
+import { renderInTerminal } from "./fakeTerminal.js";
 
 const TAB = "\t";
 const CTRL_G = "\u0007";
@@ -10,6 +11,7 @@ const RIGHT = "\u001b[C";
 const ENTER = "\r";
 const UP = "\u001b[A";
 const LEFT = "\u001b[D";
+const DOWN = "\u001b[B";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 25));
 
@@ -129,5 +131,44 @@ describe("AddEntry", () => {
     await type(stdin, CTRL_S);
     expect(lastFrame()).toContain("Add at least one link");
     expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("scrolls a long link list inside the screen instead of squeezing rows", async () => {
+    const links = Array.from({ length: 40 }, (_, i) => `user${i + 1}`);
+    const app = renderInTerminal(
+      <AddEntry
+        title="Edit entry."
+        initial={{ type: "bookmark", name: "many", site: "tiktok", links }}
+        onCancel={vi.fn()}
+        onSave={vi.fn()}
+      />,
+      100,
+      20,
+    );
+    cleanup = app.unmount;
+    await tick();
+
+    // name → site → links; the cursor starts on the last link, so the view shows the tail.
+    await type(app.stdin, TAB, TAB);
+    let lines = app.frame().split("\n");
+    expect(lines).toHaveLength(20);
+    // Every field row and the footer stay on screen.
+    expect(app.frame()).toContain("name");
+    expect(app.frame()).toContain("site");
+    expect(app.frame()).toContain("user40");
+    expect(app.frame()).not.toContain("user20\n");
+    expect(lines.at(-1)).toContain("Ctrl+S save");
+
+    // Going up scrolls only once the cursor reaches the top of the view.
+    const top = lines.findIndex((line) => line.includes("links"));
+    const firstShown = lines[top].trim().split(/\s+/).at(-1);
+    await type(app.stdin, UP);
+    expect(app.frame().split("\n")[top]).toContain(firstShown);
+
+    await type(app.stdin, ...Array<string>(39).fill(UP));
+    lines = app.frame().split("\n");
+    expect(lines[top]).toContain("user1");
+    expect(app.frame()).not.toContain("user40");
+    expect(lines).toHaveLength(20);
   });
 });

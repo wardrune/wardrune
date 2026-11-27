@@ -1,50 +1,12 @@
-import { EventEmitter } from "node:events";
-import { render } from "ink";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { VaultEntry } from "../types.js";
 import { EntryDetail } from "./EntryDetail.js";
+import { type FakeStdin, renderInTerminal } from "./fakeTerminal.js";
 
 vi.mock("../opener.js", () => ({ openUrl: vi.fn(() => Promise.resolve()) }));
 
 const DOWN = "\u001b[B";
 const UP = "\u001b[A";
-
-/** TTY-like stdout with a fixed window so the link list has to scroll. */
-class FakeStdout extends EventEmitter {
-  isTTY = true;
-  frames: string[] = [];
-  constructor(
-    public columns: number,
-    public rows: number,
-  ) {
-    super();
-  }
-  write = (chunk: string) => {
-    this.frames.push(chunk);
-    return true;
-  };
-}
-
-class FakeStdin extends EventEmitter {
-  isTTY = true;
-  data: string | null = null;
-  write = (data: string) => {
-    this.data = data;
-    this.emit("readable");
-    this.emit("data", data);
-  };
-  read = () => {
-    const { data } = this;
-    this.data = null;
-    return data;
-  };
-  setEncoding() {}
-  setRawMode() {}
-  resume() {}
-  pause() {}
-  ref() {}
-  unref() {}
-}
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 25));
 let unmount: (() => void) | undefined;
@@ -64,9 +26,7 @@ const bookmark: VaultEntry = {
 };
 
 function mount(columns: number, rows: number) {
-  const stdout = new FakeStdout(columns, rows);
-  const stdin = new FakeStdin();
-  const app = render(
+  const app = renderInTerminal(
     <EntryDetail
       entry={bookmark}
       onBack={vi.fn()}
@@ -75,16 +35,11 @@ function mount(columns: number, rows: number) {
       onTogglePin={vi.fn()}
       onLock={vi.fn()}
     />,
-    {
-      stdout: stdout as unknown as NodeJS.WriteStream,
-      stdin: stdin as unknown as NodeJS.ReadStream,
-      debug: true,
-      patchConsole: false,
-    },
+    columns,
+    rows,
   );
   unmount = app.unmount;
-  const frame = () => stdout.frames.at(-1) ?? "";
-  return { stdin, frame };
+  return app;
 }
 
 async function press(stdin: FakeStdin, key: string, times = 1) {
