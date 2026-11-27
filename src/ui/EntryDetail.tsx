@@ -13,8 +13,9 @@ import { SITES, handleOf, linkUrl } from "../sites.js";
 import { Action } from "./Action.js";
 import { Frame } from "./Frame.js";
 import { Clickable, disableMouseTracking, enableMouseTracking } from "./mouse.js";
-import { TYPE_LABEL, isPinned } from "./list.js";
+import { TYPE_LABEL, fitRows, isPinned, listStatus, visibleWindow, wrappedLines } from "./list.js";
 import { theme } from "./theme.js";
+import { useTerminalSize } from "./useTerminalSize.js";
 
 function DetailRow({ label, value }: { label: string; value: string }) {
   return (
@@ -29,14 +30,26 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 
 type BookmarkEntry = Extract<VaultEntry, { type: "bookmark" }>;
 
+/**
+ * Fixed rows around the bookmark link list: brand, tagline, title (+gap),
+ * content gap, type line, links gap, actions (+gap), rule. Footer, copy status
+ * and notice are added by the caller since they vary.
+ */
+const BOOKMARK_CHROME_ROWS = 10;
+
 /** One row per link; the selected row is what Enter opens and c copies. */
 function BookmarkLinks({
   entry,
   selected,
+  start,
+  end,
   onOpen,
 }: {
   entry: BookmarkEntry;
   selected: number;
+  /** Visible window into `entry.links` (inclusive start, exclusive end). */
+  start: number;
+  end: number;
   onOpen: (index: number) => void;
 }) {
   if (entry.links.length === 0) {
@@ -44,7 +57,8 @@ function BookmarkLinks({
   }
   return (
     <Box flexDirection="column">
-      {entry.links.map((line, index) => {
+      {entry.links.slice(start, end).map((line, offset) => {
+        const index = start + offset;
         const url = linkUrl(entry.site, line);
         const active = index === selected;
         return (
@@ -234,12 +248,25 @@ export function EntryDetail({
 
   const revealLabel = revealed ? "Hide" : "Reveal";
   const pinned = isPinned(entry);
+  const { columns, rows } = useTerminalSize();
   const tail = `e edit  p ${pinned ? "unpin" : "pin"}  d delete  l lock  Esc back  q quit`;
   const footer = isBookmark
     ? `↑↓ select  Enter open  c copy link  ${tail}`
     : `c copy (${CLIPBOARD_CLEAR_DELAY_MS / 1000}s)  r ${revealLabel.toLowerCase()}${entry.type === "note" ? `  m ${selecting ? "mouse" : "select"}  b to bookmarks` : ""}  ${tail}`;
+  const linkCount = entry.type === "bookmark" ? entry.links.length : 0;
+  const linkRows =
+    fitRows(
+      rows,
+      BOOKMARK_CHROME_ROWS +
+        wrappedLines(footer, columns ? columns - 2 : undefined) +
+        (copyStatus ? 2 : 0) +
+        (notice ? 2 : 0),
+    ) ?? linkCount;
+  const linkWindow = visibleWindow(linkCount, linkIndex, linkRows);
+  const linkStatus =
+    linkCount > 0 ? listStatus(linkIndex, linkCount, linkWindow.start, linkWindow.end) : undefined;
   return (
-    <Frame title={entry.name} footer={footer}>
+    <Frame title={entry.name} footer={footer} status={linkStatus}>
       <Text dimColor>
         {TYPE_LABEL[entry.type]}
         {entry.type === "bookmark" ? ` · ${SITES[entry.site].label}` : ""}
@@ -250,6 +277,8 @@ export function EntryDetail({
           <BookmarkLinks
             entry={entry}
             selected={linkIndex}
+            start={linkWindow.start}
+            end={linkWindow.end}
             onOpen={(index) => {
               void openLink(index);
             }}
