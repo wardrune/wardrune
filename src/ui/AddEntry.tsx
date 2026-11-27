@@ -254,6 +254,10 @@ export function AddEntry({
       cycle(key.shift ? -1 : 1);
       return;
     }
+    if (field === "body" || field === "links") {
+      // Multiline fields move their own cursor and call onExitUp/onExitDown at the edges.
+      return;
+    }
     if (key.downArrow) {
       cycle(1);
       return;
@@ -265,9 +269,9 @@ export function AddEntry({
 
   const footer =
     type === "note"
-      ? "Tab next  Enter newline  Ctrl+S save  Esc cancel"
+      ? "Tab next  ←→↑↓ move  Enter newline  Ctrl+S save  Esc cancel"
       : type === "bookmark"
-        ? "Tab next  ←→ site  Enter newline  Ctrl+S save  Esc cancel"
+        ? "Tab next  ←→ site/move  Enter newline  Ctrl+S save  Esc cancel"
         : type === "password"
           ? "Tab next  ←→ length/charset  Ctrl+G generate  Esc cancel"
           : "Tab next  Enter save  Esc cancel";
@@ -307,6 +311,9 @@ export function AddEntry({
                 mask={name === "password" || name === "key"}
                 multiline={name === "body" || name === "links"}
                 focus={field === name && !busy}
+                onExitUp={() => cycle(-1)}
+                onExitDown={() => cycle(1)}
+                onFocusRequest={() => setField(name)}
                 onSubmit={() => {
                   if (name === fields[fields.length - 1]) {
                     void submit();

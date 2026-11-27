@@ -8,6 +8,8 @@ const CTRL_G = "\u0007";
 const CTRL_S = "\u0013";
 const RIGHT = "\u001b[C";
 const ENTER = "\r";
+const UP = "\u001b[A";
+const LEFT = "\u001b[D";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 25));
 
@@ -92,6 +94,25 @@ describe("AddEntry", () => {
       site: "instagram",
       links: ["@a", "b"],
     });
+  });
+
+  it("edits a note body in the middle and ↑ on the first line returns to name", async () => {
+    const onSave = vi.fn<(fields: EntryFields) => void>();
+    const { stdin, lastFrame, unmount } = render(
+      <AddEntry
+        initial={{ type: "note", name: "n", body: "line1\nline2" }}
+        onCancel={vi.fn()}
+        onSave={onSave}
+      />,
+    );
+    cleanup = unmount;
+    await tick();
+
+    // name → body; cursor starts at the end of the body
+    await type(stdin, TAB, UP, LEFT, "!");
+    expect(lastFrame()).toContain("line!1");
+    await type(stdin, UP, "x", CTRL_S);
+    expect(onSave).toHaveBeenCalledWith({ type: "note", name: "nx", body: "line!1\nline2" });
   });
 
   it("requires at least one bookmark link", async () => {
