@@ -12,10 +12,18 @@ import { SITES, cycleSite, linesToLinks, type SiteKey } from "../sites.js";
 import type { EntryFields, EntryType } from "../types.js";
 import { Action } from "./Action.js";
 import { Frame } from "./Frame.js";
+import { fitRows, wrappedLines } from "./list.js";
 import { Field, TextInput } from "./TextInput.js";
 import { theme } from "./theme.js";
+import { useTerminalSize } from "./useTerminalSize.js";
 
 const ENTRY_TYPES: EntryType[] = ["password", "apiKey", "note", "bookmark"];
+
+/**
+ * Fixed rows around the form fields: brand, tagline, title (+gap), content gap, fields gap, rule.
+ * The footer, locked type line, other fields, hint, error and busy rows are added per render.
+ */
+const FORM_CHROME_ROWS = 7;
 
 const TYPE_LABEL: Record<EntryType, string> = {
   password: "password",
@@ -276,6 +284,19 @@ export function AddEntry({
           ? "Tab next  ←→ length/charset  Ctrl+G generate  Esc cancel"
           : "Tab next  Enter save  Esc cancel";
 
+  // The multiline field (body / links) scrolls inside whatever rows the rest of the form leaves.
+  const { columns, rows } = useTerminalSize();
+  const multilineRows = fitRows(
+    rows,
+    FORM_CHROME_ROWS +
+      wrappedLines(footer, columns ? columns - 2 : undefined) +
+      (lockType ? 2 : 0) +
+      (fields.length - 1) +
+      (type === "password" || type === "bookmark" ? 2 : 0) +
+      (error ? 2 : 0) +
+      (busy ? 2 : 0),
+  );
+
   return (
     <Frame title={title.replace(/\.$/, "")} footer={footer}>
       {lockType ? (
@@ -285,7 +306,8 @@ export function AddEntry({
           </Text>
         </Box>
       ) : null}
-      <Box flexDirection="column" marginTop={1}>
+      {/* No shrinking: Yoga would squeeze rows to zero height and drop random lines. */}
+      <Box flexDirection="column" marginTop={1} flexShrink={0}>
         {fields.map((name) => {
           if (name === "type" || name === "length" || name === "charset" || name === "site") {
             const value =
@@ -310,6 +332,7 @@ export function AddEntry({
                 onChange={(value) => setValue(name, value)}
                 mask={name === "password" || name === "key"}
                 multiline={name === "body" || name === "links"}
+                maxRows={multilineRows}
                 focus={field === name && !busy}
                 onExitUp={() => cycle(-1)}
                 onExitDown={() => cycle(1)}

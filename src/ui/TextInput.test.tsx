@@ -5,6 +5,7 @@ import {
   indexAt,
   nextIndex,
   prevIndex,
+  scrollTop,
   snap,
   TextInput,
   verticalMove,
@@ -102,6 +103,22 @@ describe("TextInput", () => {
     expect(onValue).toHaveBeenLastCalledWith("line!1\nline2\n");
   });
 
+  it("keeps the goal column when ↑/↓ pass a shorter line", async () => {
+    const onValue = vi.fn();
+    const { stdin, unmount } = render(
+      <Harness initial={"abcdef\nxy\nghijkl"} multiline onValue={onValue} />,
+    );
+    cleanup = unmount;
+    await tick();
+
+    // End of "ghijkl" (column 6) → "xy" clamps to column 2 → back to column 6, not 2.
+    await type(stdin, UP, DOWN, "!");
+    expect(onValue).toHaveBeenLastCalledWith("abcdef\nxy\nghijkl!");
+    // Moving sideways resets the goal column.
+    await type(stdin, LEFT, LEFT, UP, UP, "?");
+    expect(onValue).toHaveBeenLastCalledWith("abcde?f\nxy\nghijkl!");
+  });
+
   it("deletes a whole emoji with one backspace", async () => {
     const onValue = vi.fn();
     const { stdin, unmount } = render(<Harness initial="a😀b" onValue={onValue} />);
@@ -171,5 +188,17 @@ describe("cursor helpers", () => {
     expect(verticalMove("abcdef\nxy", 8, -1)).toBe(1);
     expect(verticalMove("abc", 1, -1)).toBeNull();
     expect(verticalMove("abc", 1, 1)).toBeNull();
+  });
+
+  it("scrolls only as far as needed to show the cursor row", () => {
+    // Already in view: keep the scroll position.
+    expect(scrollTop(5, 7, 40, 10)).toBe(5);
+    // Below the view: the cursor becomes the last visible row.
+    expect(scrollTop(5, 15, 40, 10)).toBe(6);
+    // Above the view: the cursor becomes the first visible row.
+    expect(scrollTop(5, 2, 40, 10)).toBe(2);
+    // Never scroll past the end, or at all when everything fits.
+    expect(scrollTop(38, 39, 40, 10)).toBe(30);
+    expect(scrollTop(3, 1, 4, 10)).toBe(0);
   });
 });

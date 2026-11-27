@@ -99,23 +99,45 @@ function lineBounds(value: string, cursor: number): { start: number; end: number
   return { start, end: newline === -1 ? value.length : newline };
 }
 
+/** The cursor's column (in code points) within its display row. */
+export function columnOf(value: string, cursor: number, width = Number.MAX_SAFE_INTEGER): number {
+  const rows = wrapRows(value, width);
+  return pointCount(value.slice(rows[rowOf(rows, cursor)].start, cursor));
+}
+
 /**
- * Move the cursor to the same column on the previous (-1) or next (1) display row, or null at
- * the first/last row.
+ * Move the cursor to the previous (-1) or next (1) display row, or null at the first/last row.
+ * It lands on `column` (default: the cursor's current column), clamped to the row's length.
  */
 export function verticalMove(
   value: string,
   cursor: number,
   direction: 1 | -1,
   width = Number.MAX_SAFE_INTEGER,
+  column = columnOf(value, cursor, width),
 ): number | null {
   const rows = wrapRows(value, width);
-  const row = rowOf(rows, cursor);
-  const target = row + direction;
+  const target = rowOf(rows, cursor) + direction;
   if (target < 0 || target >= rows.length) {
     return null;
   }
-  return indexAt(rows, target, pointCount(value.slice(rows[row].start, cursor)));
+  return indexAt(rows, target, column);
+}
+
+/**
+ * First visible row of a `size`-row viewport onto `total` rows. Starts from `top` (the previous
+ * scroll position) and scrolls only as far as needed to show `cursorRow`, so the view doesn't
+ * re-center on every keypress.
+ */
+export function scrollTop(top: number, cursorRow: number, total: number, size: number): number {
+  const visible = Math.max(1, Math.min(size, total));
+  let next = Math.min(Math.max(0, top), Math.max(0, total - visible));
+  if (cursorRow < next) {
+    next = cursorRow;
+  } else if (cursorRow >= next + visible) {
+    next = cursorRow - visible + 1;
+  }
+  return Math.max(0, next);
 }
 
 const maskText = (text: string) => "•".repeat(pointCount(text));
@@ -137,6 +159,7 @@ export function TextInput({
   onExitUp,
   onExitDown,
   onFocusRequest,
+  maxRows,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -150,26 +173,35 @@ export function TextInput({
   onExitDown?: () => void;
   /** Multiline: a click landed on this field while it was unfocused. */
   onFocusRequest?: () => void;
+  /** Multiline: show at most this many rows, scrolling to keep the cursor in view. */
+  maxRows?: number;
 }) {
   // Refs hold the latest value/cursor so several keys in one stdin chunk see each other's edits.
   const latest = useRef(value);
   const cursorRef = useRef(value.length);
+  // Column ↑/↓ aim for, kept across short rows so the cursor doesn't drift left; null = current.
+  const goalRef = useRef<number | null>(null);
+  // First visible row when `maxRows` limits the view.
+  const topRef = useRef(0);
   const [, setTick] = useState(0);
   if (value !== latest.current) {
     // Changed from outside (generate, reset, filter typed from the list): jump to the end.
     latest.current = value;
     cursorRef.current = value.length;
+    goalRef.current = null;
   }
   const cursor = snap(value, cursorRef.current);
 
   const setCursor = (next: number) => {
     cursorRef.current = snap(latest.current, next);
+    goalRef.current = null;
     setTick((tick) => tick + 1);
   };
 
   const edit = (next: string, nextCursor: number) => {
     latest.current = next;
     cursorRef.current = nextCursor;
+    goalRef.current = null;
     onChange(next);
     setTick((tick) => tick + 1);
   };
@@ -233,12 +265,14 @@ export function TextInput({
           return;
         }
         const direction = key.upArrow ? -1 : 1;
-        const next = verticalMove(current, at, direction, wrapWidth);
+        const goal = goalRef.current ?? columnOf(current, at, wrapWidth);
+        const next = verticalMove(current, at, direction, wrapWidth, goal);
         if (next === null) {
           (direction === -1 ? onExitUp : onExitDown)?.();
           return;
         }
         setCursor(next);
+        goalRef.current = goal;
         return;
       }
       if (key.tab || key.escape || key.ctrl || key.meta) {
@@ -281,7 +315,11 @@ export function TextInput({
       onFocusRequest?.();
     }
     setCursor(
-      indexAt(wrapRows(latest.current, wrapWidth), event.y - metrics.y, event.x - metrics.x),
+      indexAt(
+        wrapRows(latest.current, wrapWidth),
+        event.y - metrics.y + topRef.current,
+        event.x - metrics.x,
+      ),
     );
   }, multiline);
 
@@ -301,10 +339,14 @@ export function TextInput({
 
   const rows = wrapRows(value, wrapWidth);
   const cursorRow = rowOf(rows, cursor);
+  const size = maxRows && maxRows > 0 ? maxRows : rows.length;
+  const top = scrollTop(topRef.current, cursorRow, rows.length, size);
+  topRef.current = top;
 
   return (
     <Box ref={ref} flexDirection="column" flexGrow={1}>
-      {rows.map((row, index) => {
+      {rows.slice(top, top + size).map((row, offset) => {
+        const index = top + offset;
         if (!focus || index !== cursorRow) {
           return <Text key={row.start}>{show(row.text) || " "}</Text>;
         }
