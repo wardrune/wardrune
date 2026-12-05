@@ -1,0 +1,8 @@
+<!-- ponytail: icon source, the TUI header rune (src/ui/Frame.tsx) in theme.accent yellow. Regenerate AppIcon.png with apple/iPhone/make-icon.sh -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" fill="#14161c"/>
+  <g fill="none" stroke="#f5c542" stroke-width="88" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M512 232 V792"/>
+    <path d="M312 272 L512 512 L712 272"/>
+  </g>
+</svg>

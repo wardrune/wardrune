@@ -26,6 +26,7 @@
 				C0000000000000000000001A /* WardruneApp.swift */,
 				C0000000000000000000001B /* ReceiveView.swift */,
 				C0000000000000000000001C /* Info.plist */,
+				C00000000000000000000021 /* Assets.xcassets */,
 			); path = iPhone; sourceTree = "<group>"; };
 		C00000000000000000000005 /* Mac */ = {isa = PBXGroup; children = (
 				C0000000000000000000001D /* QRDisplayApp.swift */,
@@ -45,6 +46,8 @@
 		C0000000000000000000001D /* QRDisplayApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "QRDisplayApp.swift"; sourceTree = "<group>"; };
 		C0000000000000000000001F /* Wardrune.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Wardrune.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		C0000000000000000000001E /* KeyClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "KeyClient.swift"; sourceTree = "<group>"; };
+		C00000000000000000000021 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Assets.xcassets"; sourceTree = "<group>"; };
+		C0000000000000000000004D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000021 /* Assets.xcassets */; };
 		C00000000000000000000020 /* Wardrune QR Display.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Wardrune QR Display.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		C00000000000000000000046 /* Transfer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000015 /* Transfer.swift */; };
 		C00000000000000000000047 /* VaultStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000016 /* VaultStore.swift */; };
@@ -63,7 +66,7 @@
 				C0000000000000000000004B /* WardruneApp.swift in Sources */,
 				C0000000000000000000004C /* ReceiveView.swift in Sources */,
 			); runOnlyForDeploymentPostprocessing = 0; };
-		C00000000000000000000011 /* Wardrune iPhone Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		C00000000000000000000011 /* Wardrune iPhone Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (C0000000000000000000004D /* Assets.xcassets in Resources */); runOnlyForDeploymentPostprocessing = 0; };
 		C00000000000000000000050 /* Transfer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000015 /* Transfer.swift */; };
 		C00000000000000000000052 /* QRCode.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000019 /* QRCode.swift */; };
 		C00000000000000000000053 /* QRDisplayApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000001D /* QRDisplayApp.swift */; };
@@ -92,6 +95,7 @@
 				CURRENT_PROJECT_VERSION = "1";
 				GENERATE_INFOPLIST_FILE = "YES";
 				INFOPLIST_FILE = "iPhone/Info.plist";
+				ASSETCATALOG_COMPILER_APPICON_NAME = "AppIcon";
 				IPHONEOS_DEPLOYMENT_TARGET = "17.0";
 				MARKETING_VERSION = "1.0";
 				PRODUCT_BUNDLE_IDENTIFIER = "com.wardrune.ios";
@@ -105,6 +109,7 @@
 				CURRENT_PROJECT_VERSION = "1";
 				GENERATE_INFOPLIST_FILE = "YES";
 				INFOPLIST_FILE = "iPhone/Info.plist";
+				ASSETCATALOG_COMPILER_APPICON_NAME = "AppIcon";
 				IPHONEOS_DEPLOYMENT_TARGET = "17.0";
 				MARKETING_VERSION = "1.0";
 				PRODUCT_BUNDLE_IDENTIFIER = "com.wardrune.ios";
