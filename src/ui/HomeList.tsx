@@ -1,14 +1,24 @@
 import { Box, Text, useApp, useInput } from "ink";
+import { useState } from "react";
 import type { VaultEntry } from "../types.js";
 import { Action } from "./Action.js";
+import { ActionMenu } from "./ActionMenu.js";
 import { Frame } from "./Frame.js";
 import { Clickable } from "./mouse.js";
 import { Field, TextInput } from "./TextInput.js";
 import { theme } from "./theme.js";
 import { useTerminalSize } from "./useTerminalSize.js";
-import { TYPE_LABEL, isPinned, listStatus, visibleWindow, windowSize } from "./list.js";
+import {
+  TYPE_LABEL,
+  fitRows,
+  isPinned,
+  listStatus,
+  visibleWindow,
+  windowSize,
+  wrappedLines,
+} from "./list.js";
 
-export type ListFocus = "filter" | "rows";
+export type ListFocus = "filter" | "rows" | "vault";
 
 /** Filterable, windowed entry list. Home owns filter/selection so they survive detail. */
 export function HomeList({
@@ -22,7 +32,8 @@ export function HomeList({
   onFocus,
   notice,
   onOpen,
-  onTogglePin,
+  saved,
+  onDismissSaved,
   onAdd,
   onBackup,
   onExport,
@@ -44,7 +55,8 @@ export function HomeList({
   onFocus: (focus: ListFocus) => void;
   notice?: string | null;
   onOpen: (entry: VaultEntry) => void;
-  onTogglePin: (entry: VaultEntry) => void;
+  saved?: boolean;
+  onDismissSaved?: () => void;
   onAdd: () => void;
   onBackup: () => void;
   onExport: () => void;
@@ -54,108 +66,131 @@ export function HomeList({
   onLock: () => void;
 }) {
   const { exit } = useApp();
-  const { rows } = useTerminalSize();
-  const size = windowSize(rows);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const { rows, columns } = useTerminalSize();
+  const filterActive = listFocus === "filter";
+  const vaultFocused = listFocus === "vault";
+  const footer = filterActive
+    ? "Type to filter  Tab/↓ list  Esc clear"
+    : "↑↓ move  / filter  Enter open  Tab Vault  a add  l lock  q quit";
+  const size = Math.min(
+    windowSize(rows),
+    fitRows(
+      rows,
+      10 + wrappedLines(footer, columns && columns - 2) + (saved ? 1 : 0) + (notice ? 2 : 0),
+    ) ?? Infinity,
+  );
   const { start, end } = visibleWindow(filtered.length, selected, size);
   const visible = filtered.slice(start, end);
   const status = listStatus(selected, filtered.length, start, end);
-  const filterActive = listFocus === "filter";
   const selectedEntry = filtered[selected];
 
-  useInput((input, key) => {
-    if (filterActive) {
+  const openMenu = () => {
+    onFocus("vault");
+    onDismissSaved?.();
+    setMenuOpen(true);
+  };
+
+  useInput(
+    (input, key) => {
+      if (filterActive) {
+        if (key.escape) {
+          if (filter) {
+            onFilterChange("");
+          }
+          onFocus("rows");
+          return;
+        }
+        if (key.tab || key.downArrow || key.return) {
+          onFocus("rows");
+        }
+        return;
+      }
       if (key.escape) {
         if (filter) {
           onFilterChange("");
         }
-        onFocus("rows");
         return;
       }
-      if (key.tab || key.downArrow || key.return) {
-        onFocus("rows");
+      if (input === "l") {
+        onLock();
+        return;
       }
-      return;
-    }
-    if (key.escape) {
-      if (filter) {
-        onFilterChange("");
+      if (input === "q") {
+        exit();
+        return;
       }
-      return;
-    }
-    if (input === "l") {
-      onLock();
-      return;
-    }
-    if (input === "q") {
-      exit();
-      return;
-    }
-    if (input === "/") {
-      onFocus("filter");
-      return;
-    }
-    if (input === "a") {
-      onAdd();
-      return;
-    }
-    if (input === "b") {
-      onBackup();
-      return;
-    }
-    if (input === "i") {
-      onImport();
-      return;
-    }
-    if (input === "e") {
-      onExport();
-      return;
-    }
-    if (input === "r") {
-      onRestore();
-      return;
-    }
-    if (input === "m") {
-      onChangeMaster();
-      return;
-    }
-    if (input === "p") {
-      if (selectedEntry) {
-        onTogglePin(selectedEntry);
-      }
-      return;
-    }
-    if (key.upArrow) {
-      if (selected === 0 && total > 0) {
+      if (input === "/") {
         onFocus("filter");
         return;
       }
-      onSelect((index) => Math.max(0, index - 1));
-      return;
-    }
-    if (key.downArrow) {
-      onSelect((index) => Math.min(Math.max(filtered.length - 1, 0), index + 1));
-      return;
-    }
-    if (key.return && selectedEntry) {
-      onOpen(selectedEntry);
-      return;
-    }
-    if (
-      input &&
-      !key.ctrl &&
-      !key.meta &&
-      !key.upArrow &&
-      !key.downArrow &&
-      !key.leftArrow &&
-      !key.rightArrow &&
-      !key.tab &&
-      !key.return &&
-      !input.startsWith("[<")
-    ) {
-      onFocus("filter");
-      onFilterChange((previous) => previous + input);
-    }
-  });
+      if (input === "a") {
+        onAdd();
+        return;
+      }
+      if (key.tab) {
+        onFocus(vaultFocused ? "rows" : "vault");
+        return;
+      }
+      if (vaultFocused && (key.return || input === "\r" || input === "\n")) {
+        openMenu();
+        return;
+      }
+      if (vaultFocused && (key.upArrow || key.downArrow)) {
+        onFocus("rows");
+        return;
+      }
+      if (key.upArrow) {
+        if (selected === 0 && total > 0) {
+          onFocus("filter");
+          return;
+        }
+        onSelect((index) => Math.max(0, index - 1));
+        return;
+      }
+      if (key.downArrow) {
+        onSelect((index) => Math.min(Math.max(filtered.length - 1, 0), index + 1));
+        return;
+      }
+      if (key.return && selectedEntry) {
+        onOpen(selectedEntry);
+        return;
+      }
+      if (
+        input &&
+        !key.ctrl &&
+        !key.meta &&
+        !key.upArrow &&
+        !key.downArrow &&
+        !key.leftArrow &&
+        !key.rightArrow &&
+        !key.tab &&
+        !key.return &&
+        !input.startsWith("[<")
+      ) {
+        onFocus("filter");
+        onFilterChange((previous) => previous + input);
+      }
+    },
+    { isActive: !menuOpen },
+  );
+
+  if (menuOpen) {
+    return (
+      <ActionMenu
+        title="Vault"
+        items={[
+          { label: "Create encrypted backup", run: onBackup },
+          { label: "Restore encrypted backup", run: onRestore },
+          { label: "Import entries", run: onImport },
+          { label: "Export plaintext", run: onExport },
+          { label: "Change master password", run: onChangeMaster },
+        ]}
+        onClose={() => setMenuOpen(false)}
+        onLock={onLock}
+      />
+    );
+  }
 
   const statusLine = total === 0 ? undefined : filter.trim() ? `${status} · filter` : status;
 
@@ -163,12 +198,14 @@ export function HomeList({
     <Frame
       title="Entries"
       status={statusLine}
-      footer={
-        filterActive
-          ? "Type to filter  Tab/↓ list  Esc clear"
-          : "↑↓ move  / filter (a/b/e/i/r/m/p/l/q too)  Enter open  p pin  a add  b backup  e export  i import  r restore  m master  l lock  q quit"
-      }
+      footer={footer}
+      popup={saved ? "Entry saved" : undefined}
     >
+      <Box marginBottom={1} gap={2}>
+        <Action label="Add" onClick={onAdd} />
+        <Action label="Vault" variant="ghost" focused={vaultFocused} onClick={openMenu} />
+        <Action label="Lock" variant="ghost" onClick={onLock} />
+      </Box>
       {total === 0 ? (
         <Text dimColor>No entries yet. Press a or click Add.</Text>
       ) : (
@@ -191,20 +228,13 @@ export function HomeList({
                 const pinned = isPinned(entry);
                 return (
                   <Box key={entry.id}>
-                    <Clickable
-                      onClick={() => {
-                        onFocus("rows");
-                        onTogglePin(entry);
-                      }}
+                    <Text
+                      color={active || pinned ? theme.accent : undefined}
+                      inverse={active}
+                      dimColor={!active && !pinned}
                     >
-                      <Text
-                        color={active || pinned ? theme.accent : undefined}
-                        inverse={active}
-                        dimColor={!active && !pinned}
-                      >
-                        {pinned ? "* " : "  "}
-                      </Text>
-                    </Clickable>
+                      {pinned ? "* " : "  "}
+                    </Text>
                     <Clickable
                       onClick={() => {
                         onSelect(index);
@@ -225,25 +255,6 @@ export function HomeList({
           </Box>
         </Box>
       )}
-      <Box marginTop={1} gap={2}>
-        <Action label="Add" onClick={onAdd} />
-        {selectedEntry ? (
-          <Action
-            label={isPinned(selectedEntry) ? "Unpin" : "Pin"}
-            variant="ghost"
-            onClick={() => {
-              onFocus("rows");
-              onTogglePin(selectedEntry);
-            }}
-          />
-        ) : null}
-        <Action label="Backup" variant="ghost" onClick={onBackup} />
-        <Action label="Import" variant="ghost" onClick={onImport} />
-        <Action label="Export" variant="ghost" onClick={onExport} />
-        <Action label="Restore" variant="ghost" onClick={onRestore} />
-        <Action label="Master" variant="ghost" onClick={onChangeMaster} />
-        <Action label="Lock" variant="ghost" onClick={onLock} />
-      </Box>
       {notice ? (
         <Box marginTop={1}>
           <Text color={theme.danger}>{notice}</Text>

@@ -44,6 +44,8 @@ export function Home({
   onUpdate,
   onDelete,
   onTogglePin,
+  saved,
+  onDismissSaved,
 }: {
   entries: VaultEntry[];
   onAdd: () => void;
@@ -56,6 +58,8 @@ export function Home({
   onUpdate: (id: string, fields: EntryFields) => void | Promise<void>;
   onDelete: (id: string) => void | Promise<void>;
   onTogglePin: (id: string) => void | Promise<void>;
+  saved?: boolean;
+  onDismissSaved?: () => void;
 }) {
   const [selection, setSelection] = useState<Selection | null>(null);
   const [view, setView] = useState<View>({ kind: "list" });
@@ -161,8 +165,12 @@ export function Home({
       listFocus={listFocus}
       onFocus={setListFocus}
       notice={notice}
-      onOpen={(entry) => show({ kind: "detail", id: entry.id })}
-      onTogglePin={togglePin}
+      onOpen={(entry) => {
+        onDismissSaved?.();
+        show({ kind: "detail", id: entry.id });
+      }}
+      saved={saved}
+      onDismissSaved={onDismissSaved}
       onAdd={onAdd}
       onBackup={onBackup}
       onExport={onExport}

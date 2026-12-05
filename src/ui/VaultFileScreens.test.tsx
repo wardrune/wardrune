@@ -56,13 +56,11 @@ it("requires export confirmation and clears the master password on failure", asy
     expect(onExport).not.toHaveBeenCalled();
 
     view.stdin.write("y");
-    await tick();
+    await vi.waitFor(() => expect(view.lastFrame()).toContain("Invalid master password"));
     expect(onExport).toHaveBeenCalledExactlyOnceWith("export.json", "test-only", { force: true });
-    expect(view.lastFrame()).toContain("Invalid master password");
 
     view.stdin.write("\r");
-    await tick();
-    expect(view.lastFrame()).toContain("Enter your master password");
+    await vi.waitFor(() => expect(view.lastFrame()).toContain("Enter your master password"));
   } finally {
     view.unmount();
   }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Box, Text, useInput } from "ink";
 import {
   DEFAULT_PASSWORD_CHARSET,
@@ -24,7 +24,7 @@ const ENTRY_TYPES: EntryType[] = ["password", "apiKey", "note", "bookmark"];
  * Fixed rows around the form fields: brand, tagline, title (+gap), content gap, fields gap, rule.
  * The footer, locked type line, other fields, hint, error and busy rows are added per render.
  */
-const FORM_CHROME_ROWS = 7;
+const FORM_CHROME_ROWS = 9;
 
 const TYPE_LABEL: Record<EntryType, string> = {
   password: "password",
@@ -194,6 +194,10 @@ export function AddEntry({
   const [field, setField] = useState<FieldName>(fields[0]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const cancel = () => {
+    if (!pending.current) onCancel();
+  };
 
   const setValue = (key: string, value: string) => {
     setValues((current) => ({ ...current, [key]: value }));
@@ -211,7 +215,7 @@ export function AddEntry({
   };
 
   const fillGeneratedPassword = () => {
-    if (busy || type !== "password") {
+    if (pending.current || type !== "password") {
       return;
     }
     setValue("password", generatePassword(genLength, genCharset));
@@ -219,7 +223,7 @@ export function AddEntry({
   };
 
   const submit = async () => {
-    if (busy) {
+    if (pending.current) {
       return;
     }
     const built = buildFields(type, values, site);
@@ -228,11 +232,13 @@ export function AddEntry({
       setField(built.field);
       return;
     }
+    pending.current = true;
     setBusy(true);
     setError(null);
     try {
       await onSave(built);
     } catch (err) {
+      pending.current = false;
       setBusy(false);
       setError(err instanceof Error ? err.message : "Could not save entry");
     }
@@ -251,8 +257,9 @@ export function AddEntry({
   };
 
   useInput((input, key) => {
+    if (pending.current) return;
     if (key.escape) {
-      onCancel();
+      cancel();
       return;
     }
     if (key.ctrl && input.toLowerCase() === "s") {
@@ -305,8 +312,8 @@ export function AddEntry({
       : type === "bookmark"
         ? "Tab next  ←→ site/move  Enter newline  Ctrl+S save  Esc cancel"
         : type === "password"
-          ? "Tab next  ←→ length/charset  Ctrl+G generate  Esc cancel"
-          : "Tab next  Enter save  Esc cancel";
+          ? "Tab next  ←→ options  Ctrl+G generate  Ctrl+S save  Esc cancel"
+          : "Tab next  Ctrl+S save  Esc cancel";
 
   // The multiline field (body / links) scrolls inside whatever rows the rest of the form leaves.
   const { columns, rows } = useTerminalSize();
@@ -317,12 +324,26 @@ export function AddEntry({
       (lockType ? 2 : 0) +
       (fields.length - 1) +
       (type === "password" || type === "bookmark" ? 2 : 0) +
-      (error ? 2 : 0) +
-      (busy ? 2 : 0),
+      (error ? 2 : 0),
   );
 
   return (
     <Frame title={title.replace(/\.$/, "")} footer={footer}>
+      <Box gap={2}>
+        {busy ? (
+          <Text dimColor>Saving…</Text>
+        ) : (
+          <>
+            <Action label="Save" onClick={() => void submit()} />
+            <Action label="Cancel" variant="ghost" onClick={cancel} />
+          </>
+        )}
+      </Box>
+      {error ? (
+        <Box marginTop={1}>
+          <Text color={theme.danger}>{error}</Text>
+        </Box>
+      ) : null}
       {lockType ? (
         <Box marginTop={1}>
           <Text dimColor>
@@ -384,16 +405,6 @@ export function AddEntry({
             One handle or full URL per line.
             {SITES[site].template ? "" : " Other site: use full URLs."}
           </Text>
-        </Box>
-      ) : null}
-      {error ? (
-        <Box marginTop={1}>
-          <Text color={theme.danger}>{error}</Text>
-        </Box>
-      ) : null}
-      {busy ? (
-        <Box marginTop={1}>
-          <Text dimColor>Writing vault…</Text>
         </Box>
       ) : null}
     </Frame>
