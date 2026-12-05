@@ -153,9 +153,9 @@ describe("VaultController", () => {
   it("rejects export while locked", async () => {
     await vault.create("master");
     vault.lock();
-    await expect(vault.exportEntries("master", path.join(home, "export.json"))).rejects.toBeInstanceOf(
-      SessionLockedError,
-    );
+    await expect(
+      vault.exportEntries("master", path.join(home, "export.json")),
+    ).rejects.toBeInstanceOf(SessionLockedError);
   });
 
   it("restore replaces the vault and locks", async () => {

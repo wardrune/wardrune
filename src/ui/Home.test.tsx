@@ -72,7 +72,7 @@ describe("Home", () => {
     expect(frame()).toContain("github");
     expect(frame()).toContain("recovery codes");
 
-    await type(stdin, "r", "e", "c");
+    await type(stdin, "/", "r", "e", "c");
     expect(frame()).toContain("recovery codes");
     expect(frame()).not.toContain("github");
 

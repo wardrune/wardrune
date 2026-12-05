@@ -1,0 +1,177 @@
+import CryptoKit
+import Foundation
+import Observation
+import Security
+
+struct ImportPreview: Equatable {
+    let name: String
+    let username: String
+    let url: String
+    let tags: [String]
+}
+
+@MainActor
+@Observable
+final class MobileVault {
+    private var vault: UnlockedVault?
+    private var session: ReceiveSession?
+    private var unlockAttempt: UUID?
+    private var activeLookup: Task<Data, Error>?
+    private let load: @Sendable () throws -> UnlockedVault
+    private let persist: ([MobileEntry], SymmetricKey) throws -> Void
+    private let fetchKey: @Sendable (TransferOffer, String) async throws -> Data
+
+    private(set) var message: String?
+    private(set) var importMessage: String?
+    var isUnlocked: Bool { vault != nil }
+    var isUnlocking: Bool { unlockAttempt != nil }
+    var entries: [MobileEntry] { vault?.entries ?? [] }
+    private(set) var needsNetworkPermission = false
+    var sessionID: UUID? { session?.id }
+    var code: String? { session?.code }
+    var isFetching: Bool { activeLookup != nil }
+    var deadline: ContinuousClock.Instant? { session?.deadline }
+
+    var preview: ImportPreview? {
+        session?.pending.map {
+            ImportPreview(name: $0.name, username: $0.username, url: $0.url, tags: $0.tags)
+        }
+    }
+
+    init(store: VaultStore) {
+        self.load = { try store.unlock() }
+        self.persist = store.save
+        self.fetchKey = { try await KeyClient.fetch($0, code: $1) }
+    }
+
+    init(
+        load: @escaping @Sendable () throws -> UnlockedVault,
+        fetchKey: @escaping @Sendable (TransferOffer, String) async throws -> Data,
+        persist: @escaping ([MobileEntry], SymmetricKey) throws -> Void
+    ) {
+        self.load = load
+        self.persist = persist
+        self.fetchKey = fetchKey
+    }
+
+    func unlock() async {
+        guard vault == nil, unlockAttempt == nil else { return }
+        let attempt = UUID()
+        unlockAttempt = attempt
+        message = nil
+        defer {
+            if unlockAttempt == attempt { unlockAttempt = nil }
+        }
+        do {
+            let load = self.load
+            let unlocked = try await Task.detached { try load() }.value
+            guard unlockAttempt == attempt else { return }
+            vault = unlocked
+        } catch {
+            guard unlockAttempt == attempt else { return }
+            switch error {
+            case VaultStoreError.missingKey:
+                message = "This iPhone no longer has the key for its Wardrune vault."
+            case VaultStoreError.keychain(errSecUserCanceled):
+                break
+            case VaultStoreError.keychain:
+                message = "Could not access the vault key. Check that your iPhone has a passcode."
+            default:
+                message = "Could not open the encrypted vault."
+            }
+        }
+    }
+
+    func lock() {
+        unlockAttempt = nil
+        vault = nil
+        message = nil
+        cancelReceive()
+    }
+
+    @discardableResult
+    func startReceive(now: ContinuousClock.Instant = .now) -> Bool {
+        guard isUnlocked else { return false }
+        cancelReceive()
+        message = nil
+        session = ReceiveSession(now: now)
+        return true
+    }
+
+    func cancelReceive() {
+        activeLookup?.cancel()
+        activeLookup = nil
+        session = nil
+        importMessage = nil
+        needsNetworkPermission = false
+    }
+
+    func expire(now: ContinuousClock.Instant = .now) {
+        guard let deadline, now >= deadline else { return }
+        cancelReceive()
+        message = "Receive session expired. Start a new one to try again."
+    }
+
+    func scan(_ text: String) async {
+        expire()
+        guard isUnlocked, activeLookup == nil, let id = session?.id, let code = session?.code else {
+            return
+        }
+        let offer: TransferOffer
+        do {
+            offer = try TransferOffer(parsing: text)
+            try offer.validateTime(.now)
+        } catch TransferError.expired {
+            importMessage = "The Mac QR expired. Generate a new QR."
+            return
+        } catch {
+            importMessage = "Scan an active Wardrune password QR."
+            return
+        }
+
+        importMessage = nil
+        needsNetworkPermission = false
+        let lookup = Task { try await fetchKey(offer, code) }
+        activeLookup = lookup
+        defer {
+            if session?.id == id { activeLookup = nil }
+        }
+        do {
+            let key = try await lookup.value
+            guard session?.id == id else { return }
+            expire()
+            guard session?.id == id else { return }
+            session?.pending = try offer.open(with: key)
+            session?.code = nil
+        } catch {
+            guard session?.id == id else { return }
+            switch error {
+            case KeyClientError.rejected:
+                importMessage = "Check the eight-digit code on the Mac and generate a new QR."
+            case KeyClientError.permission:
+                importMessage = "Allow Local Network access in Settings, then start a new receive session."
+                needsNetworkPermission = true
+            case KeyClientError.untrusted, TransferError.invalidResponse:
+                importMessage = "Wardrune could not verify this QR. Scan a fresh code from your Mac."
+            default:
+                importMessage = "Could not reach the Mac. Check that both devices are on the same Wi-Fi network."
+            }
+        }
+    }
+
+    func save(now: ContinuousClock.Instant = .now) -> Bool {
+        expire(now: now)
+        guard var vault, let fields = session?.pending else { return false }
+        vault.entries.append(MobileEntry(id: UUID(), fields: fields))
+        do {
+            try persist(vault.entries, vault.key)
+            self.vault = vault
+            cancelReceive()
+            message = nil
+            return true
+        } catch {
+            importMessage = "Could not save this password. Try again before the session expires."
+            return false
+        }
+    }
+}

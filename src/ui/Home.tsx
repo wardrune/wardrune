@@ -5,12 +5,14 @@ import { AddEntry } from "./AddEntry.js";
 import { ConfirmDelete } from "./ConfirmDelete.js";
 import { EntryDetail } from "./EntryDetail.js";
 import { HomeList, type ListFocus } from "./HomeList.js";
+import { SendToIPhone } from "./SendToIPhone.js";
 import { listedEntries } from "./list.js";
 
 type View =
   | { kind: "list" }
   | { kind: "detail"; id: string }
   | { kind: "edit"; id: string }
+  | { kind: "send"; id: string }
   | { kind: "convert"; id: string }
   | { kind: "confirm-delete"; id: string };
 
@@ -166,6 +168,16 @@ export function Home({
     );
   }
 
+  if (view.kind === "send" && focused?.type === "password") {
+    return (
+      <SendToIPhone
+        entry={focused}
+        onBack={() => show({ kind: "detail", id: focused.id })}
+        onLock={onLock}
+      />
+    );
+  }
+
   if (focused) {
     return (
       <EntryDetail
@@ -177,6 +189,11 @@ export function Home({
         onConvert={() => show({ kind: "convert", id: focused.id })}
         onDelete={() => show({ kind: "confirm-delete", id: focused.id })}
         onTogglePin={() => togglePin(focused)}
+        onSend={
+          process.platform === "darwin" && focused.type === "password"
+            ? () => show({ kind: "send", id: focused.id })
+            : undefined
+        }
         onLock={onLock}
       />
     );

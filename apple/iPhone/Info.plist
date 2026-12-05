@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>NSCameraUsageDescription</key>
+    <string>Scan the encrypted password QR shown by Wardrune on your Mac.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Connect securely to Wardrune on your Mac to open the password QR you scan.</string>
+    <key>NSFaceIDUsageDescription</key>
+    <string>Unlock the passwords saved on this iPhone.</string>
+    <key>UILaunchScreen</key>
+    <dict/>
+    <key>UISupportedInterfaceOrientations</key>
+    <array>
+        <string>UIInterfaceOrientationPortrait</string>
+    </array>
+</dict>
+</plist>

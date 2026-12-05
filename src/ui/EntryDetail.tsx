@@ -62,7 +62,6 @@ function BookmarkLinks({
         const url = linkUrl(entry.site, line);
         const active = index === selected;
         return (
-          // biome-ignore lint/suspicious/noArrayIndexKey: duplicate handles are allowed
           <Clickable key={index} onClick={() => onOpen(index)}>
             <Text color={active ? theme.accent : undefined}>{active ? "▸ " : "  "}</Text>
             <Box width={24}>
@@ -92,6 +91,7 @@ export function EntryDetail({
   onConvert,
   onDelete,
   onTogglePin,
+  onSend,
   onLock,
 }: {
   entry: VaultEntry;
@@ -103,6 +103,7 @@ export function EntryDetail({
   onConvert?: () => void;
   onDelete: () => void;
   onTogglePin: () => void;
+  onSend?: () => void;
   onLock: () => void;
 }) {
   const { exit } = useApp();
@@ -237,6 +238,10 @@ export function EntryDetail({
       onEdit();
       return;
     }
+    if (input === "s" && onSend) {
+      onSend();
+      return;
+    }
     if (input === "p") {
       onTogglePin();
       return;
@@ -249,7 +254,7 @@ export function EntryDetail({
   const revealLabel = revealed ? "Hide" : "Reveal";
   const pinned = isPinned(entry);
   const { columns, rows } = useTerminalSize();
-  const tail = `e edit  p ${pinned ? "unpin" : "pin"}  d delete  l lock  Esc back  q quit`;
+  const tail = `e edit  ${onSend ? "s send to iPhone  " : ""}p ${pinned ? "unpin" : "pin"}  d delete  l lock  Esc back  q quit`;
   const footer = isBookmark
     ? `↑↓ select  Enter open  c copy link  ${tail}`
     : `c copy (${CLIPBOARD_CLEAR_DELAY_MS / 1000}s)  r ${revealLabel.toLowerCase()}${entry.type === "note" ? `  m ${selecting ? "mouse" : "select"}  b to bookmarks` : ""}  ${tail}`;
@@ -289,7 +294,7 @@ export function EntryDetail({
           ))
         )}
       </Box>
-      <Box marginTop={1} gap={2}>
+      <Box marginTop={1} gap={2} flexWrap={onSend ? "wrap" : "nowrap"}>
         {isBookmark ? (
           <Action
             label="Open"
@@ -308,6 +313,7 @@ export function EntryDetail({
           <Action label={revealLabel} onClick={() => setRevealed((value) => !value)} />
         )}
         <Action label="Edit" onClick={onEdit} />
+        {onSend ? <Action label="Send to iPhone" onClick={onSend} /> : null}
         {entry.type === "note" && onConvert ? (
           <Action label="To bookmarks" variant="ghost" onClick={onConvert} />
         ) : null}
