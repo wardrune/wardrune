@@ -3,18 +3,30 @@ import { describe, expect, it, vi } from "vitest";
 import {
   OpenerUnavailableError,
   UnsafeUrlError,
+  incognitoCommand,
   openUrl,
   openerCommand,
   type OpenSpawnLike,
 } from "./opener.js";
 
-function fakeSpawn(event: "spawn" | "error") {
+type Outcome = "spawn" | "error" | { exit: number };
+
+/** `outcome(command)` decides what each spawned child does. */
+function fakeSpawn(outcome: (command: string) => Outcome) {
   const calls: { command: string; args: readonly string[] }[] = [];
   const unref = vi.fn();
   const spawn: OpenSpawnLike = (command, args) => {
     calls.push({ command, args });
     const child = Object.assign(new EventEmitter(), { unref });
-    setImmediate(() => child.emit(event, new Error("x")));
+    const o = outcome(command);
+    setImmediate(() => {
+      if (o === "error") {
+        child.emit("error", new Error("ENOENT"));
+        return;
+      }
+      child.emit("spawn");
+      if (o !== "spawn") child.emit("exit", o.exit);
+    });
     return child as unknown as ReturnType<OpenSpawnLike>;
   };
   return { spawn, calls, unref };
@@ -33,22 +45,54 @@ describe("opener", () => {
     });
   });
 
-  it("spawns detached and unrefs once started", async () => {
-    const fake = fakeSpawn("spawn");
+  it("builds a Chrome incognito command per platform", () => {
+    expect(incognitoCommand("https://a.b/", "darwin")).toEqual({
+      command: "open",
+      args: ["-na", "Google Chrome", "--args", "--incognito", "https://a.b/"],
+    });
+    expect(incognitoCommand("https://a.b/", "linux")).toEqual({
+      command: "google-chrome",
+      args: ["--incognito", "https://a.b/"],
+    });
+    const win = incognitoCommand("https://a.b/", "win32");
+    expect(win.command).toMatch(/Google\\Chrome\\Application\\chrome\.exe$/);
+    expect(win.args).toEqual(["--incognito", "https://a.b/"]);
+  });
+
+  it("opens incognito Chrome and unrefs once started", async () => {
+    const fake = fakeSpawn(() => "spawn");
     await openUrl("https://www.tiktok.com/@a", { platform: "linux", spawn: fake.spawn });
-    expect(fake.calls).toEqual([{ command: "xdg-open", args: ["https://www.tiktok.com/@a"] }]);
+    expect(fake.calls).toEqual([
+      { command: "google-chrome", args: ["--incognito", "https://www.tiktok.com/@a"] },
+    ]);
     expect(fake.unref).toHaveBeenCalled();
   });
 
+  it("falls back to the system opener when Chrome is missing", async () => {
+    const fake = fakeSpawn((c) => (c === "google-chrome" ? "error" : "spawn"));
+    await openUrl("https://a.b/", { platform: "linux", spawn: fake.spawn });
+    expect(fake.calls.map((c) => c.command)).toEqual(["google-chrome", "xdg-open"]);
+  });
+
+  it("on macOS waits for open's exit code before falling back", async () => {
+    const ok = fakeSpawn(() => ({ exit: 0 }));
+    await openUrl("https://a.b/", { platform: "darwin", spawn: ok.spawn });
+    expect(ok.calls).toHaveLength(1);
+
+    const noChrome = fakeSpawn((c) => (c === "open" ? { exit: 1 } : "spawn"));
+    await openUrl("https://a.b/", { platform: "darwin", spawn: noChrome.spawn });
+    expect(noChrome.calls.map((c) => c.args[0])).toEqual(["-na", "https://a.b/"]);
+  });
+
   it("maps a missing opener to OpenerUnavailableError", async () => {
-    const fake = fakeSpawn("error");
+    const fake = fakeSpawn(() => "error");
     await expect(openUrl("https://a.b", { spawn: fake.spawn })).rejects.toBeInstanceOf(
       OpenerUnavailableError,
     );
   });
 
   it("refuses non-http(s) URLs without spawning", async () => {
-    const fake = fakeSpawn("spawn");
+    const fake = fakeSpawn(() => "spawn");
     for (const url of ["javascript:alert(1)", "file:///etc/passwd", "@handle"]) {
       await expect(openUrl(url, { spawn: fake.spawn })).rejects.toBeInstanceOf(UnsafeUrlError);
     }
