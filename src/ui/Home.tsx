@@ -72,6 +72,7 @@ export function Home({
   entries,
   onAdd,
   onBackup,
+  onExport,
   onRestore,
   onChangeMaster,
   onLock,
@@ -82,6 +83,7 @@ export function Home({
   entries: VaultEntry[];
   onAdd: () => void;
   onBackup: () => void;
+  onExport: () => void;
   onRestore: () => void;
   onChangeMaster: () => void;
   onLock: () => void;
@@ -198,6 +200,7 @@ export function Home({
       onTogglePin={togglePin}
       onAdd={onAdd}
       onBackup={onBackup}
+      onExport={onExport}
       onRestore={onRestore}
       onChangeMaster={onChangeMaster}
       onLock={onLock}

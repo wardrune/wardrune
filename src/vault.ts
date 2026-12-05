@@ -70,6 +70,37 @@ export class BackupReadError extends Error {
   }
 }
 
+export class ExportExistsError extends Error {
+  constructor() {
+    super("Export file already exists");
+    this.name = "ExportExistsError";
+  }
+}
+
+export class ExportReadError extends Error {
+  constructor() {
+    super("Export file is unreadable");
+    this.name = "ExportReadError";
+  }
+}
+
+export class ExportTargetError extends Error {
+  constructor() {
+    super("Choose a path other than the vault file");
+    this.name = "ExportTargetError";
+  }
+}
+
+export class ExportWriteError extends Error {
+  constructor() {
+    super("Could not write export file");
+    this.name = "ExportWriteError";
+  }
+}
+
+export const WARDRUNE_EXPORT_FORMAT = "wardrune-export";
+export const WARDRUNE_EXPORT_VERSION = 1;
+
 export class VaultLockedError extends Error {
   /** Lock file path, so a user can remove it if its owner is truly gone. */
   readonly lockPath?: string;
@@ -106,6 +137,11 @@ export function vaultExists(): boolean {
 export function defaultBackupPath(): string {
   const date = new Date().toISOString().slice(0, 10);
   return path.join(process.cwd(), `wardrune-vault-${date}.json`);
+}
+
+export function defaultExportPath(): string {
+  const date = new Date().toISOString().slice(0, 10);
+  return path.join(process.cwd(), `wardrune-export-${date}.json`);
 }
 
 function parseEnvelope(raw: string): VaultEnvelope {
@@ -405,6 +441,14 @@ export async function saveVault(session: VaultSession): Promise<void> {
   await writeEnvelope(envelope);
 }
 
+function assertCurrentPassword(session: VaultSession, password: string): void {
+  const current = Buffer.from(password);
+  const expected = Buffer.from(session.masterPassword);
+  if (current.length !== expected.length || !crypto.timingSafeEqual(current, expected)) {
+    throw new InvalidMasterPasswordError();
+  }
+}
+
 /** Re-seal the vault under a new master password (new salt; same envelope format). */
 export async function changeMasterPassword(
   session: VaultSession,
@@ -414,11 +458,7 @@ export async function changeMasterPassword(
   if (!newPassword) {
     throw new Error("Master password cannot be empty");
   }
-  const current = Buffer.from(currentPassword);
-  const expected = Buffer.from(session.masterPassword);
-  if (current.length !== expected.length || !crypto.timingSafeEqual(current, expected)) {
-    throw new InvalidMasterPasswordError();
-  }
+  assertCurrentPassword(session, currentPassword);
 
   const envelope = await encryptPayload(session.payload, newPassword);
   await writeEnvelope(envelope);
@@ -436,6 +476,73 @@ export async function backupVault(destPath: string): Promise<string> {
   const dest = path.resolve(destPath);
   await mkdir(path.dirname(dest), { recursive: true });
   await copyFile(getVaultPath(), dest);
+  await chmod(dest, 0o600).catch(() => undefined);
+  return dest;
+}
+
+/**
+ * Write every entry as plaintext JSON (`wardrune-export` version 1).
+ * Creates the file with `wx` and mode 0600. An existing file is left untouched
+ * unless `force` is set. The master password is checked again and is not written.
+ */
+export async function exportVault(
+  session: VaultSession,
+  masterPassword: string,
+  destPath: string,
+  options: { force?: boolean } = {},
+): Promise<string> {
+  assertCurrentPassword(session, masterPassword);
+  if (!destPath.trim()) {
+    throw new ExportWriteError();
+  }
+  const dest = path.resolve(destPath);
+  if (dest === path.resolve(getVaultPath())) {
+    throw new ExportTargetError();
+  }
+
+  await mkdir(path.dirname(dest), { recursive: true });
+  if (existsSync(dest)) {
+    if (!options.force) {
+      throw new ExportExistsError();
+    }
+    try {
+      await rm(dest);
+    } catch {
+      throw new ExportWriteError();
+    }
+  }
+
+  const body = `${JSON.stringify(
+    {
+      format: WARDRUNE_EXPORT_FORMAT,
+      version: WARDRUNE_EXPORT_VERSION,
+      entries: session.payload.entries,
+    },
+    null,
+    2,
+  )}\n`;
+
+  let handle: Awaited<ReturnType<typeof open>> | undefined;
+  let created = false;
+  try {
+    handle = await open(dest, "wx", 0o600);
+    created = true;
+    await handle.writeFile(body, "utf8");
+    await handle.sync();
+  } catch (err) {
+    await handle?.close().catch(() => undefined);
+    handle = undefined;
+    if (created) {
+      await rm(dest, { force: true }).catch(() => undefined);
+    }
+    if (errorCode(err) === "EEXIST") {
+      throw new ExportExistsError();
+    }
+    throw new ExportWriteError();
+  } finally {
+    await handle?.close().catch(() => undefined);
+  }
+
   await chmod(dest, 0o600).catch(() => undefined);
   return dest;
 }

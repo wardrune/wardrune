@@ -1,9 +1,10 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { parseWardruneExport } from "./importers/wardrune.js";
 import type { EntryFields } from "./types.js";
-import { InvalidMasterPasswordError, backupVault, loadVault } from "./vault.js";
+import { ExportExistsError, InvalidMasterPasswordError, backupVault, loadVault } from "./vault.js";
 import { SessionLockedError, VaultController } from "./vaultController.js";
 
 const github: EntryFields = {
@@ -128,6 +129,33 @@ describe("VaultController", () => {
     vault.lock();
     await pending.catch(() => undefined);
     expect(vault.getSession()).toBeNull();
+  });
+
+  it("exports the unlocked session only after the master password matches", async () => {
+    await vault.create("master");
+    await vault.add(github);
+    const dest = path.join(home, "export.json");
+
+    await expect(vault.exportEntries("nope", dest)).rejects.toBeInstanceOf(
+      InvalidMasterPasswordError,
+    );
+    await expect(readFile(dest, "utf8")).rejects.toThrow();
+    expect(vault.getSession()?.masterPassword).toBe("master");
+
+    const written = await vault.exportEntries("master", dest);
+    expect(parseWardruneExport(await readFile(written, "utf8"))).toEqual(entries());
+
+    await writeFile(dest, "keep\n");
+    await expect(vault.exportEntries("master", dest)).rejects.toBeInstanceOf(ExportExistsError);
+    expect(await readFile(dest, "utf8")).toBe("keep\n");
+  });
+
+  it("rejects export while locked", async () => {
+    await vault.create("master");
+    vault.lock();
+    await expect(vault.exportEntries("master", path.join(home, "export.json"))).rejects.toBeInstanceOf(
+      SessionLockedError,
+    );
   });
 
   it("restore replaces the vault and locks", async () => {

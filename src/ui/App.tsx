@@ -4,15 +4,24 @@ import { Unlock } from "./Unlock.js";
 import { Home } from "./Home.js";
 import { AddEntry } from "./AddEntry.js";
 import { Backup } from "./Backup.js";
+import { Export } from "./Export.js";
 import { Restore } from "./Restore.js";
 import { ChangeMasterPassword } from "./ChangeMasterPassword.js";
 import { enableMouseTracking, disableMouseTracking } from "./mouse.js";
 import { useIdleLock } from "./useIdleLock.js";
 import { useVaultController } from "./useVaultController.js";
-import { defaultBackupPath, vaultExists } from "../vault.js";
+import { defaultBackupPath, defaultExportPath, vaultExists } from "../vault.js";
 import type { VaultController } from "../vaultController.js";
 
-type Screen = "setup" | "unlock" | "home" | "add" | "backup" | "restore" | "change-master";
+type Screen =
+  | "setup"
+  | "unlock"
+  | "home"
+  | "add"
+  | "backup"
+  | "export"
+  | "restore"
+  | "change-master";
 
 /** Routes between screens; the controller owns the session and every vault write. */
 export function App({ controller }: { controller?: VaultController }) {
@@ -105,6 +114,19 @@ export function App({ controller }: { controller?: VaultController }) {
     );
   }
 
+  if (screen === "export") {
+    return (
+      <Export
+        defaultPath={defaultExportPath()}
+        onCancel={() => setScreen("home")}
+        onExport={async (destPath, masterPassword, { force }) => {
+          await vault.exportEntries(masterPassword, destPath, { force });
+          setScreen("home");
+        }}
+      />
+    );
+  }
+
   if (screen === "change-master") {
     return (
       <ChangeMasterPassword
@@ -122,6 +144,7 @@ export function App({ controller }: { controller?: VaultController }) {
       entries={session.payload.entries}
       onAdd={() => setScreen("add")}
       onBackup={() => setScreen("backup")}
+      onExport={() => setScreen("export")}
       onRestore={() => setScreen("restore")}
       onChangeMaster={() => setScreen("change-master")}
       onLock={lock}
