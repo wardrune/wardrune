@@ -35,31 +35,70 @@ export function openerCommand(
   return { command: "xdg-open", args: [url] };
 }
 
+/** Chrome in an incognito window. Tried before the default-browser opener. */
+export function incognitoCommand(
+  url: string,
+  platform: NodeJS.Platform = process.platform,
+): { command: string; args: string[] } {
+  if (platform === "darwin") {
+    return { command: "open", args: ["-na", "Google Chrome", "--args", "--incognito", url] };
+  }
+  if (platform === "win32") {
+    // ponytail: system-wide Chrome install only; per-user installs fall back to a normal window.
+    const root = process.env.PROGRAMFILES ?? "C:\\Program Files";
+    return {
+      command: `${root}\\Google\\Chrome\\Application\\chrome.exe`,
+      args: ["--incognito", url],
+    };
+  }
+  // ponytail: google-chrome only; Chromium/Firefox users get a normal window via xdg-open.
+  return { command: "google-chrome", args: ["--incognito", url] };
+}
+
 export type OpenUrlOptions = {
   platform?: NodeJS.Platform;
   spawn?: OpenSpawnLike;
 };
 
-/** Hand an http(s) URL to the system browser. Resolves once the opener starts. */
-export function openUrl(url: string, options: OpenUrlOptions = {}): Promise<void> {
-  const safe = asWebUrl(url);
-  if (!safe) {
-    return Promise.reject(new UnsafeUrlError());
-  }
-  const spawnFn: OpenSpawnLike = options.spawn ?? (spawn as OpenSpawnLike);
-  const { command, args } = openerCommand(safe, options.platform ?? process.platform);
-  return new Promise((resolve, reject) => {
+/** Resolves true once the command starts, or (untilExit) once it exits 0. */
+function launch(
+  spawnFn: OpenSpawnLike,
+  { command, args }: { command: string; args: string[] },
+  untilExit: boolean,
+): Promise<boolean> {
+  return new Promise((resolve) => {
     let child: ReturnType<OpenSpawnLike>;
     try {
       child = spawnFn(command, args, { detached: true, stdio: "ignore" });
     } catch {
-      reject(new OpenerUnavailableError());
+      resolve(false);
       return;
     }
-    child.once("error", () => reject(new OpenerUnavailableError()));
+    child.once("error", () => resolve(false));
     child.once("spawn", () => {
       child.unref();
-      resolve();
+      if (!untilExit) resolve(true);
     });
+    if (untilExit) child.once("exit", (code) => resolve(code === 0));
   });
+}
+
+/**
+ * Open an http(s) URL in a Chrome incognito window, falling back to the
+ * system browser when Chrome is missing. Resolves once a browser starts.
+ */
+export async function openUrl(url: string, options: OpenUrlOptions = {}): Promise<void> {
+  const safe = asWebUrl(url);
+  if (!safe) {
+    throw new UnsafeUrlError();
+  }
+  const spawnFn: OpenSpawnLike = options.spawn ?? (spawn as OpenSpawnLike);
+  const platform = options.platform ?? process.platform;
+  // macOS `open` always starts; only its exit code says whether Chrome exists.
+  if (await launch(spawnFn, incognitoCommand(safe, platform), platform === "darwin")) {
+    return;
+  }
+  if (!(await launch(spawnFn, openerCommand(safe, platform), false))) {
+    throw new OpenerUnavailableError();
+  }
 }
