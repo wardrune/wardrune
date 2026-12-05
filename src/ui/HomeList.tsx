@@ -193,7 +193,6 @@ export function HomeList({
                   <Box key={entry.id}>
                     <Clickable
                       onClick={() => {
-                        onSelect(index);
                         onFocus("rows");
                         onTogglePin(entry);
                       }}

@@ -62,7 +62,6 @@ function BookmarkLinks({
         const url = linkUrl(entry.site, line);
         const active = index === selected;
         return (
-          // biome-ignore lint/suspicious/noArrayIndexKey: duplicate handles are allowed
           <Clickable key={index} onClick={() => onOpen(index)}>
             <Text color={active ? theme.accent : undefined}>{active ? "▸ " : "  "}</Text>
             <Box width={24}>

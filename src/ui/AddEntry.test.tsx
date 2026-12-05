@@ -11,7 +11,6 @@ const RIGHT = "\u001b[C";
 const ENTER = "\r";
 const UP = "\u001b[A";
 const LEFT = "\u001b[D";
-const DOWN = "\u001b[B";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 25));
 

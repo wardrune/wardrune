@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { guessSite, linesToLinks } from "../sites.js";
 import type { EntryFields, VaultEntry } from "../types.js";
 import { AddEntry } from "./AddEntry.js";
@@ -14,44 +14,7 @@ type View =
   | { kind: "convert"; id: string }
   | { kind: "confirm-delete"; id: string };
 
-function entryFields(entry: VaultEntry): EntryFields {
-  const tags = entry.tags?.length ? { tags: entry.tags } : {};
-  if (entry.type === "password") {
-    return {
-      type: "password",
-      name: entry.name,
-      username: entry.username,
-      password: entry.password,
-      ...(entry.notes ? { notes: entry.notes } : {}),
-      url: entry.url,
-      ...tags,
-    };
-  }
-  if (entry.type === "apiKey") {
-    return {
-      type: "apiKey",
-      name: entry.name,
-      key: entry.key,
-      url: entry.url,
-      ...tags,
-    };
-  }
-  if (entry.type === "bookmark") {
-    return {
-      type: "bookmark",
-      name: entry.name,
-      site: entry.site,
-      links: entry.links,
-      ...tags,
-    };
-  }
-  return {
-    type: "note",
-    name: entry.name,
-    body: entry.body,
-    ...tags,
-  };
-}
+type Selection = { id: string; index: number };
 
 /** Prefill for turning a note's lines into a bookmark entry. */
 function bookmarkFromNote(entry: Extract<VaultEntry, { type: "note" }>): EntryFields {
@@ -94,44 +57,41 @@ export function Home({
   onDelete: (id: string) => void | Promise<void>;
   onTogglePin: (id: string) => void | Promise<void>;
 }) {
-  const [selected, setSelected] = useState(0);
+  const [selection, setSelection] = useState<Selection | null>(null);
   const [view, setView] = useState<View>({ kind: "list" });
   const [filter, setFilter] = useState("");
   const [listFocus, setListFocus] = useState<ListFocus>("rows");
   const [notice, setNotice] = useState<string | null>(null);
-  const followId = useRef<string | null>(null);
 
   const focused =
     view.kind === "list" ? null : (entries.find((entry) => entry.id === view.id) ?? null);
 
   const filtered = useMemo(() => listedEntries(entries, filter), [entries, filter]);
-  const safeIndex = filtered.length === 0 ? 0 : Math.min(selected, filtered.length - 1);
-
-  useEffect(() => {
-    setSelected((index) => (filtered.length === 0 ? 0 : Math.min(index, filtered.length - 1)));
-  }, [filtered.length]);
-
-  // After a pin toggle re-sorts the list, keep the selection on that entry.
-  useEffect(() => {
-    const id = followId.current;
-    if (!id) {
-      return;
+  const indexOf = (current: Selection | null) => {
+    if (!current) {
+      return 0;
     }
-    followId.current = null;
-    const index = filtered.findIndex((entry) => entry.id === id);
-    if (index >= 0) {
-      setSelected(index);
-    }
-  }, [filtered]);
+    const index = filtered.findIndex((entry) => entry.id === current.id);
+    return index >= 0 ? index : Math.max(0, Math.min(current.index, filtered.length - 1));
+  };
+  const selected = indexOf(selection);
 
-  const togglePin = (entry: VaultEntry) => {
-    followId.current = entry.id;
+  const select = (next: number | ((index: number) => number)) => {
+    setSelection((current) => {
+      const index = typeof next === "function" ? next(indexOf(current)) : next;
+      const entry = filtered[index];
+      return entry ? { id: entry.id, index } : null;
+    });
+  };
+
+  const togglePin = async (entry: VaultEntry) => {
+    select(filtered.indexOf(entry));
     setNotice(null);
-    Promise.resolve()
-      .then(() => onTogglePin(entry.id))
-      .catch((err: unknown) => {
-        setNotice(err instanceof Error ? err.message : "Could not update pin");
-      });
+    try {
+      await onTogglePin(entry.id);
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "Could not update pin");
+    }
   };
 
   const show = (next: View) => {
@@ -145,7 +105,7 @@ export function Home({
       <AddEntry
         key={view.kind}
         title={converting ? "Convert to bookmarks." : "Edit entry."}
-        initial={converting ? bookmarkFromNote(focused) : entryFields(focused)}
+        initial={converting ? bookmarkFromNote(focused) : focused}
         onCancel={() => show({ kind: "detail", id: focused.id })}
         onSave={async (fields) => {
           await onUpdate(focused.id, fields);
@@ -161,6 +121,8 @@ export function Home({
         entry={focused}
         onConfirm={async () => {
           await onDelete(focused.id);
+          const neighbor = filtered[selected + 1] ?? filtered[selected - 1];
+          setSelection(neighbor ? { id: neighbor.id, index: selected } : null);
           show({ kind: "list" });
         }}
         onCancel={() => show({ kind: "detail", id: focused.id })}
@@ -192,10 +154,10 @@ export function Home({
       filter={filter}
       onFilterChange={(value) => {
         setFilter(value);
-        setSelected(0);
+        setSelection(null);
       }}
-      selected={safeIndex}
-      onSelect={setSelected}
+      selected={selected}
+      onSelect={select}
       listFocus={listFocus}
       onFocus={setListFocus}
       notice={notice}

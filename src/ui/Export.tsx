@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { useState } from "react";
 import { Box, Text, useInput } from "ink";
-import { Action } from "./Action.js";
+import { ConfirmAction } from "./ConfirmAction.js";
 import { Frame } from "./Frame.js";
 import { Field, TextInput } from "./TextInput.js";
 import { theme } from "./theme.js";
@@ -29,33 +29,11 @@ export function Export({
   const [master, setMaster] = useState("");
   const [field, setField] = useState<FieldName>("path");
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [confirming, setConfirming] = useState(false);
-  const [overwrite, setOverwrite] = useState(false);
+  const [overwrite, setOverwrite] = useState<boolean | null>(null);
 
   const trimmed = dest.trim();
 
-  const write = async () => {
-    if (busy) {
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      await onExport(trimmed, master, { force: overwrite });
-    } catch (err) {
-      setBusy(false);
-      setConfirming(false);
-      setMaster("");
-      setField("master");
-      setError(err instanceof Error ? err.message : "Could not write export");
-    }
-  };
-
   const review = () => {
-    if (busy) {
-      return;
-    }
     if (!trimmed) {
       setError("Path cannot be empty");
       setField("path");
@@ -68,41 +46,34 @@ export function Export({
     }
     setError(null);
     setOverwrite(fileExists(trimmed));
-    setConfirming(true);
   };
 
-  useInput((input, key) => {
-    if (busy) {
-      return;
-    }
-    if (confirming) {
-      if (key.escape || input === "n") {
-        setConfirming(false);
-        return;
+  useInput(
+    (_input, key) => {
+      if (key.escape) {
+        onCancel();
+      } else if (key.tab || key.downArrow || key.upArrow) {
+        setField((current) => (current === "path" ? "master" : "path"));
       }
-      if (key.return || input === "y") {
-        void write();
-      }
-      return;
-    }
-    if (key.escape) {
-      onCancel();
-      return;
-    }
-    if (key.tab || key.downArrow) {
-      setField((current) => (current === "path" ? "master" : "path"));
-      return;
-    }
-    if (key.upArrow) {
-      setField((current) => (current === "master" ? "path" : "master"));
-    }
-  });
+    },
+    { isActive: overwrite === null },
+  );
 
-  if (confirming) {
+  if (overwrite !== null) {
     return (
-      <Frame
+      <ConfirmAction
         title="Export"
-        footer={overwrite ? "Enter/y overwrite  Esc/n cancel" : "Enter/y export  Esc/n cancel"}
+        label={overwrite ? "Overwrite" : "Export"}
+        pendingMessage="Writing export…"
+        failureMessage="Could not write export"
+        onConfirm={() => onExport(trimmed, master, { force: overwrite })}
+        onCancel={() => setOverwrite(null)}
+        onError={(message) => {
+          setOverwrite(null);
+          setMaster("");
+          setField("master");
+          setError(message);
+        }}
       >
         <Text color={theme.danger}>{WARNING}</Text>
         <Box marginTop={1}>
@@ -115,30 +86,7 @@ export function Export({
               : "Write every entry to this file in plain text?"}
           </Text>
         </Box>
-        <Box marginTop={1} gap={2}>
-          <Action
-            label={overwrite ? "Overwrite" : "Export"}
-            variant="danger"
-            onClick={() => {
-              void write();
-            }}
-          />
-          <Action
-            label="Cancel"
-            variant="ghost"
-            onClick={() => {
-              if (!busy) {
-                setConfirming(false);
-              }
-            }}
-          />
-        </Box>
-        {busy ? (
-          <Box marginTop={1}>
-            <Text dimColor>Writing export…</Text>
-          </Box>
-        ) : null}
-      </Frame>
+      </ConfirmAction>
     );
   }
 
@@ -156,7 +104,7 @@ export function Export({
               setDest(value);
               setError(null);
             }}
-            focus={field === "path" && !busy}
+            focus={field === "path"}
             onSubmit={() => setField("master")}
           />
         </Field>
@@ -168,7 +116,7 @@ export function Export({
               setError(null);
             }}
             mask
-            focus={field === "master" && !busy}
+            focus={field === "master"}
             onSubmit={review}
           />
         </Field>
