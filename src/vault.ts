@@ -64,9 +64,16 @@ export class VaultAccessError extends Error {
 }
 
 export class BackupReadError extends Error {
-  constructor() {
-    super("Could not read backup file");
+  constructor(message = "Could not read backup file") {
+    super(message);
     this.name = "BackupReadError";
+  }
+}
+
+export class BackupNotFoundError extends BackupReadError {
+  constructor(filePath: string) {
+    super(`Backup file not found: ${filePath}`);
+    this.name = "BackupNotFoundError";
   }
 }
 
@@ -142,6 +149,17 @@ export function defaultBackupPath(): string {
 export function defaultExportPath(): string {
   const date = new Date().toISOString().slice(0, 10);
   return path.join(process.cwd(), `wardrune-export-${date}.json`);
+}
+
+/** Expand a leading `~` in paths entered in the TUI. */
+function expandHomePath(input: string): string {
+  if (input === "~") {
+    return os.homedir();
+  }
+  if (input.startsWith("~/")) {
+    return path.join(os.homedir(), input.slice(2));
+  }
+  return input;
 }
 
 function parseEnvelope(raw: string): VaultEnvelope {
@@ -274,6 +292,7 @@ export function normalizeEntry(raw: unknown): VaultEntry {
         name,
         username: asString(entry.username),
         password: asString(entry.password),
+        ...(typeof entry.notes === "string" && entry.notes ? { notes: entry.notes } : {}),
         url: asString(entry.url),
         createdAt,
       },
@@ -397,7 +416,7 @@ async function writeEnvelope(envelope: VaultEnvelope): Promise<void> {
   const dirHandle = await open(dir, "r").catch(() => null);
   if (dirHandle) {
     await dirHandle.sync().catch(() => undefined);
-    await dirHandle.close();
+    await dirHandle.close().catch(() => undefined);
   }
 }
 
@@ -473,7 +492,7 @@ export async function backupVault(destPath: string): Promise<string> {
   if (!vaultExists()) {
     throw new VaultMissingError();
   }
-  const dest = path.resolve(destPath);
+  const dest = path.resolve(expandHomePath(destPath));
   await mkdir(path.dirname(dest), { recursive: true });
   await copyFile(getVaultPath(), dest);
   await chmod(dest, 0o600).catch(() => undefined);
@@ -555,10 +574,15 @@ export async function restoreVault(
     throw new VaultExistsError();
   }
 
+  const src = expandHomePath(srcPath);
   let raw: string;
   try {
-    raw = await readFile(srcPath, "utf8");
-  } catch {
+    raw = await readFile(src, "utf8");
+  } catch (err) {
+    const code = errorCode(err);
+    if (code === "ENOENT" || code === "ENOTDIR") {
+      throw new BackupNotFoundError(src);
+    }
     throw new BackupReadError();
   }
 

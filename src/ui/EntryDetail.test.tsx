@@ -74,4 +74,16 @@ describe("EntryDetail bookmark links", () => {
     expect(frame()).toContain("▸ user40");
     expect(frame()).not.toContain("user1 ");
   });
+
+  it("wraps whole toolbar buttons and keeps the selected link visible", async () => {
+    const { stdin, frame } = mount(32, 18);
+    await vi.waitFor(() => expect(frame()).toContain("[ More ]"));
+    for (const label of ["Open", "Copy link", "Edit", "More", "Lock"]) {
+      expect(frame()).toContain(`[ ${label} ]`);
+    }
+
+    await press(stdin, UP);
+    await vi.waitFor(() => expect(frame()).toMatch(/▸\s*user40/));
+    expect(frame()).toContain("[ More ]");
+  });
 });

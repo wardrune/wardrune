@@ -1,10 +1,11 @@
 import { parseArgs } from "node:util";
 
 export const USAGE =
-  "Usage: wardrune | wardrune backup [path] | wardrune restore [--force] <path> | wardrune export [--force] <path>\n";
+  "Usage: wardrune | wardrune backup [path] | wardrune restore [--force] <path> | wardrune import <path> | wardrune export [--force] <path>\n";
 
 export type Command =
   | { kind: "tui" }
+  | { kind: "import"; src: string }
   | { kind: "backup"; dest: string | undefined }
   | { kind: "restore"; src: string; force: boolean }
   | { kind: "export"; dest: string; force: boolean };
@@ -33,6 +34,9 @@ export function parseCommand(argv: string[]): Command | null {
 
   if (command === undefined) {
     return force ? null : { kind: "tui" };
+  }
+  if (command === "import") {
+    return !force && rest.length === 1 ? { kind: "import", src: rest[0] } : null;
   }
   if (command === "backup") {
     return force || rest.length > 1 ? null : { kind: "backup", dest: rest[0] };

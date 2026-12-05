@@ -11,7 +11,6 @@ const RIGHT = "\u001b[C";
 const ENTER = "\r";
 const UP = "\u001b[A";
 const LEFT = "\u001b[D";
-const DOWN = "\u001b[B";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 25));
 
@@ -30,6 +29,25 @@ describe("AddEntry", () => {
     cleanup = undefined;
   });
 
+  it("preserves imported password notes when editing", async () => {
+    const onSave = vi.fn();
+    const initial = {
+      type: "password" as const,
+      name: "Login",
+      username: "user",
+      password: "secret",
+      url: "",
+      notes: "first\nsecond",
+    };
+    const { stdin, unmount } = render(
+      <AddEntry initial={initial} onCancel={vi.fn()} onSave={onSave} />,
+    );
+    cleanup = unmount;
+    await tick();
+    await type(stdin, CTRL_S);
+    expect(onSave).toHaveBeenCalledWith(initial);
+  });
+
   it("requires a name before saving", async () => {
     const onSave = vi.fn();
     const { stdin, lastFrame, unmount } = render(<AddEntry onCancel={vi.fn()} onSave={onSave} />);
@@ -39,6 +57,34 @@ describe("AddEntry", () => {
     await type(stdin, CTRL_S);
     expect(lastFrame()).toContain("Name is required");
     expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("submits once while pending and keeps a failed draft for retry", async () => {
+    let failSave!: (error: Error) => void;
+    const pending = new Promise<void>((_resolve, reject) => {
+      failSave = reject;
+    });
+    const onSave = vi.fn(() => pending);
+    const onCancel = vi.fn();
+    const { stdin, lastFrame, unmount } = render(
+      <AddEntry
+        initial={{ type: "note", name: "Draft", body: "Keep me" }}
+        {...{ onSave, onCancel }}
+      />,
+    );
+    cleanup = unmount;
+    await tick();
+    stdin.write(CTRL_S);
+    stdin.write(CTRL_S);
+    await type(stdin, "\u001b");
+    expect(onSave).toHaveBeenCalledOnce();
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(lastFrame()).toContain("Saving…");
+
+    failSave(new Error("Could not save"));
+    await vi.waitFor(() => expect(lastFrame()).toContain("Could not save"));
+    expect(lastFrame()).toContain("Keep me");
+    expect(lastFrame()).toContain("[ Save ]");
   });
 
   it("Ctrl+G fills a generated password that saves with the entry", async () => {
@@ -85,7 +131,7 @@ describe("AddEntry", () => {
 
     // type → name, skip username, password, then length, charset, url, tags
     await type(stdin, TAB, "m", "a", "i", "l", TAB, TAB, "s", "e", "c", "r", "e", "t");
-    await type(stdin, TAB, TAB, TAB, TAB, " Work, Banking, work, , ");
+    await type(stdin, TAB, TAB, TAB, TAB, TAB, " Work, Banking, work, , ");
     await type(stdin, CTRL_S);
     expect(onSave).toHaveBeenCalledWith({
       type: "password",

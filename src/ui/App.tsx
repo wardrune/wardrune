@@ -4,6 +4,7 @@ import { Unlock } from "./Unlock.js";
 import { Home } from "./Home.js";
 import { AddEntry } from "./AddEntry.js";
 import { Backup } from "./Backup.js";
+import { Import } from "./Import.js";
 import { Export } from "./Export.js";
 import { Restore } from "./Restore.js";
 import { ChangeMasterPassword } from "./ChangeMasterPassword.js";
@@ -14,22 +15,38 @@ import { defaultBackupPath, defaultExportPath, vaultExists } from "../vault.js";
 import type { VaultController } from "../vaultController.js";
 
 type Screen =
-  | "setup"
-  | "unlock"
   | "home"
   | "add"
   | "backup"
   | "export"
+  | "import"
   | "restore"
+  | "locked-restore"
   | "change-master";
 
 /** Routes between screens; the controller owns the session and every vault write. */
 export function App({ controller }: { controller?: VaultController }) {
   const [vault, session] = useVaultController(controller);
-  const [screen, setScreen] = useState<Screen>(vaultExists() ? "unlock" : "setup");
+  const [route, setRoute] = useState<{ screen: Screen; saved?: boolean }>({ screen: "home" });
+  const { screen } = route;
+  const show = (next: Screen) => setRoute({ screen: next });
+  const returnHome = (saved = false) => {
+    // A completion from a screen we've left must not change the current route.
+    setRoute((current) => (current === route ? { screen: "home", saved } : current));
+  };
+  const cancel = () => returnHome();
+
+  useEffect(() => {
+    if (!route.saved) return;
+    const timer = setTimeout(() => {
+      setRoute((current) => (current === route ? { screen: "home" } : current));
+    }, 2_000);
+    return () => clearTimeout(timer);
+  }, [route]);
 
   const lock = useCallback(() => {
-    setScreen(vault.lock());
+    vault.lock();
+    setRoute({ screen: "home" });
   }, [vault]);
 
   useIdleLock(session !== null, lock);
@@ -41,61 +58,49 @@ export function App({ controller }: { controller?: VaultController }) {
     };
   }, []);
 
-  if (screen === "setup") {
-    return (
-      <Setup
-        onCreated={async (password) => {
-          await vault.create(password);
-          setScreen("home");
-        }}
-        onRestore={() => setScreen("restore")}
-      />
-    );
-  }
-
-  if (screen === "unlock") {
-    return (
-      <Unlock
-        onUnlock={async (password) => {
-          await vault.unlock(password);
-          setScreen("home");
-        }}
-        onRestore={() => setScreen("restore")}
-      />
-    );
-  }
-
-  if (screen === "restore") {
+  if (screen === (session ? "restore" : "locked-restore")) {
     return (
       <Restore
+        key={screen}
         defaultPath={defaultBackupPath()}
         overwrite={vaultExists()}
-        onCancel={() => {
-          if (session) {
-            setScreen("home");
-            return;
-          }
-          setScreen(vaultExists() ? "unlock" : "setup");
-        }}
+        onCancel={cancel}
         onRestore={async (srcPath, { force }) => {
           await vault.restore(srcPath, { force });
-          setScreen("unlock");
+          returnHome();
         }}
       />
     );
   }
 
   if (!session) {
-    return null;
+    const onRestore = () => show("locked-restore");
+    return vaultExists() ? (
+      <Unlock
+        onUnlock={async (password) => {
+          await vault.unlock(password);
+          returnHome();
+        }}
+        onRestore={onRestore}
+      />
+    ) : (
+      <Setup
+        onCreated={async (password) => {
+          await vault.create(password);
+          returnHome();
+        }}
+        onRestore={onRestore}
+      />
+    );
   }
 
   if (screen === "add") {
     return (
       <AddEntry
-        onCancel={() => setScreen("home")}
+        onCancel={cancel}
         onSave={async (fields) => {
           await vault.add(fields);
-          setScreen("home");
+          returnHome(true);
         }}
       />
     );
@@ -105,10 +110,23 @@ export function App({ controller }: { controller?: VaultController }) {
     return (
       <Backup
         defaultPath={defaultBackupPath()}
-        onCancel={() => setScreen("home")}
+        onCancel={cancel}
         onSave={async (destPath) => {
           await vault.backup(destPath);
-          setScreen("home");
+          returnHome();
+        }}
+      />
+    );
+  }
+
+  if (screen === "import") {
+    return (
+      <Import
+        onCancel={cancel}
+        onPreview={(src) => vault.previewImport(src)}
+        onImport={async (preview) => {
+          await vault.importEntries(preview);
+          returnHome();
         }}
       />
     );
@@ -118,10 +136,10 @@ export function App({ controller }: { controller?: VaultController }) {
     return (
       <Export
         defaultPath={defaultExportPath()}
-        onCancel={() => setScreen("home")}
+        onCancel={cancel}
         onExport={async (destPath, masterPassword, { force }) => {
           await vault.exportEntries(masterPassword, destPath, { force });
-          setScreen("home");
+          returnHome();
         }}
       />
     );
@@ -130,10 +148,10 @@ export function App({ controller }: { controller?: VaultController }) {
   if (screen === "change-master") {
     return (
       <ChangeMasterPassword
-        onCancel={() => setScreen("home")}
+        onCancel={cancel}
         onSave={async (currentPassword, newPassword) => {
           await vault.changeMaster(currentPassword, newPassword);
-          setScreen("home");
+          returnHome();
         }}
       />
     );
@@ -142,13 +160,19 @@ export function App({ controller }: { controller?: VaultController }) {
   return (
     <Home
       entries={session.payload.entries}
-      onAdd={() => setScreen("add")}
-      onBackup={() => setScreen("backup")}
-      onExport={() => setScreen("export")}
-      onRestore={() => setScreen("restore")}
-      onChangeMaster={() => setScreen("change-master")}
+      onAdd={() => show("add")}
+      onBackup={() => show("backup")}
+      onExport={() => show("export")}
+      onImport={() => show("import")}
+      onRestore={() => show("restore")}
+      onChangeMaster={() => show("change-master")}
       onLock={lock}
-      onUpdate={(id, fields) => vault.update(id, fields)}
+      saved={route.saved}
+      onDismissSaved={route.saved ? cancel : undefined}
+      onUpdate={async (id, fields) => {
+        await vault.update(id, fields);
+        returnHome(true);
+      }}
       onDelete={(id) => vault.remove(id)}
       onTogglePin={(id) => vault.togglePin(id)}
     />

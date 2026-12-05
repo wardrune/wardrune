@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Box, Text, useApp, useInput } from "ink";
+import { useEffect, useRef, useState } from "react";
+import { Box, type DOMElement, Text, useApp, useBoxMetrics, useInput } from "ink";
 import type { VaultEntry } from "../types.js";
 import {
   CLIPBOARD_CLEAR_DELAY_MS,
@@ -11,9 +11,10 @@ import { openUrl } from "../opener.js";
 import { detailFields } from "../secrets.js";
 import { SITES, handleOf, linkUrl } from "../sites.js";
 import { Action } from "./Action.js";
+import { ActionMenu } from "./ActionMenu.js";
 import { Frame } from "./Frame.js";
 import { Clickable, disableMouseTracking, enableMouseTracking } from "./mouse.js";
-import { TYPE_LABEL, fitRows, isPinned, listStatus, visibleWindow, wrappedLines } from "./list.js";
+import { TYPE_LABEL, isPinned, listStatus, visibleWindow } from "./list.js";
 import { theme } from "./theme.js";
 import { useTerminalSize } from "./useTerminalSize.js";
 
@@ -29,13 +30,6 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 }
 
 type BookmarkEntry = Extract<VaultEntry, { type: "bookmark" }>;
-
-/**
- * Fixed rows around the bookmark link list: brand, tagline, title (+gap),
- * content gap, type line, links gap, actions (+gap), rule. Footer, copy status
- * and notice are added by the caller since they vary.
- */
-const BOOKMARK_CHROME_ROWS = 10;
 
 /** One row per link; the selected row is what Enter opens and c copies. */
 function BookmarkLinks({
@@ -108,6 +102,8 @@ export function EntryDetail({
 }) {
   const { exit } = useApp();
   const [revealed, setRevealed] = useState(false);
+  const [moreFocused, setMoreFocused] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [selectMode, setSelectMode] = useState(false);
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
   const [copyFailed, setCopyFailed] = useState(false);
@@ -190,111 +186,103 @@ export function EntryDetail({
     }
   };
 
-  useInput((input, key) => {
-    if (input === "l") {
-      onLock();
-      return;
-    }
-    if (input === "q") {
-      exit();
-      return;
-    }
-    if (key.escape) {
-      onBack();
-      return;
-    }
-    if (input === "c") {
-      void copySecret();
-      return;
-    }
-    if (isBookmark && entry.type === "bookmark") {
-      const count = entry.links.length;
-      if (count > 0 && (key.upArrow || key.downArrow)) {
-        const step = key.downArrow ? 1 : -1;
-        setLinkIndex((index) => (index + step + count) % count);
+  const openMenu = () => {
+    setMoreFocused(true);
+    setMenuOpen(true);
+  };
+
+  useInput(
+    (input, key) => {
+      if (input === "l") {
+        onLock();
         return;
       }
-      if (key.return || input === "\r" || input === "\n") {
-        void openLink(linkIndex);
+      if (input === "q") {
+        exit();
         return;
       }
-    }
-    if (input === "b" && entry.type === "note" && onConvert) {
-      onConvert();
-      return;
-    }
-    if (input === "r" && !isBookmark) {
-      setRevealed((value) => !value);
-      return;
-    }
-    if (input === "m" && entry.type === "note") {
-      if (!selectMode) {
-        setRevealed(true);
+      if (selecting) {
+        if (key.escape) {
+          setSelectMode(false);
+          setRevealed(false);
+        }
+        return;
       }
-      setSelectMode((value) => !value);
-      return;
-    }
-    if (input === "e") {
-      onEdit();
-      return;
-    }
-    if (input === "s" && onSend) {
-      onSend();
-      return;
-    }
-    if (input === "p") {
-      onTogglePin();
-      return;
-    }
-    if (input === "d") {
-      onDelete();
-    }
-  });
+      if (key.escape) {
+        onBack();
+        return;
+      }
+      if (key.tab) {
+        setMoreFocused((focused) => !focused);
+        return;
+      }
+      if (moreFocused && (key.return || input === "\r" || input === "\n")) {
+        openMenu();
+        return;
+      }
+      if (input === "c") {
+        void copySecret();
+        return;
+      }
+      if (isBookmark && entry.type === "bookmark") {
+        const count = entry.links.length;
+        if (count > 0 && (key.upArrow || key.downArrow)) {
+          if (moreFocused) {
+            setMoreFocused(false);
+            return;
+          }
+          const step = key.downArrow ? 1 : -1;
+          setLinkIndex((index) => (index + step + count) % count);
+          return;
+        }
+        if (key.return || input === "\r" || input === "\n") {
+          void openLink(linkIndex);
+          return;
+        }
+      }
+      if (input === "r" && !isBookmark) {
+        setRevealed((value) => !value);
+        return;
+      }
+      if (input === "e") onEdit();
+      if (input === "s" && onSend) onSend();
+    },
+    { isActive: !menuOpen },
+  );
 
   const revealLabel = revealed ? "Hide" : "Reveal";
   const pinned = isPinned(entry);
-  const { columns, rows } = useTerminalSize();
-  const tail = `e edit  ${onSend ? "s send to iPhone  " : ""}p ${pinned ? "unpin" : "pin"}  d delete  l lock  Esc back  q quit`;
-  const footer = isBookmark
-    ? `↑↓ select  Enter open  c copy link  ${tail}`
-    : `c copy (${CLIPBOARD_CLEAR_DELAY_MS / 1000}s)  r ${revealLabel.toLowerCase()}${entry.type === "note" ? `  m ${selecting ? "mouse" : "select"}  b to bookmarks` : ""}  ${tail}`;
+  const { rows } = useTerminalSize();
+  const linkViewport = useRef<DOMElement>(null);
+  const { height: linkHeight } = useBoxMetrics(linkViewport);
+  const tail = `e edit  ${onSend ? "s send to iPhone  " : ""}Tab More  l lock  Esc back  q quit`;
+  const footer = selecting
+    ? "Esc end selection  l lock  q quit"
+    : isBookmark
+      ? `↑↓ select  Enter open  c copy link  ${tail}`
+      : `c copy (${CLIPBOARD_CLEAR_DELAY_MS / 1000}s)  r ${revealLabel.toLowerCase()}  ${tail}`;
+
+  if (menuOpen) {
+    const items = [{ label: pinned ? "Unpin" : "Pin", run: onTogglePin }];
+    if (entry.type === "note") {
+      if (onConvert) items.push({ label: "Convert to bookmarks", run: onConvert });
+      if (revealed) items.push({ label: "Select note text", run: () => setSelectMode(true) });
+    }
+    items.push({ label: "Delete", run: onDelete });
+    return (
+      <ActionMenu title="More" items={items} onClose={() => setMenuOpen(false)} onLock={onLock} />
+    );
+  }
+
   const linkCount = entry.type === "bookmark" ? entry.links.length : 0;
-  const linkRows =
-    fitRows(
-      rows,
-      BOOKMARK_CHROME_ROWS +
-        wrappedLines(footer, columns ? columns - 2 : undefined) +
-        (copyStatus ? 2 : 0) +
-        (notice ? 2 : 0),
-    ) ?? linkCount;
+  const boundedLinks = isBookmark && rows !== undefined;
+  const linkRows = boundedLinks ? Math.max(1, linkHeight) : linkCount;
   const linkWindow = visibleWindow(linkCount, linkIndex, linkRows);
   const linkStatus =
     linkCount > 0 ? listStatus(linkIndex, linkCount, linkWindow.start, linkWindow.end) : undefined;
   return (
     <Frame title={entry.name} footer={footer} status={linkStatus}>
-      <Text dimColor>
-        {TYPE_LABEL[entry.type]}
-        {entry.type === "bookmark" ? ` · ${SITES[entry.site].label}` : ""}
-        {pinned ? " · pinned" : ""}
-      </Text>
-      <Box flexDirection="column" marginTop={1}>
-        {entry.type === "bookmark" ? (
-          <BookmarkLinks
-            entry={entry}
-            selected={linkIndex}
-            start={linkWindow.start}
-            end={linkWindow.end}
-            onOpen={(index) => {
-              void openLink(index);
-            }}
-          />
-        ) : (
-          detailFields(entry, revealed).map((row) => (
-            <DetailRow key={row.label} label={row.label} value={row.value} />
-          ))
-        )}
-      </Box>
-      <Box marginTop={1} gap={2} flexWrap={onSend ? "wrap" : "nowrap"}>
+      <Box marginBottom={1} columnGap={2} flexWrap="wrap" flexShrink={0}>
         {isBookmark ? (
           <Action
             label="Open"
@@ -314,17 +302,42 @@ export function EntryDetail({
         )}
         <Action label="Edit" onClick={onEdit} />
         {onSend ? <Action label="Send to iPhone" onClick={onSend} /> : null}
-        {entry.type === "note" && onConvert ? (
-          <Action label="To bookmarks" variant="ghost" onClick={onConvert} />
-        ) : null}
-        <Action label={pinned ? "Unpin" : "Pin"} variant="ghost" onClick={onTogglePin} />
-        <Action label="Delete" variant="danger" onClick={onDelete} />
+        <Action label="More" variant="ghost" focused={moreFocused} onClick={openMenu} />
         <Action label="Lock" variant="ghost" onClick={onLock} />
+      </Box>
+      <Text dimColor>
+        {TYPE_LABEL[entry.type]}
+        {entry.type === "bookmark" ? ` · ${SITES[entry.site].label}` : ""}
+        {pinned ? " · pinned" : ""}
+      </Text>
+      <Box
+        ref={linkViewport}
+        flexDirection="column"
+        marginTop={1}
+        flexBasis={boundedLinks ? 0 : undefined}
+        flexGrow={boundedLinks ? 1 : undefined}
+        overflow={boundedLinks ? "hidden" : undefined}
+      >
+        {entry.type === "bookmark" ? (
+          <BookmarkLinks
+            entry={entry}
+            selected={linkIndex}
+            start={linkWindow.start}
+            end={linkWindow.end}
+            onOpen={(index) => {
+              void openLink(index);
+            }}
+          />
+        ) : (
+          detailFields(entry, revealed).map((row) => (
+            <DetailRow key={row.label} label={row.label} value={row.value} />
+          ))
+        )}
       </Box>
       {selecting ? (
         <Box marginTop={1}>
           <Text dimColor>
-            Select mode: drag to highlight, click buttons disabled. m restores mouse.
+            Drag to select note text. Esc hides the note and restores mouse controls.
           </Text>
         </Box>
       ) : null}

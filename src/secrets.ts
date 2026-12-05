@@ -28,6 +28,9 @@ export function detailFields(entry: VaultEntry, revealed: boolean): DetailField[
         secret: true,
       },
       { label: "url", value: entry.url || "—" },
+      ...(entry.notes
+        ? [{ label: "notes", value: displaySecret(entry.notes, revealed), secret: true }]
+        : []),
     ];
   }
   if (entry.type === "apiKey") {

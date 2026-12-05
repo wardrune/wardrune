@@ -8,11 +8,13 @@ export function Frame({
   footer,
   title,
   status,
+  popup,
 }: {
   children: ReactNode;
   footer: string;
   title?: string;
   status?: string;
+  popup?: string;
 }) {
   const { columns, rows } = useTerminalSize();
   // Ink sizes only the root's width, so fill the terminal with explicit dimensions.
@@ -42,6 +44,7 @@ export function Frame({
       <Box flexGrow={1} flexDirection="column" marginTop={1} overflow="hidden">
         {children}
       </Box>
+      {popup ? <Text color={theme.success}>[ {popup} ]</Text> : null}
       <Text dimColor>{"─".repeat(ruleWidth)}</Text>
       <Text dimColor>{footer}</Text>
     </Box>
