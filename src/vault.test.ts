@@ -188,6 +188,41 @@ describe("normalizeEntry", () => {
     });
   });
 
+  it("normalizes tags and ignores anything that is not a list of strings", () => {
+    expect(
+      normalizeEntry({
+        id: "t",
+        type: "apiKey",
+        name: "k",
+        key: "s",
+        url: "",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        tags: [" Work ", "banking", "WORK", "", 1, null],
+      }).tags,
+    ).toEqual(["work", "banking"]);
+    expect(
+      normalizeEntry({
+        id: "u",
+        type: "note",
+        name: "n",
+        body: "b",
+        createdAt: "2026-01-01T00:00:00.000Z",
+      }).tags,
+    ).toBeUndefined();
+    expect(
+      normalizeEntry({
+        id: "v",
+        type: "password",
+        name: "n",
+        username: "",
+        password: "p",
+        url: "",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        tags: "work",
+      }).tags,
+    ).toBeUndefined();
+  });
+
   it("rejects a bookmark without a links array", () => {
     expect(() =>
       normalizeEntry({ id: "e", type: "bookmark", name: "x", site: "tiktok", links: "@a" }),
@@ -432,6 +467,26 @@ describe("vault files", () => {
       password: "letmein",
       url: "https://github.com/mona",
     });
+  });
+
+  it("stores tags normalized and drops them when an update clears them", async () => {
+    const created = await createVault("master-key");
+    const withEntry = addEntry(created, {
+      type: "note",
+      name: "n",
+      body: "b",
+      tags: [" Work ", "BANKING", "work"],
+    });
+    expect(withEntry.payload.entries[0]?.tags).toEqual(["work", "banking"]);
+    await saveVault(withEntry);
+
+    const loaded = await loadVault("master-key");
+    expect(loaded.payload.entries[0]?.tags).toEqual(["work", "banking"]);
+    const id = loaded.payload.entries[0]?.id ?? "";
+    const pinned = setEntryPinned(loaded, id, true);
+    const cleared = updateEntry(pinned, id, { type: "note", name: "n", body: "b" });
+    expect(cleared.payload.entries[0]?.tags).toBeUndefined();
+    expect(cleared.payload.entries[0]?.pinned).toBe(true);
   });
 
   it("rejects an unknown entry id", async () => {

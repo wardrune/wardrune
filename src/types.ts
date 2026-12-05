@@ -32,7 +32,10 @@ export type BookmarkFields = {
   links: string[];
 };
 
-export type EntryFields = PasswordFields | ApiKeyFields | NoteFields | BookmarkFields;
+export type EntryFields = (PasswordFields | ApiKeyFields | NoteFields | BookmarkFields) & {
+  /** Lowercase labels. Omitted when the entry has none. */
+  tags?: string[];
+};
 
 export type VaultEntry = EntryFields & {
   id: string;

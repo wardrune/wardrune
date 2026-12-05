@@ -197,6 +197,7 @@ describe("Home", () => {
           type: "note",
           name: "TikTok",
           body: "@a\n\nb\n",
+          tags: ["work"],
         },
       ],
     });
@@ -205,6 +206,7 @@ describe("Home", () => {
 
     await type(stdin, ENTER, "b");
     expect(frame()).toContain("Convert to bookmarks");
+    expect(frame()).toContain("work");
 
     await type(stdin, CTRL_S);
     expect(props.onUpdate).toHaveBeenCalledWith("n", {
@@ -212,6 +214,19 @@ describe("Home", () => {
       name: "TikTok",
       site: "tiktok",
       links: ["@a", "b"],
+      tags: ["work"],
     });
+  });
+
+  it("opens edit with the entry's tags filled in", async () => {
+    const { stdin, frame, unmount } = renderHome({
+      entries: [{ ...entries[0], tags: ["work", "banking"] }],
+    });
+    cleanup = unmount;
+    await tick();
+
+    await type(stdin, ENTER, "e");
+    expect(frame()).toContain("Edit entry");
+    expect(frame()).toContain("work, banking");
   });
 });
