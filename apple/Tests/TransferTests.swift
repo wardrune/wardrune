@@ -110,6 +110,30 @@ final class TransferTests: XCTestCase {
         XCTAssertFalse(model.isFetching)
     }
 
+    @MainActor
+    func testRemovedPasswordCanBeTransferredAgain() async throws {
+        var saved: [MobileEntry] = []
+        let model = MobileVault(load: emptyVault, fetchKey: { _, _ in sampleKey }) { entries, _ in
+            saved = entries
+        }
+        await model.unlock()
+        let response = try makeOffer()
+        XCTAssertTrue(model.startReceive())
+        await model.scan(response)
+        XCTAssertTrue(model.save())
+        let first = try XCTUnwrap(model.entries.first)
+
+        model.remove(first.id)
+        XCTAssertTrue(model.entries.isEmpty)
+        XCTAssertTrue(saved.isEmpty)
+
+        XCTAssertTrue(model.startReceive())
+        await model.scan(response)
+        XCTAssertTrue(model.save())
+        XCTAssertEqual(saved.map(\.fields), [sampleFields])
+        XCTAssertNotEqual(saved.first?.id, first.id)
+    }
+
     func testEncryptedVaultRoundTripAndWrongKey() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }

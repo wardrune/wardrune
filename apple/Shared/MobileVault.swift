@@ -159,6 +159,19 @@ final class MobileVault {
         }
     }
 
+    // ponytail: hard delete, no tombstone, so a later transfer of the same password imports fresh.
+    func remove(_ id: UUID) {
+        guard var vault else { return }
+        vault.entries.removeAll { $0.id == id }
+        do {
+            try persist(vault.entries, vault.key)
+            self.vault = vault
+            message = nil
+        } catch {
+            message = "Could not remove this password. Try again."
+        }
+    }
+
     func save(now: ContinuousClock.Instant = .now) -> Bool {
         expire(now: now)
         guard var vault, let fields = session?.pending else { return false }
