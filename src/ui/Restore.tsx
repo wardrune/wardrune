@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Box, Text, useInput } from "ink";
-import { Action } from "./Action.js";
+import { ConfirmAction } from "./ConfirmAction.js";
 import { Frame } from "./Frame.js";
 import { Field, TextInput } from "./TextInput.js";
 import { theme } from "./theme.js";
@@ -20,74 +20,57 @@ export function Restore({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const pending = useRef(false);
 
   const trimmed = src.trim();
 
-  const runRestore = async (force: boolean) => {
-    if (busy) {
+  const submitPath = async () => {
+    if (pending.current) {
       return;
     }
     if (!trimmed) {
       setError("Path cannot be empty");
-      setConfirming(false);
       return;
     }
-    setBusy(true);
     setError(null);
+    if (overwrite) {
+      setConfirming(true);
+      return;
+    }
+    pending.current = true;
+    setBusy(true);
     try {
-      await onRestore(trimmed, { force });
+      await onRestore(trimmed, { force: false });
     } catch (err) {
+      pending.current = false;
       setBusy(false);
-      setConfirming(false);
       setError(err instanceof Error ? err.message : "Could not restore vault");
     }
   };
 
-  const submitPath = () => {
-    if (busy) {
-      return;
-    }
-    if (!trimmed) {
-      setError("Path cannot be empty");
-      return;
-    }
-    if (overwrite) {
-      setError(null);
-      setConfirming(true);
-      return;
-    }
-    void runRestore(false);
-  };
-
   useInput(
-    (input, key) => {
-      if (key.escape) {
-        if (confirming && !busy) {
-          setConfirming(false);
-          return;
-        }
-        if (!busy) {
-          onCancel();
-        }
-        return;
-      }
-      if (!confirming || busy) {
-        return;
-      }
-      if (key.return || input === "y") {
-        void runRestore(true);
-        return;
-      }
-      if (input === "n") {
-        setConfirming(false);
+    (_input, key) => {
+      if (key.escape && !pending.current) {
+        onCancel();
       }
     },
-    { isActive: true },
+    { isActive: !confirming },
   );
 
   if (confirming) {
     return (
-      <Frame title="Restore vault" footer="Enter/y overwrite  Esc/n cancel">
+      <ConfirmAction
+        title="Restore vault"
+        label="Overwrite"
+        pendingMessage="Restoring vault…"
+        failureMessage="Could not restore vault"
+        onConfirm={() => onRestore(trimmed, { force: true })}
+        onCancel={() => setConfirming(false)}
+        onError={(message) => {
+          setConfirming(false);
+          setError(message);
+        }}
+      >
         <Text color={theme.danger}>Overwrite the existing vault?</Text>
         <Box marginTop={1}>
           <Text dimColor>{trimmed}</Text>
@@ -95,35 +78,7 @@ export function Restore({
         <Box marginTop={1}>
           <Text>This replaces the vault on disk. You will unlock with the backup password.</Text>
         </Box>
-        <Box marginTop={1} gap={2}>
-          <Action
-            label="Overwrite"
-            variant="danger"
-            onClick={() => {
-              void runRestore(true);
-            }}
-          />
-          <Action
-            label="Cancel"
-            variant="ghost"
-            onClick={() => {
-              if (!busy) {
-                setConfirming(false);
-              }
-            }}
-          />
-        </Box>
-        {error ? (
-          <Box marginTop={1}>
-            <Text color={theme.danger}>{error}</Text>
-          </Box>
-        ) : null}
-        {busy ? (
-          <Box marginTop={1}>
-            <Text dimColor>Restoring vault…</Text>
-          </Box>
-        ) : null}
-      </Frame>
+      </ConfirmAction>
     );
   }
 
@@ -143,7 +98,7 @@ export function Restore({
               setError(null);
             }}
             focus={!busy}
-            onSubmit={submitPath}
+            onSubmit={() => void submitPath()}
           />
         </Field>
       </Box>

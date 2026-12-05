@@ -72,7 +72,7 @@ describe("Home", () => {
     expect(frame()).toContain("github");
     expect(frame()).toContain("recovery codes");
 
-    await type(stdin, "r", "e", "c");
+    await type(stdin, "/", "r", "e", "c");
     expect(frame()).toContain("recovery codes");
     expect(frame()).not.toContain("github");
 
@@ -115,6 +115,28 @@ describe("Home", () => {
     expect(frame()).toContain("Entries");
   });
 
+  it("submits delete once when two confirmation keys arrive together", async () => {
+    let finishDeletion!: () => void;
+    const deletion = new Promise<void>((resolve) => {
+      finishDeletion = resolve;
+    });
+    const { stdin, frame, props, unmount } = renderHome({
+      onDelete: vi.fn(() => deletion),
+    });
+    cleanup = unmount;
+    await tick();
+    await type(stdin, ENTER, "d");
+
+    stdin.write("y");
+    stdin.write("y");
+    await tick();
+    expect(props.onDelete).toHaveBeenCalledExactlyOnceWith("a");
+    expect(frame()).toContain("Writing vault");
+
+    finishDeletion();
+    await vi.waitFor(() => expect(frame()).toContain("Entries"));
+  });
+
   it("cancels delete with n back to the detail", async () => {
     const { stdin, frame, props, unmount } = renderHome();
     cleanup = unmount;
@@ -135,6 +157,26 @@ describe("Home", () => {
     await type(stdin, "p");
     expect(props.onTogglePin).toHaveBeenCalledWith("a");
     expect(frame()).toContain("disk full");
+  });
+
+  it("keeps a newer selection when a pin save changes the list order", async () => {
+    let finishPin!: () => void;
+    const pin = new Promise<void>((resolve) => {
+      finishPin = resolve;
+    });
+    const { stdin, frame, props, rerender, unmount } = renderHome({
+      onTogglePin: vi.fn(() => pin),
+    });
+    cleanup = unmount;
+    await tick();
+    await type(stdin, DOWN, "p", "\u001b[A");
+    expect(props.onTogglePin).toHaveBeenCalledExactlyOnceWith("b");
+    expect(frame()).toContain("› pass github");
+
+    rerender(<Home {...props} entries={[entries[0], { ...entries[1], pinned: true }]} />);
+    finishPin();
+    await vi.waitFor(() => expect(frame()).toContain("*   note recovery codes"));
+    expect(frame()).toContain("› pass github");
   });
 
   it("routes e to export and l to lock", async () => {
