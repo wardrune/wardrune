@@ -127,8 +127,7 @@ function readHiddenPassword(): Promise<string> {
           return;
         }
         const code = input.charCodeAt(i);
-        const width =
-          code >= 0xd800 && code <= 0xdbff && input.charCodeAt(i + 1) >= 0xdc00 ? 2 : 1;
+        const width = code >= 0xd800 && code <= 0xdbff && input.charCodeAt(i + 1) >= 0xdc00 ? 2 : 1;
         const ch = input.slice(i, i + width);
         i += width;
         if (ch === "\u0003" || ch === "\u0004") {

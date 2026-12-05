@@ -756,7 +756,9 @@ describe("vault files", () => {
     const attempt = exportVault(session, "wrong-password", dest);
     await expect(attempt).rejects.toBeInstanceOf(InvalidMasterPasswordError);
     await expect(attempt).rejects.toThrow("Invalid master password");
-    const message = await attempt.catch((err: unknown) => (err instanceof Error ? err.message : ""));
+    const message = await attempt.catch((err: unknown) =>
+      err instanceof Error ? err.message : "",
+    );
     expect(message).not.toContain("hunter2");
     expect(message).not.toContain("octo");
     expect(message).not.toContain("master-key");
@@ -769,7 +771,9 @@ describe("vault files", () => {
     const dest = path.join(home, "vault-export.json");
     await writeFile(dest, "keep-me\n");
 
-    await expect(exportVault(session, "master-key", dest)).rejects.toBeInstanceOf(ExportExistsError);
+    await expect(exportVault(session, "master-key", dest)).rejects.toBeInstanceOf(
+      ExportExistsError,
+    );
     expect(await readFile(dest, "utf8")).toBe("keep-me\n");
 
     const written = await exportVault(session, "master-key", dest, { force: true });
