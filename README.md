@@ -49,4 +49,6 @@ CSV rows need a name and either a password or notes. Rows with passwords become 
 
 After setup or unlock: browse, search, and pin entries (pinned rows stay at the top of the home list), add/edit/delete, copy secrets (clipboard clears after 30s, or right away when you lock or quit), generate passwords on add/edit (length and charset), backup, change the master password, or lock without quitting.
 
+On macOS, open a password entry and press `s` to send it to Wardrune on iPhone. Enter the iPhone’s receive code, then scan one QR. The transfer uses local Wi-Fi without internet. See the [iPhone setup and transfer guide](docs/iphone.md).
+
 See [docs/roadmap.md](docs/roadmap.md) for what’s next.

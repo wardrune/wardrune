@@ -1,0 +1,72 @@
+import { expect, it, vi } from "vitest";
+import { sendToIPhone } from "../qrHelper.js";
+import { renderInTerminal } from "./fakeTerminal.js";
+import { EntryDetail } from "./EntryDetail.js";
+import { SendToIPhone } from "./SendToIPhone.js";
+
+vi.mock(import("../qrHelper.js"), () => ({ sendToIPhone: vi.fn() }));
+
+const entry = {
+  id: "test",
+  createdAt: "",
+  type: "password" as const,
+  name: "test account",
+  username: "fake-username",
+  password: "fake-password",
+  url: "",
+};
+
+it("keeps the Send and Lock buttons readable at 80 columns", async () => {
+  const onSend = vi.fn();
+  const app = renderInTerminal(
+    <EntryDetail
+      entry={entry}
+      onBack={vi.fn()}
+      onDelete={vi.fn()}
+      onEdit={vi.fn()}
+      onTogglePin={vi.fn()}
+      onLock={vi.fn()}
+      onSend={onSend}
+    />,
+    80,
+    24,
+  );
+  try {
+    await vi.waitFor(() => expect(app.frame()).toContain("[ Send to iPhone ]"));
+    expect(app.frame()).toContain("[ Lock ]");
+    app.stdin.write("s");
+    await vi.waitFor(() => expect(onSend).toHaveBeenCalledOnce());
+  } finally {
+    app.unmount();
+  }
+});
+
+it("starts the transfer with a masked screen and cancels it on unmount", async () => {
+  vi.mocked(sendToIPhone).mockImplementation((_, _code, signal, onDisplay) => {
+    onDisplay();
+    return new Promise((resolve) => signal.addEventListener("abort", () => resolve("closed")));
+  });
+
+  const app = renderInTerminal(
+    <SendToIPhone entry={entry} onBack={vi.fn()} onLock={vi.fn()} />,
+    100,
+    30,
+  );
+  try {
+    await vi.waitFor(() => expect(app.frame()).toContain("eight-digit code"));
+    app.stdin.write("01234567");
+    await vi.waitFor(() => expect(app.frame()).toContain("[ Show QR ]"));
+    expect(app.frame()).not.toContain("01234567");
+    app.stdin.write("\r");
+    await vi.waitFor(() => expect(app.frame()).toContain("tap Scan password"));
+    expect(app.frame()).not.toContain(entry.password);
+    expect(app.frame()).not.toContain(entry.username);
+  } finally {
+    app.unmount();
+  }
+
+  const [[sent, code, signal]] = vi.mocked(sendToIPhone).mock.calls;
+  expect(sent).toBe(entry);
+  expect(code).toBe("01234567");
+  expect(signal.aborted).toBe(true);
+});

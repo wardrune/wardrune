@@ -85,6 +85,7 @@ export function EntryDetail({
   onConvert,
   onDelete,
   onTogglePin,
+  onSend,
   onLock,
 }: {
   entry: VaultEntry;
@@ -96,6 +97,7 @@ export function EntryDetail({
   onConvert?: () => void;
   onDelete: () => void;
   onTogglePin: () => void;
+  onSend?: () => void;
   onLock: () => void;
 }) {
   const { exit } = useApp();
@@ -243,6 +245,7 @@ export function EntryDetail({
         return;
       }
       if (input === "e") onEdit();
+      if (input === "s" && onSend) onSend();
     },
     { isActive: !menuOpen },
   );
@@ -252,7 +255,7 @@ export function EntryDetail({
   const { rows } = useTerminalSize();
   const linkViewport = useRef<DOMElement>(null);
   const { height: linkHeight } = useBoxMetrics(linkViewport);
-  const tail = "e edit  Tab More  l lock  Esc back  q quit";
+  const tail = `e edit  ${onSend ? "s send to iPhone  " : ""}Tab More  l lock  Esc back  q quit`;
   const footer = selecting
     ? "Esc end selection  l lock  q quit"
     : isBookmark
@@ -298,6 +301,7 @@ export function EntryDetail({
           <Action label={revealLabel} onClick={() => setRevealed((value) => !value)} />
         )}
         <Action label="Edit" onClick={onEdit} />
+        {onSend ? <Action label="Send to iPhone" onClick={onSend} /> : null}
         <Action label="More" variant="ghost" focused={moreFocused} onClick={openMenu} />
         <Action label="Lock" variant="ghost" onClick={onLock} />
       </Box>

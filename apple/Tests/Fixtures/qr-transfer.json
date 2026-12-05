@@ -1,0 +1,15 @@
+{
+  "key": "MTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTI",
+  "now": 1800000000000,
+  "response": "WRQR2.ZmFrZS1zZXNzaW9uLWlkIQ.1800000120000.12345.wKgKCw.AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE.TGqwhhn-GrpeizrxKtPTULntbvGCWIrkI_jQjT0vj3Vd0ZbrvFQnrY16e9L_HIMGSLLbBCllI5DirK3DsJcQOa71MVCxsDWLjKQGBhipwAR326jpvWn4tla_hhMFv8Gfm5Ww5R2cnTZ1HxvYxvd100mDRV2_llhHYccA6QdVr0N-apEg6Hmft2hSB0MtihH1K-nn-Sicr1zqeG6q-MTol-TZSa6ce9vuiXXNzkk-RvEbOMXqv45iYAPBhB5wzMxnE4JstZ5KSg",
+  "fields": {
+    "name": "Café 🔐",
+    "username": "пользователь",
+    "password": "synthetic-試験-🔑\npassphrase",
+    "url": "https://example.invalid",
+    "tags": [
+      "test",
+      "tiếng việt"
+    ]
+  }
+}
