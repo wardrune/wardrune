@@ -1,6 +1,7 @@
 import { render } from "ink-testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { VaultEntry } from "../types.js";
+import { renderInTerminal } from "./fakeTerminal.js";
 import { Home } from "./Home.js";
 
 const opener = vi.hoisted(() => ({ openUrl: vi.fn((_url: string) => Promise.resolve()) }));
@@ -9,6 +10,7 @@ vi.mock("../opener.js", () => opener);
 const ENTER = "\r";
 const ESC = "\u001b";
 const DOWN = "\u001b[B";
+const TAB = "\t";
 const CTRL_S = "\u0013";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 25));
@@ -103,12 +105,12 @@ describe("Home", () => {
     expect(frame()).not.toContain("hunter2");
   });
 
-  it("deletes after d then y and returns to the list", async () => {
+  it("deletes from More after confirmation and returns to the list", async () => {
     const { stdin, frame, props, unmount } = renderHome();
     cleanup = unmount;
     await tick();
 
-    await type(stdin, ENTER, "d");
+    await type(stdin, ENTER, TAB, ENTER, DOWN, ENTER);
     expect(frame()).toContain("Delete this entry?");
 
     await type(stdin, "y");
@@ -126,7 +128,7 @@ describe("Home", () => {
     });
     cleanup = unmount;
     await tick();
-    await type(stdin, ENTER, "d");
+    await type(stdin, ENTER, TAB, ENTER, DOWN, ENTER);
 
     stdin.write("y");
     stdin.write("y");
@@ -143,7 +145,7 @@ describe("Home", () => {
     cleanup = unmount;
     await tick();
 
-    await type(stdin, ENTER, "d", "n");
+    await type(stdin, ENTER, TAB, ENTER, DOWN, ENTER, "n");
     expect(props.onDelete).not.toHaveBeenCalled();
     expect(frame()).toContain("octo");
   });
@@ -155,7 +157,7 @@ describe("Home", () => {
     cleanup = unmount;
     await tick();
 
-    await type(stdin, "p");
+    await type(stdin, ENTER, TAB, ENTER, ENTER);
     expect(props.onTogglePin).toHaveBeenCalledWith("a");
     expect(frame()).toContain("disk full");
   });
@@ -170,7 +172,7 @@ describe("Home", () => {
     });
     cleanup = unmount;
     await tick();
-    await type(stdin, DOWN, "p", "\u001b[A");
+    await type(stdin, DOWN, ENTER, TAB, ENTER, ENTER, ESC, "\u001b[A");
     expect(props.onTogglePin).toHaveBeenCalledExactlyOnceWith("b");
     expect(frame()).toContain("› pass github");
 
@@ -180,21 +182,82 @@ describe("Home", () => {
     expect(frame()).toContain("› pass github");
   });
 
-  it("routes e to export and l to lock", async () => {
+  it("routes vault actions through the menu and restores trigger focus on Escape", async () => {
     const { stdin, props, frame, unmount } = renderHome();
     cleanup = unmount;
     await tick();
 
-    await type(stdin, "e");
-    expect(props.onExport).toHaveBeenCalledTimes(1);
-    expect(frame()).toContain("github");
-    expect(frame()).not.toContain("e█");
+    for (const key of ["b", "i", "e", "r", "m", "p"]) {
+      await type(stdin, key, ESC);
+    }
+    expect(props.onBackup).not.toHaveBeenCalled();
+    expect(props.onImport).not.toHaveBeenCalled();
+    expect(props.onExport).not.toHaveBeenCalled();
+    expect(props.onRestore).not.toHaveBeenCalled();
+    expect(props.onChangeMaster).not.toHaveBeenCalled();
+    expect(props.onTogglePin).not.toHaveBeenCalled();
 
-    await type(stdin, "i");
-    expect(props.onImport).toHaveBeenCalledTimes(1);
-
+    await type(stdin, TAB, ENTER, "a", "i", "q");
+    expect(props.onAdd).not.toHaveBeenCalled();
+    expect(frame()).toContain("Create encrypted backup");
+    await type(stdin, ESC, ENTER, DOWN, DOWN, DOWN, ENTER);
+    expect(props.onExport).toHaveBeenCalledOnce();
     await type(stdin, "l");
-    expect(props.onLock).toHaveBeenCalledTimes(1);
+    expect(props.onLock).toHaveBeenCalledOnce();
+  });
+
+  it("offers selection only for a revealed note and hides it when selection ends", async () => {
+    const { stdin, frame, props, unmount } = renderHome();
+    cleanup = unmount;
+    await tick();
+
+    await type(stdin, DOWN, ENTER, "b", "d", "m", "p", TAB, ENTER);
+    expect(frame()).toContain("Convert to bookmarks");
+    expect(frame()).not.toContain("Select note text");
+    expect(props.onDelete).not.toHaveBeenCalled();
+    expect(props.onTogglePin).not.toHaveBeenCalled();
+    await type(stdin, ESC, "r", ENTER);
+    await vi.waitFor(() => expect(frame()).toContain("Select note text"));
+    await type(stdin, DOWN, DOWN);
+    expect(frame()).toContain("› Select note text");
+    await type(stdin, ENTER);
+    expect(frame()).toContain("Esc end selection");
+    expect(frame()).toContain("1234 5678");
+    await type(stdin, ESC);
+    expect(frame()).toContain("recovery codes");
+    expect(frame()).not.toContain("1234 5678");
+  });
+
+  it("scrolls the Vault menu on a short terminal", async () => {
+    const onChangeMaster = vi.fn();
+    const noop = () => {};
+    const view = renderInTerminal(
+      <Home
+        entries={entries}
+        onAdd={noop}
+        onBackup={noop}
+        onExport={noop}
+        onImport={noop}
+        onRestore={noop}
+        onChangeMaster={onChangeMaster}
+        onLock={noop}
+        onUpdate={noop}
+        onDelete={noop}
+        onTogglePin={noop}
+      />,
+      40,
+      10,
+    );
+    cleanup = view.unmount;
+    await tick();
+    await type(view.stdin, TAB, ENTER);
+    expect(view.frame()).toContain("Create encrypted backup");
+    expect(view.frame()).not.toContain("Change master password");
+    await type(view.stdin, DOWN, DOWN, DOWN, DOWN);
+    expect(view.frame()).toContain("Change master password");
+    expect(view.frame()).toContain("Esc close");
+    await type(view.stdin, ENTER);
+    expect(onChangeMaster).toHaveBeenCalledOnce();
   });
 
   it("keeps every character when keys arrive before a re-render", async () => {
@@ -203,7 +266,7 @@ describe("Home", () => {
     await tick();
 
     await type(stdin, "/");
-    // All three go to the active filter, including the import shortcut.
+    // All three go to the active filter, even when sent together.
     stdin.write("g");
     stdin.write("i");
     stdin.write("t");
@@ -241,7 +304,7 @@ describe("Home", () => {
     expect(frame()).toContain("opened in browser");
   });
 
-  it("converts a note into bookmarks in place with b", async () => {
+  it("converts a note into bookmarks in place from More", async () => {
     const { stdin, frame, props, unmount } = renderHome({
       entries: [
         {
@@ -257,7 +320,7 @@ describe("Home", () => {
     cleanup = unmount;
     await tick();
 
-    await type(stdin, ENTER, "b");
+    await type(stdin, ENTER, TAB, ENTER, DOWN, ENTER);
     expect(frame()).toContain("Convert to bookmarks");
     expect(frame()).toContain("work");
 

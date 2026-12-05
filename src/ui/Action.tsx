@@ -8,21 +8,21 @@ export function Action({
   label,
   onClick,
   variant = "primary",
+  focused = false,
 }: {
   label: string;
   onClick: () => void;
   variant?: ActionVariant;
+  focused?: boolean;
 }) {
   const color =
     variant === "danger" ? theme.danger : variant === "ghost" ? undefined : theme.accent;
 
   return (
     <Clickable onClick={onClick}>
-      {variant === "ghost" ? (
-        <Text dimColor>[ {label} ]</Text>
-      ) : (
-        <Text color={color}>[ {label} ]</Text>
-      )}
+      <Text color={color} dimColor={variant === "ghost" && !focused} inverse={focused}>
+        [ {label} ]
+      </Text>
     </Clickable>
   );
 }

@@ -65,11 +65,10 @@ describe("Import screen", () => {
     expect(view.frame()).toContain("Could not read import");
     expect(view.frame()).not.toContain("SOURCE_SECRET");
     view.stdin.write("\r");
-    await tick();
+    await vi.waitFor(() => expect(view.frame()).toContain("Import preview"));
     view.props.onImport.mockRejectedValueOnce(new Error("SOURCE_SECRET"));
     view.stdin.write("y");
-    await tick();
-    expect(view.frame()).toContain("Could not save import");
+    await vi.waitFor(() => expect(view.frame()).toContain("Could not save import"));
     expect(view.frame()).not.toContain("SOURCE_SECRET");
   });
 

@@ -59,6 +59,34 @@ describe("AddEntry", () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
+  it("submits once while pending and keeps a failed draft for retry", async () => {
+    let failSave!: (error: Error) => void;
+    const pending = new Promise<void>((_resolve, reject) => {
+      failSave = reject;
+    });
+    const onSave = vi.fn(() => pending);
+    const onCancel = vi.fn();
+    const { stdin, lastFrame, unmount } = render(
+      <AddEntry
+        initial={{ type: "note", name: "Draft", body: "Keep me" }}
+        {...{ onSave, onCancel }}
+      />,
+    );
+    cleanup = unmount;
+    await tick();
+    stdin.write(CTRL_S);
+    stdin.write(CTRL_S);
+    await type(stdin, "\u001b");
+    expect(onSave).toHaveBeenCalledOnce();
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(lastFrame()).toContain("Saving…");
+
+    failSave(new Error("Could not save"));
+    await vi.waitFor(() => expect(lastFrame()).toContain("Could not save"));
+    expect(lastFrame()).toContain("Keep me");
+    expect(lastFrame()).toContain("[ Save ]");
+  });
+
   it("Ctrl+G fills a generated password that saves with the entry", async () => {
     const onSave = vi.fn<(fields: EntryFields) => void>();
     const { stdin, lastFrame, unmount } = render(<AddEntry onCancel={vi.fn()} onSave={onSave} />);

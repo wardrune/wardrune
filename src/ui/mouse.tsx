@@ -31,7 +31,8 @@ function dispatchMouse(event: MouseEvent): void {
 }
 
 function parseButton(code: number): MouseEvent["button"] {
-  return (code & 3) === 0 ? "left" : "other";
+  // A left press may include Shift, Alt, or Ctrl, but never wheel or motion bits.
+  return (code & ~28) === 0 ? "left" : "other";
 }
 
 export function extractMouse(buffer: string): {

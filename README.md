@@ -39,7 +39,7 @@ Backup files are encrypted the same way as the live vault. The master password i
 
 ## Import entries
 
-Press `i` or click Import after unlocking the TUI, or run `wardrune import <path>` in an interactive terminal and enter the master password. Imports accept Wardrune plaintext exports (version 1) or UTF-8 CSV with `name,username,password,url,notes` headers, in any order. CSV supports quoted commas, escaped quotes, multiline fields, and a UTF-8 BOM.
+Choose **Import entries** from the **Vault** menu after unlocking the TUI, or run `wardrune import <path>` in an interactive terminal and enter the master password. Imports accept Wardrune plaintext exports (version 1) or UTF-8 CSV with `name,username,password,url,notes` headers, in any order. CSV supports quoted commas, escaped quotes, multiline fields, and a UTF-8 BOM.
 
 Review the counts by type, skipped rows and reasons, and possible duplicates before confirming. Row numbers refer to CSV records (the header is row 1) or JSON entry positions (starting at 1). Duplicate detection compares the exact name and username, including earlier rows in the file; entries without usernames use an empty username. Duplicates are added too. The preview hides source values.
 
