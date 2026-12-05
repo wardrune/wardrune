@@ -21,8 +21,9 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 import { generatePassword } from "./password.js";
 import type { VaultEntry, VaultSession } from "./types.js";
 import {
-  EntryNotFoundError,
+  BackupNotFoundError,
   BackupReadError,
+  EntryNotFoundError,
   ExportExistsError,
   ExportReadError,
   ExportTargetError,
@@ -812,6 +813,21 @@ describe("vault files", () => {
     );
   });
 
+  it("expands ~ in backup and restore paths", async () => {
+    await createVault("tilde-key");
+    const homedir = vi.spyOn(os, "homedir").mockReturnValue(home);
+    try {
+      const written = await backupVault("~/backups/vault.json");
+      expect(written).toBe(path.join(home, "backups", "vault.json"));
+      await rm(getVaultPath());
+      await restoreVault("~/backups/vault.json");
+      const loaded = await loadVault("tilde-key");
+      expect(loaded.payload.entries).toEqual([]);
+    } finally {
+      homedir.mockRestore();
+    }
+  });
+
   it("rejects a garbage restore file", async () => {
     const garbage = path.join(home, "garbage.json");
     await writeFile(garbage, "not-json\n");
@@ -875,10 +891,13 @@ describe("vault files", () => {
     },
   );
 
-  it("reports a missing restore source as BackupReadError", async () => {
-    await expect(restoreVault(path.join(home, "missing.json"))).rejects.toBeInstanceOf(
-      BackupReadError,
-    );
+  it("reports the path of a missing restore source", async () => {
+    const missing = path.join(home, "missing.json");
+    await expect(restoreVault(missing)).rejects.toThrow(new BackupNotFoundError(missing));
+  });
+
+  it("reports a directory used as a restore source as a backup read error", async () => {
+    await expect(restoreVault(home)).rejects.toThrow(new BackupReadError());
   });
 });
 
