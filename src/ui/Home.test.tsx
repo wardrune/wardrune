@@ -38,6 +38,7 @@ function renderHome(overrides: Partial<Parameters<typeof Home>[0]> = {}) {
     onAdd: vi.fn(),
     onBackup: vi.fn(),
     onExport: vi.fn(),
+    onImport: vi.fn(),
     onRestore: vi.fn(),
     onChangeMaster: vi.fn(),
     onLock: vi.fn(),
@@ -189,6 +190,9 @@ describe("Home", () => {
     expect(frame()).toContain("github");
     expect(frame()).not.toContain("e█");
 
+    await type(stdin, "i");
+    expect(props.onImport).toHaveBeenCalledTimes(1);
+
     await type(stdin, "l");
     expect(props.onLock).toHaveBeenCalledTimes(1);
   });
@@ -198,7 +202,8 @@ describe("Home", () => {
     cleanup = unmount;
     await tick();
 
-    // Not shortcuts, so all three go to the filter.
+    await type(stdin, "/");
+    // All three go to the active filter, including the import shortcut.
     stdin.write("g");
     stdin.write("i");
     stdin.write("t");

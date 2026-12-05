@@ -26,6 +26,7 @@ export function HomeList({
   onAdd,
   onBackup,
   onExport,
+  onImport,
   onRestore,
   onChangeMaster,
   onLock,
@@ -47,6 +48,7 @@ export function HomeList({
   onAdd: () => void;
   onBackup: () => void;
   onExport: () => void;
+  onImport: () => void;
   onRestore: () => void;
   onChangeMaster: () => void;
   onLock: () => void;
@@ -98,6 +100,10 @@ export function HomeList({
     }
     if (input === "b") {
       onBackup();
+      return;
+    }
+    if (input === "i") {
+      onImport();
       return;
     }
     if (input === "e") {
@@ -160,7 +166,7 @@ export function HomeList({
       footer={
         filterActive
           ? "Type to filter  Tab/↓ list  Esc clear"
-          : "↑↓ move  / filter (a/b/e/r/m/p/l/q too)  Enter open  p pin  a add  b backup  e export  r restore  m master  l lock  q quit"
+          : "↑↓ move  / filter (a/b/e/i/r/m/p/l/q too)  Enter open  p pin  a add  b backup  e export  i import  r restore  m master  l lock  q quit"
       }
     >
       {total === 0 ? (
@@ -232,6 +238,7 @@ export function HomeList({
           />
         ) : null}
         <Action label="Backup" variant="ghost" onClick={onBackup} />
+        <Action label="Import" variant="ghost" onClick={onImport} />
         <Action label="Export" variant="ghost" onClick={onExport} />
         <Action label="Restore" variant="ghost" onClick={onRestore} />
         <Action label="Master" variant="ghost" onClick={onChangeMaster} />

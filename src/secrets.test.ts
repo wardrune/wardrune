@@ -71,6 +71,25 @@ describe("detail secret masking", () => {
     await rm(home, { recursive: true, force: true });
   });
 
+  it("masks imported password notes until reveal", () => {
+    const entry = {
+      ...passwordEntry(),
+      type: "password" as const,
+      username: "ada",
+      password: PASSWORD,
+      url: "",
+      notes: NOTE_BODY,
+    };
+    expect(detailFields(entry, false).find((field) => field.label === "notes")).toEqual({
+      label: "notes",
+      value: "•••••\n••••",
+      secret: true,
+    });
+    expect(detailFields(entry, true).find((field) => field.label === "notes")?.value).toBe(
+      NOTE_BODY,
+    );
+  });
+
   it("masks non-newline characters and keeps line breaks", () => {
     expect(maskSecret(NOTE_BODY)).toBe("•••••\n••••");
     expect(maskSecret(PASSWORD)).toBe("•••••••");

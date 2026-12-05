@@ -43,6 +43,7 @@ type FieldName =
   | "url"
   | "key"
   | "body"
+  | "notes"
   | "site"
   | "links"
   | "tags";
@@ -50,7 +51,7 @@ type FieldName =
 function fieldsForType(type: EntryType, lockType: boolean): FieldName[] {
   const rest: FieldName[] =
     type === "password"
-      ? ["name", "username", "password", "length", "charset", "url", "tags"]
+      ? ["name", "username", "password", "length", "charset", "url", "notes", "tags"]
       : type === "apiKey"
         ? ["name", "key", "url", "tags"]
         : type === "bookmark"
@@ -61,7 +62,7 @@ function fieldsForType(type: EntryType, lockType: boolean): FieldName[] {
 
 function emptyValues(type: EntryType): Record<string, string> {
   if (type === "password") {
-    return { name: "", username: "", password: "", url: "", tags: "" };
+    return { name: "", username: "", password: "", url: "", notes: "", tags: "" };
   }
   if (type === "apiKey") {
     return { name: "", key: "", url: "", tags: "" };
@@ -79,6 +80,7 @@ function valuesFromInitial(initial: EntryFields): Record<string, string> {
       name: initial.name,
       username: initial.username,
       password: initial.password,
+      notes: initial.notes ?? "",
       url: initial.url,
       tags,
     };
@@ -129,6 +131,7 @@ function buildFields(
         name,
         username: (values.username ?? "").trim(),
         password: values.password ?? "",
+        ...(values.notes ? { notes: values.notes } : {}),
         url: (values.url ?? "").trim(),
       },
       values,
@@ -283,7 +286,7 @@ export function AddEntry({
       cycle(key.shift ? -1 : 1);
       return;
     }
-    if (field === "body" || field === "links") {
+    if (field === "body" || field === "notes" || field === "links") {
       // Multiline fields move their own cursor and call onExitUp/onExitDown at the edges.
       return;
     }
@@ -352,7 +355,7 @@ export function AddEntry({
                 value={values[name] ?? ""}
                 onChange={(value) => setValue(name, value)}
                 mask={name === "password" || name === "key"}
-                multiline={name === "body" || name === "links"}
+                multiline={name === "body" || name === "notes" || name === "links"}
                 maxRows={multilineRows}
                 focus={field === name && !busy}
                 onExitUp={() => cycle(-1)}

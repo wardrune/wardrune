@@ -4,6 +4,7 @@ import { Unlock } from "./Unlock.js";
 import { Home } from "./Home.js";
 import { AddEntry } from "./AddEntry.js";
 import { Backup } from "./Backup.js";
+import { Import } from "./Import.js";
 import { Export } from "./Export.js";
 import { Restore } from "./Restore.js";
 import { ChangeMasterPassword } from "./ChangeMasterPassword.js";
@@ -13,7 +14,15 @@ import { useVaultController } from "./useVaultController.js";
 import { defaultBackupPath, defaultExportPath, vaultExists } from "../vault.js";
 import type { VaultController } from "../vaultController.js";
 
-type Screen = "home" | "add" | "backup" | "export" | "restore" | "locked-restore" | "change-master";
+type Screen =
+  | "home"
+  | "add"
+  | "backup"
+  | "export"
+  | "import"
+  | "restore"
+  | "locked-restore"
+  | "change-master";
 
 /** Routes between screens; the controller owns the session and every vault write. */
 export function App({ controller }: { controller?: VaultController }) {
@@ -101,6 +110,19 @@ export function App({ controller }: { controller?: VaultController }) {
     );
   }
 
+  if (screen === "import") {
+    return (
+      <Import
+        onCancel={returnHome}
+        onPreview={(src) => vault.previewImport(src)}
+        onImport={async (preview) => {
+          await vault.importEntries(preview);
+          returnHome();
+        }}
+      />
+    );
+  }
+
   if (screen === "export") {
     return (
       <Export
@@ -132,6 +154,7 @@ export function App({ controller }: { controller?: VaultController }) {
       onAdd={() => show("add")}
       onBackup={() => show("backup")}
       onExport={() => show("export")}
+      onImport={() => show("import")}
       onRestore={() => show("restore")}
       onChangeMaster={() => show("change-master")}
       onLock={lock}
