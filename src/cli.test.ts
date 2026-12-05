@@ -6,6 +6,13 @@ describe("parseCommand", () => {
     expect(parseCommand([])).toEqual({ kind: "tui" });
   });
 
+  it("parses import with exactly one path and no force flag", () => {
+    expect(parseCommand(["import", "in.csv"])).toEqual({ kind: "import", src: "in.csv" });
+    expect(parseCommand(["import"])).toBeNull();
+    expect(parseCommand(["import", "a", "b"])).toBeNull();
+    expect(parseCommand(["import", "--force", "in.csv"])).toBeNull();
+  });
+
   it("parses backup with and without a path", () => {
     expect(parseCommand(["backup"])).toEqual({ kind: "backup", dest: undefined });
     expect(parseCommand(["backup", "out.json"])).toEqual({ kind: "backup", dest: "out.json" });

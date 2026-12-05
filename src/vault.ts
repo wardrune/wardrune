@@ -274,6 +274,7 @@ export function normalizeEntry(raw: unknown): VaultEntry {
         name,
         username: asString(entry.username),
         password: asString(entry.password),
+        ...(typeof entry.notes === "string" && entry.notes ? { notes: entry.notes } : {}),
         url: asString(entry.url),
         createdAt,
       },
@@ -397,7 +398,7 @@ async function writeEnvelope(envelope: VaultEnvelope): Promise<void> {
   const dirHandle = await open(dir, "r").catch(() => null);
   if (dirHandle) {
     await dirHandle.sync().catch(() => undefined);
-    await dirHandle.close();
+    await dirHandle.close().catch(() => undefined);
   }
 }
 

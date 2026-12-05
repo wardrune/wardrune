@@ -7,6 +7,7 @@ export type PasswordFields = {
   name: string;
   username: string;
   password: string;
+  notes?: string;
   url: string;
 };
 

@@ -1,11 +1,15 @@
+import * as fsIO from "node:fs/promises";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseWardruneExport } from "./importers/wardrune.js";
 import type { EntryFields } from "./types.js";
+import * as vaultIO from "./vault.js";
 import { ExportExistsError, InvalidMasterPasswordError, backupVault, loadVault } from "./vault.js";
 import { SessionLockedError, VaultController } from "./vaultController.js";
+
+vi.mock("node:fs/promises", { spy: true });
 
 const github: EntryFields = {
   type: "password",
@@ -153,9 +157,117 @@ describe("VaultController", () => {
   it("rejects export while locked", async () => {
     await vault.create("master");
     vault.lock();
-    await expect(vault.exportEntries("master", path.join(home, "export.json"))).rejects.toBeInstanceOf(
-      SessionLockedError,
+    await expect(
+      vault.exportEntries("master", path.join(home, "export.json")),
+    ).rejects.toBeInstanceOf(SessionLockedError);
+  });
+
+  it("previews without saving, then appends with one write and fresh IDs", async () => {
+    await vault.create("master");
+    await vault.add(github);
+    const original = entries()[0];
+    const src = path.join(home, "import.json");
+    await vault.exportEntries("master", src);
+    const before = await readFile(path.join(home, "vault.json"), "utf8");
+    const save = vi.spyOn(vaultIO, "saveVault");
+    try {
+      const preview = await vault.previewImport(src);
+      expect(preview.duplicates).toEqual([1]);
+      expect(save).not.toHaveBeenCalled();
+      expect(await readFile(path.join(home, "vault.json"), "utf8")).toBe(before);
+      // The reviewed data is kept in memory, never re-read on confirmation.
+      await writeFile(src, "changed source");
+      await vault.importEntries(preview);
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(entries()[0]).toEqual(original);
+      expect(entries()[1]).toMatchObject(github);
+      expect(entries()[1].id).not.toBe(original.id);
+      expect((await loadVault("master")).payload.entries).toEqual(entries());
+    } finally {
+      save.mockRestore();
+    }
+  });
+
+  it("leaves memory and disk unchanged when an import save fails", async () => {
+    await vault.create("master");
+    const src = path.join(home, "import.csv");
+    await writeFile(src, "name,username,password,url,notes\nLogin,user,secret,,notes");
+    const preview = await vault.previewImport(src);
+    const before = await readFile(path.join(home, "vault.json"), "utf8");
+    const save = vi.spyOn(vaultIO, "saveVault").mockRejectedValueOnce(new Error("SOURCE_SECRET"));
+    try {
+      await expect(vault.importEntries(preview)).rejects.toThrow(
+        "Could not save import. Vault unchanged.",
+      );
+      expect(entries()).toEqual([]);
+      expect(await readFile(path.join(home, "vault.json"), "utf8")).toBe(before);
+    } finally {
+      save.mockRestore();
+    }
+  });
+
+  it("keeps the original encrypted file when atomic rename fails", async () => {
+    await vault.create("master");
+    const src = path.join(home, "import.csv");
+    await writeFile(src, "name,username,password,url,notes\nLogin,user,secret,,notes");
+    const preview = await vault.previewImport(src);
+    const before = await readFile(path.join(home, "vault.json"), "utf8");
+    const rename = vi
+      .spyOn(fsIO, "rename")
+      .mockClear()
+      .mockRejectedValueOnce(new Error("SOURCE_SECRET"));
+    try {
+      await expect(vault.importEntries(preview)).rejects.toThrow("Could not save import");
+      expect(rename).toHaveBeenCalledOnce();
+      expect(entries()).toEqual([]);
+      expect(await readFile(path.join(home, "vault.json"), "utf8")).toBe(before);
+      expect((await fsIO.readdir(home)).some((name) => name.endsWith(".tmp"))).toBe(false);
+    } finally {
+      rename.mockRestore();
+    }
+  });
+
+  it("rejects locked or stale previews and skips writes for empty imports", async () => {
+    const src = path.join(home, "import.csv");
+    await writeFile(src, "name,username,password,url,notes\nLogin,user,secret,,notes");
+    await expect(vault.previewImport(src)).rejects.toBeInstanceOf(SessionLockedError);
+    await vault.create("master");
+    const stale = await vault.previewImport(src);
+    await vault.add(note);
+    await expect(vault.importEntries(stale)).rejects.toThrow("Vault changed");
+    const locked = await vault.previewImport(src);
+    vault.lock();
+    await vault.unlock("master");
+    await expect(vault.importEntries(locked)).rejects.toBeInstanceOf(SessionLockedError);
+    await writeFile(src, "name,username,password,url,notes\nEmpty,,,,");
+    const preview = await vault.previewImport(src);
+    const save = vi.spyOn(vaultIO, "saveVault");
+    try {
+      await vault.importEntries(preview);
+      expect(save).not.toHaveBeenCalled();
+    } finally {
+      save.mockRestore();
+    }
+  });
+
+  it("persists imported password notes, tags, and pins", async () => {
+    await vault.create("master");
+    const src = path.join(home, "import.json");
+    await writeFile(
+      src,
+      JSON.stringify({
+        format: "wardrune-export",
+        version: 1,
+        entries: [{ ...github, notes: "private notes", tags: ["work"], pinned: true }],
+      }),
     );
+    await vault.importEntries(await vault.previewImport(src));
+    expect((await loadVault("master")).payload.entries[0]).toMatchObject({
+      ...github,
+      notes: "private notes",
+      tags: ["work"],
+      pinned: true,
+    });
   });
 
   it("restore replaces the vault and locks", async () => {

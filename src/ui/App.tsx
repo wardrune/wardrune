@@ -4,6 +4,7 @@ import { Unlock } from "./Unlock.js";
 import { Home } from "./Home.js";
 import { AddEntry } from "./AddEntry.js";
 import { Backup } from "./Backup.js";
+import { Import } from "./Import.js";
 import { Export } from "./Export.js";
 import { Restore } from "./Restore.js";
 import { ChangeMasterPassword } from "./ChangeMasterPassword.js";
@@ -20,6 +21,7 @@ type Screen =
   | "add"
   | "backup"
   | "export"
+  | "import"
   | "restore"
   | "change-master";
 
@@ -114,6 +116,19 @@ export function App({ controller }: { controller?: VaultController }) {
     );
   }
 
+  if (screen === "import") {
+    return (
+      <Import
+        onCancel={() => setScreen("home")}
+        onPreview={(src) => vault.previewImport(src)}
+        onImport={async (preview) => {
+          await vault.importEntries(preview);
+          if (vault.getSession()) setScreen("home");
+        }}
+      />
+    );
+  }
+
   if (screen === "export") {
     return (
       <Export
@@ -145,6 +160,7 @@ export function App({ controller }: { controller?: VaultController }) {
       onAdd={() => setScreen("add")}
       onBackup={() => setScreen("backup")}
       onExport={() => setScreen("export")}
+      onImport={() => setScreen("import")}
       onRestore={() => setScreen("restore")}
       onChangeMaster={() => setScreen("change-master")}
       onLock={lock}

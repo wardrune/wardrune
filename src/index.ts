@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { createInterface } from "node:readline/promises";
+import { importSummary } from "./importers/import.js";
 import { createElement } from "react";
 import { render } from "ink";
 import { type Command, USAGE, parseCommand } from "./cli.js";
@@ -50,6 +52,11 @@ async function runCommand(cmd: Exclude<Command, { kind: "tui" }>): Promise<void>
     return;
   }
 
+  if (cmd.kind === "import") {
+    await runImport(cmd.src);
+    return;
+  }
+
   if (cmd.kind === "export") {
     await runExport(cmd);
     return;
@@ -62,6 +69,35 @@ async function runCommand(cmd: Exclude<Command, { kind: "tui" }>): Promise<void>
     release();
   }
   process.stdout.write(`Restored vault from ${cmd.src}\n`);
+}
+
+async function runImport(src: string): Promise<void> {
+  if (!process.stdin.isTTY)
+    throw new Error("Import requires an interactive terminal for preview confirmation.");
+  const release = acquireInstanceLock();
+  const vault = new VaultController();
+  try {
+    await vault.unlock(await readMasterPassword());
+    const preview = await vault.previewImport(src);
+    process.stdout.write(`${importSummary(preview).join("\n")}\n`);
+    if (!preview.total) return;
+    const prompt = createInterface({ input: process.stdin, output: process.stderr });
+    let answer: string;
+    try {
+      answer = await prompt.question("Add these entries? [y/N] ");
+    } finally {
+      prompt.close();
+    }
+    if (answer.trim().toLowerCase() !== "y") {
+      process.stdout.write("Import canceled.\n");
+      return;
+    }
+    await vault.importEntries(preview);
+    process.stdout.write(`Imported ${preview.total} entries.\n`);
+  } finally {
+    vault.lock();
+    release();
+  }
 }
 
 async function runExport(cmd: { dest: string; force: boolean }): Promise<void> {
@@ -127,14 +163,13 @@ function readHiddenPassword(): Promise<string> {
           return;
         }
         const code = input.charCodeAt(i);
-        const width =
-          code >= 0xd800 && code <= 0xdbff && input.charCodeAt(i + 1) >= 0xdc00 ? 2 : 1;
+        const width = code >= 0xd800 && code <= 0xdbff && input.charCodeAt(i + 1) >= 0xdc00 ? 2 : 1;
         const ch = input.slice(i, i + width);
         i += width;
         if (ch === "\u0003" || ch === "\u0004") {
           stop();
           process.stderr.write("\n");
-          reject(new Error("Export canceled"));
+          reject(new Error("Command canceled"));
           return;
         }
         if (ch === "\r" || ch === "\n") {

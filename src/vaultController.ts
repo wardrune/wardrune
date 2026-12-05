@@ -1,3 +1,10 @@
+import {
+  type ImportPreview,
+  ImportWriteError,
+  type ParsedImport,
+  readImport,
+  previewImport,
+} from "./importers/import.js";
 import { clearClipboardNow } from "./clipboard.js";
 import { lockSession } from "./session.js";
 import type { EntryFields, VaultSession } from "./types.js";
@@ -42,6 +49,10 @@ type SessionContext = { session: VaultSession | null };
 export class VaultController {
   #context: SessionContext = { session: null };
   #queue: Promise<unknown> = Promise.resolve();
+  readonly #imports = new WeakMap<
+    ImportPreview,
+    { parsed: ParsedImport; context: SessionContext; session: VaultSession }
+  >();
   readonly #listeners = new Set<Listener>();
   readonly #clearClipboard: () => Promise<unknown>;
 
@@ -77,6 +88,47 @@ export class VaultController {
 
   add(fields: EntryFields): Promise<void> {
     return this.#commit((session) => addEntry(session, fields));
+  }
+
+  previewImport(srcPath: string): Promise<ImportPreview> {
+    const context = this.#context;
+    return this.#enqueue(async () => {
+      if (context !== this.#context) throw new SessionLockedError();
+      this.#require(context);
+      const parsed = await readImport(srcPath);
+      if (context !== this.#context) throw new SessionLockedError();
+      const session = this.#require(context);
+      const preview = previewImport(parsed, session.payload.entries);
+      this.#imports.set(preview, { parsed, context, session });
+      return preview;
+    });
+  }
+
+  importEntries(preview: ImportPreview): Promise<void> {
+    return this.#enqueue(async () => {
+      const plan = this.#imports.get(preview);
+      this.#imports.delete(preview);
+      if (!plan || plan.context !== this.#context) throw new SessionLockedError();
+      const session = this.#require(plan.context);
+      if (session !== plan.session) throw new Error("Vault changed. Preview the import again.");
+      if (!plan.parsed.items.length) return;
+      let next = session;
+      for (const { fields, pinned } of plan.parsed.items) {
+        next = addEntry(next, fields);
+        if (pinned)
+          next = setEntryPinned(
+            next,
+            next.payload.entries[next.payload.entries.length - 1].id,
+            true,
+          );
+      }
+      try {
+        await saveVault(next);
+      } catch {
+        throw new ImportWriteError();
+      }
+      this.#update(plan.context, next);
+    });
   }
 
   update(id: string, fields: EntryFields): Promise<void> {

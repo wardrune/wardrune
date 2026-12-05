@@ -22,6 +22,7 @@ function entryFields(entry: VaultEntry): EntryFields {
       name: entry.name,
       username: entry.username,
       password: entry.password,
+      ...(entry.notes ? { notes: entry.notes } : {}),
       url: entry.url,
       ...tags,
     };
@@ -73,6 +74,7 @@ export function Home({
   onAdd,
   onBackup,
   onExport,
+  onImport,
   onRestore,
   onChangeMaster,
   onLock,
@@ -84,6 +86,7 @@ export function Home({
   onAdd: () => void;
   onBackup: () => void;
   onExport: () => void;
+  onImport: () => void;
   onRestore: () => void;
   onChangeMaster: () => void;
   onLock: () => void;
@@ -201,6 +204,7 @@ export function Home({
       onAdd={onAdd}
       onBackup={onBackup}
       onExport={onExport}
+      onImport={onImport}
       onRestore={onRestore}
       onChangeMaster={onChangeMaster}
       onLock={onLock}
