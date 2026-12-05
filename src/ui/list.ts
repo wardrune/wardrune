@@ -1,9 +1,11 @@
+import { SITES } from "../sites.js";
 import type { EntryType, VaultEntry } from "../types.js";
 
 export const TYPE_LABEL: Record<EntryType, string> = {
   password: "pass",
   apiKey: "api",
   note: "note",
+  bookmark: "link",
 };
 
 /** Frame chrome lines: brand, tagline, title, filter, actions, rule, footer. */
@@ -18,14 +20,35 @@ export function windowSize(rows: number | undefined): number {
   return Math.min(20, Math.max(5, available));
 }
 
+/**
+ * Rows left for a scrolling region after `chrome` fixed rows. Undefined when the
+ * terminal height is unknown, so callers render everything.
+ */
+export function fitRows(rows: number | undefined, chrome: number): number | undefined {
+  if (rows == null || !Number.isFinite(rows) || rows <= 0) {
+    return undefined;
+  }
+  return Math.max(1, rows - chrome);
+}
+
+/** Lines a single-line string takes once wrapped to `columns` (approximate). */
+export function wrappedLines(text: string, columns: number | undefined): number {
+  if (!columns || columns <= 0) {
+    return 1;
+  }
+  return Math.max(1, Math.ceil(text.length / columns));
+}
+
 function searchableText(entry: VaultEntry): string {
   const parts = [entry.name, TYPE_LABEL[entry.type]];
   if (entry.type === "password") {
     parts.push(entry.username, entry.url);
   } else if (entry.type === "apiKey") {
     parts.push(entry.url);
-  } else {
+  } else if (entry.type === "note") {
     parts.push(entry.body);
+  } else {
+    parts.push(SITES[entry.site].label, ...entry.links);
   }
   return parts.join("\n").toLowerCase();
 }

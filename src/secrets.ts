@@ -1,3 +1,4 @@
+import { SITES } from "./sites.js";
 import type { VaultEntry } from "./types.js";
 
 export type DetailField = {
@@ -27,6 +28,9 @@ export function detailFields(entry: VaultEntry, revealed: boolean): DetailField[
         secret: true,
       },
       { label: "url", value: entry.url || "—" },
+      ...(entry.notes
+        ? [{ label: "notes", value: displaySecret(entry.notes, revealed), secret: true }]
+        : []),
     ];
   }
   if (entry.type === "apiKey") {
@@ -37,6 +41,12 @@ export function detailFields(entry: VaultEntry, revealed: boolean): DetailField[
         secret: true,
       },
       { label: "url", value: entry.url || "—" },
+    ];
+  }
+  if (entry.type === "bookmark") {
+    return [
+      { label: "site", value: SITES[entry.site].label },
+      { label: "links", value: String(entry.links.length) },
     ];
   }
   return [

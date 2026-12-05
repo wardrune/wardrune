@@ -1,40 +1,50 @@
 #!/usr/bin/env node
+import { createInterface } from "node:readline/promises";
+import { importSummary } from "./importers/import.js";
 import { createElement } from "react";
 import { render } from "ink";
+import { type Command, USAGE, parseCommand } from "./cli.js";
+import { clearClipboardNow } from "./clipboard.js";
+import { acquireInstanceLock } from "./instanceLock.js";
 import { App } from "./ui/App.js";
 import { disableMouseTracking, installMouseStdin } from "./ui/mouse.js";
-import { VaultExistsError, backupVault, defaultBackupPath, restoreVault } from "./vault.js";
+import { VaultController } from "./vaultController.js";
+import {
+  ExportExistsError,
+  VaultExistsError,
+  VaultLockedError,
+  backupVault,
+  defaultBackupPath,
+  exportVault,
+  loadVault,
+  restoreVault,
+} from "./vault.js";
 
-const USAGE = "Usage: wardrune | wardrune backup [path] | wardrune restore [--force] <path>\n";
+const command = parseCommand(process.argv.slice(2));
 
-const args = process.argv.slice(2);
-
-if (args[0] === "backup" || args[0] === "restore") {
-  void runCommand(args).then(
-    () => {
-      process.exit(0);
-    },
-    (err: unknown) => {
-      const message = err instanceof Error ? err.message : "Command failed";
-      process.stderr.write(`${message}\n`);
-      if (err instanceof VaultExistsError) {
-        process.stderr.write("Use --force to overwrite.\n");
-      }
-      process.exit(1);
-    },
-  );
-} else if (args.length > 0) {
+if (!command) {
   process.stderr.write(USAGE);
   process.exit(1);
+} else if (command.kind === "tui") {
+  void launchTui().catch(fail);
 } else {
-  launchTui();
+  void runCommand(command).then(() => {
+    process.exit(0);
+  }, fail);
 }
 
-async function runCommand(argv: string[]): Promise<void> {
-  const [command, ...rest] = argv;
-  if (command === "backup") {
-    const dest = rest[0] || defaultBackupPath();
-    const written = await backupVault(dest);
+function fail(err: unknown): never {
+  const message = err instanceof Error ? err.message : "Command failed";
+  process.stderr.write(`${message}\n`);
+  if (err instanceof VaultExistsError || err instanceof ExportExistsError) {
+    process.stderr.write("Use --force to overwrite.\n");
+  }
+  process.exit(1);
+}
+
+async function runCommand(cmd: Exclude<Command, { kind: "tui" }>): Promise<void> {
+  if (cmd.kind === "backup") {
+    const written = await backupVault(cmd.dest || defaultBackupPath());
     process.stdout.write(`Wrote encrypted vault to ${written}\n`);
     process.stdout.write(
       "The master password is not in this file. A private GitHub repo is a valid place to keep the copy.\n",
@@ -42,42 +52,195 @@ async function runCommand(argv: string[]): Promise<void> {
     return;
   }
 
-  const { force, src } = parseRestoreArgs(rest);
-  if (!src) {
-    process.stderr.write(USAGE);
-    process.exit(1);
+  if (cmd.kind === "import") {
+    await runImport(cmd.src);
+    return;
   }
-  await restoreVault(src, { force });
-  process.stdout.write(`Restored vault from ${src}\n`);
+
+  if (cmd.kind === "export") {
+    await runExport(cmd);
+    return;
+  }
+
+  const release = acquireInstanceLock();
+  try {
+    await restoreVault(cmd.src, { force: cmd.force });
+  } finally {
+    release();
+  }
+  process.stdout.write(`Restored vault from ${cmd.src}\n`);
 }
 
-function parseRestoreArgs(argv: string[]): { force: boolean; src: string | undefined } {
-  let force = false;
-  const paths: string[] = [];
-  for (const arg of argv) {
-    if (arg === "--force") {
-      force = true;
-      continue;
+async function runImport(src: string): Promise<void> {
+  if (!process.stdin.isTTY)
+    throw new Error("Import requires an interactive terminal for preview confirmation.");
+  const release = acquireInstanceLock();
+  const vault = new VaultController();
+  try {
+    await vault.unlock(await readMasterPassword());
+    const preview = await vault.previewImport(src);
+    process.stdout.write(`${importSummary(preview).join("\n")}\n`);
+    if (!preview.total) return;
+    const prompt = createInterface({ input: process.stdin, output: process.stderr });
+    let answer: string;
+    try {
+      answer = await prompt.question("Add these entries? [y/N] ");
+    } finally {
+      prompt.close();
     }
-    paths.push(arg);
+    if (answer.trim().toLowerCase() !== "y") {
+      process.stdout.write("Import canceled.\n");
+      return;
+    }
+    await vault.importEntries(preview);
+    process.stdout.write(`Imported ${preview.total} entries.\n`);
+  } finally {
+    vault.lock();
+    release();
   }
-  return { force, src: paths[0] };
 }
 
-function launchTui(): void {
+async function runExport(cmd: { dest: string; force: boolean }): Promise<void> {
+  process.stderr.write("Warning: this file will contain every secret in plain text.\n");
+  const release = acquireInstanceLock();
+  try {
+    const password = await readMasterPassword();
+    const session = await loadVault(password);
+    const written = await exportVault(session, password, cmd.dest, { force: cmd.force });
+    process.stdout.write(`Wrote plaintext export to ${written}\n`);
+    process.stdout.write("This file contains every secret in plain text.\n");
+  } finally {
+    release();
+  }
+}
+
+/** Prompt on a TTY without echo. A pipe supplies one line and is not printed. */
+function readMasterPassword(): Promise<string> {
+  process.stderr.write("Master password: ");
+  if (!process.stdin.isTTY) {
+    return readPipedPassword();
+  }
+  return readHiddenPassword();
+}
+
+function readPipedPassword(): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    const finish = () => {
+      const line = Buffer.concat(chunks).toString("utf8").split(/\r?\n/, 1)[0] ?? "";
+      if (!line) {
+        reject(new Error("Master password required"));
+        return;
+      }
+      resolve(line);
+    };
+    process.stdin.on("data", (chunk: Buffer | string) => {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    });
+    process.stdin.on("end", finish);
+    process.stdin.on("error", () => reject(new Error("Master password required")));
+    process.stdin.resume();
+  });
+}
+
+function readHiddenPassword(): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const stdin = process.stdin;
+    let value = "";
+    stdin.setRawMode(true);
+    stdin.resume();
+    stdin.setEncoding("utf8");
+
+    const stop = () => {
+      stdin.off("data", onData);
+      stdin.setRawMode(false);
+      stdin.pause();
+    };
+
+    const onData = (input: string) => {
+      for (let i = 0; i < input.length; ) {
+        if (input.startsWith("\u001b", i)) {
+          return;
+        }
+        const code = input.charCodeAt(i);
+        const width = code >= 0xd800 && code <= 0xdbff && input.charCodeAt(i + 1) >= 0xdc00 ? 2 : 1;
+        const ch = input.slice(i, i + width);
+        i += width;
+        if (ch === "\u0003" || ch === "\u0004") {
+          stop();
+          process.stderr.write("\n");
+          reject(new Error("Command canceled"));
+          return;
+        }
+        if (ch === "\r" || ch === "\n") {
+          stop();
+          process.stderr.write("\n");
+          resolve(value);
+          return;
+        }
+        if (ch === "\u007f" || ch === "\u0008") {
+          const last = value.charCodeAt(value.length - 1);
+          const drop = last >= 0xdc00 && last <= 0xdfff && value.length >= 2 ? 2 : 1;
+          value = value.slice(0, Math.max(0, value.length - drop));
+          continue;
+        }
+        if (ch < " ") {
+          continue;
+        }
+        value += ch;
+      }
+    };
+
+    stdin.on("data", onData);
+  });
+}
+
+async function launchTui(): Promise<void> {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
     process.stderr.write("Wardrune needs an interactive terminal.\n");
     process.exit(1);
   }
 
+  let release: () => void;
+  try {
+    release = acquireInstanceLock();
+  } catch (err) {
+    if (err instanceof VaultLockedError) {
+      fail(err);
+    }
+    throw err;
+  }
+
   const stdin = installMouseStdin();
   process.on("exit", () => {
     disableMouseTracking();
+    release();
   });
 
-  render(createElement(App), {
+  const vault = new VaultController();
+  const app = render(createElement(App, { controller: vault }), {
     stdin,
     alternateScreen: true,
     exitOnCtrlC: true,
   });
+
+  // Signals take the same path as q / Ctrl+C so the clipboard still clears.
+  const stop = () => app.unmount();
+  process.once("SIGTERM", stop);
+  process.once("SIGHUP", stop);
+
+  let crash: unknown;
+  try {
+    await app.waitUntilExit();
+  } catch (err) {
+    crash = err ?? new Error("Wardrune exited with an error");
+  }
+  // Let an in-flight save finish before the process goes away.
+  await vault.idle();
+  await clearClipboardNow().catch(() => undefined);
+  release();
+  if (crash !== undefined) {
+    fail(crash);
+  }
+  process.exit(0);
 }

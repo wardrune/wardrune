@@ -2,15 +2,14 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { secretFor } from "./clipboard.js";
+import { type SecretEntry, secretFor } from "./clipboard.js";
 import { detailFields, displaySecret, maskSecret } from "./secrets.js";
-import type { VaultEntry } from "./types.js";
 
 const PASSWORD = "hunter2";
 const API_KEY = "sk-test";
 const NOTE_BODY = "alpha\nbeta";
 
-function passwordEntry(): VaultEntry {
+function passwordEntry(): SecretEntry {
   return {
     id: "1",
     createdAt: "2026-01-01T00:00:00.000Z",
@@ -22,7 +21,7 @@ function passwordEntry(): VaultEntry {
   };
 }
 
-function apiKeyEntry(): VaultEntry {
+function apiKeyEntry(): SecretEntry {
   return {
     id: "2",
     createdAt: "2026-01-01T00:00:00.000Z",
@@ -33,7 +32,7 @@ function apiKeyEntry(): VaultEntry {
   };
 }
 
-function noteEntry(): VaultEntry {
+function noteEntry(): SecretEntry {
   return {
     id: "3",
     createdAt: "2026-01-01T00:00:00.000Z",
@@ -70,6 +69,25 @@ describe("detail secret masking", () => {
       process.env.WARDRUNE_HOME = previousHome;
     }
     await rm(home, { recursive: true, force: true });
+  });
+
+  it("masks imported password notes until reveal", () => {
+    const entry = {
+      ...passwordEntry(),
+      type: "password" as const,
+      username: "ada",
+      password: PASSWORD,
+      url: "",
+      notes: NOTE_BODY,
+    };
+    expect(detailFields(entry, false).find((field) => field.label === "notes")).toEqual({
+      label: "notes",
+      value: "•••••\n••••",
+      secret: true,
+    });
+    expect(detailFields(entry, true).find((field) => field.label === "notes")?.value).toBe(
+      NOTE_BODY,
+    );
   });
 
   it("masks non-newline characters and keeps line breaks", () => {

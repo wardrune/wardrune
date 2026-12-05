@@ -8,18 +8,29 @@ import {
   generatePassword,
   type PasswordCharset,
 } from "../password.js";
+import { SITES, cycleSite, linesToLinks, type SiteKey } from "../sites.js";
+import { formatTags, parseTags } from "../tags.js";
 import type { EntryFields, EntryType } from "../types.js";
 import { Action } from "./Action.js";
 import { Frame } from "./Frame.js";
+import { fitRows, wrappedLines } from "./list.js";
 import { Field, TextInput } from "./TextInput.js";
 import { theme } from "./theme.js";
+import { useTerminalSize } from "./useTerminalSize.js";
 
-const ENTRY_TYPES: EntryType[] = ["password", "apiKey", "note"];
+const ENTRY_TYPES: EntryType[] = ["password", "apiKey", "note", "bookmark"];
+
+/**
+ * Fixed rows around the form fields: brand, tagline, title (+gap), content gap, fields gap, rule.
+ * The footer, locked type line, other fields, hint, error and busy rows are added per render.
+ */
+const FORM_CHROME_ROWS = 7;
 
 const TYPE_LABEL: Record<EntryType, string> = {
   password: "password",
   apiKey: "api key",
   note: "note",
+  bookmark: "bookmarks",
 };
 
 type FieldName =
@@ -31,35 +42,47 @@ type FieldName =
   | "charset"
   | "url"
   | "key"
-  | "body";
+  | "body"
+  | "notes"
+  | "site"
+  | "links"
+  | "tags";
 
 function fieldsForType(type: EntryType, lockType: boolean): FieldName[] {
   const rest: FieldName[] =
     type === "password"
-      ? ["name", "username", "password", "length", "charset", "url"]
+      ? ["name", "username", "password", "length", "charset", "url", "notes", "tags"]
       : type === "apiKey"
-        ? ["name", "key", "url"]
-        : ["name", "body"];
+        ? ["name", "key", "url", "tags"]
+        : type === "bookmark"
+          ? ["name", "site", "links", "tags"]
+          : ["name", "body", "tags"];
   return lockType ? rest : ["type", ...rest];
 }
 
 function emptyValues(type: EntryType): Record<string, string> {
   if (type === "password") {
-    return { name: "", username: "", password: "", url: "" };
+    return { name: "", username: "", password: "", url: "", notes: "", tags: "" };
   }
   if (type === "apiKey") {
-    return { name: "", key: "", url: "" };
+    return { name: "", key: "", url: "", tags: "" };
   }
-  return { name: "", body: "" };
+  if (type === "bookmark") {
+    return { name: "", links: "", tags: "" };
+  }
+  return { name: "", body: "", tags: "" };
 }
 
 function valuesFromInitial(initial: EntryFields): Record<string, string> {
+  const tags = formatTags(initial.tags);
   if (initial.type === "password") {
     return {
       name: initial.name,
       username: initial.username,
       password: initial.password,
+      notes: initial.notes ?? "",
       url: initial.url,
+      tags,
     };
   }
   if (initial.type === "apiKey") {
@@ -67,17 +90,32 @@ function valuesFromInitial(initial: EntryFields): Record<string, string> {
       name: initial.name,
       key: initial.key,
       url: initial.url,
+      tags,
+    };
+  }
+  if (initial.type === "bookmark") {
+    return {
+      name: initial.name,
+      links: initial.links.join("\n"),
+      tags,
     };
   }
   return {
     name: initial.name,
     body: initial.body,
+    tags,
   };
+}
+
+function withTags(fields: EntryFields, values: Record<string, string>): EntryFields {
+  const tags = parseTags(values.tags ?? "");
+  return tags.length > 0 ? { ...fields, tags } : fields;
 }
 
 function buildFields(
   type: EntryType,
   values: Record<string, string>,
+  site: SiteKey,
 ): EntryFields | { error: string; field: FieldName } {
   const name = (values.name ?? "").trim();
   if (!name) {
@@ -87,33 +125,50 @@ function buildFields(
     if (!values.password) {
       return { error: "Password is required", field: "password" };
     }
-    return {
-      type: "password",
-      name,
-      username: (values.username ?? "").trim(),
-      password: values.password ?? "",
-      url: (values.url ?? "").trim(),
-    };
+    return withTags(
+      {
+        type: "password",
+        name,
+        username: (values.username ?? "").trim(),
+        password: values.password ?? "",
+        ...(values.notes ? { notes: values.notes } : {}),
+        url: (values.url ?? "").trim(),
+      },
+      values,
+    );
   }
   if (type === "apiKey") {
     if (!values.key) {
       return { error: "Key is required", field: "key" };
     }
-    return {
-      type: "apiKey",
-      name,
-      key: values.key ?? "",
-      url: (values.url ?? "").trim(),
-    };
+    return withTags(
+      {
+        type: "apiKey",
+        name,
+        key: values.key ?? "",
+        url: (values.url ?? "").trim(),
+      },
+      values,
+    );
+  }
+  if (type === "bookmark") {
+    const links = linesToLinks(values.links ?? "");
+    if (links.length === 0) {
+      return { error: "Add at least one link", field: "links" };
+    }
+    return withTags({ type: "bookmark", name, site, links }, values);
   }
   if (!(values.body ?? "").trim()) {
     return { error: "Body is required", field: "body" };
   }
-  return {
-    type: "note",
-    name,
-    body: values.body ?? "",
-  };
+  return withTags(
+    {
+      type: "note",
+      name,
+      body: values.body ?? "",
+    },
+    values,
+  );
 }
 
 export function AddEntry({
@@ -134,6 +189,7 @@ export function AddEntry({
   );
   const [genLength, setGenLength] = useState(DEFAULT_PASSWORD_LENGTH);
   const [genCharset, setGenCharset] = useState<PasswordCharset>(DEFAULT_PASSWORD_CHARSET);
+  const [site, setSite] = useState<SiteKey>(initial?.type === "bookmark" ? initial.site : "tiktok");
   const fields = useMemo(() => fieldsForType(type, lockType), [type, lockType]);
   const [field, setField] = useState<FieldName>(fields[0]);
   const [error, setError] = useState<string | null>(null);
@@ -166,7 +222,7 @@ export function AddEntry({
     if (busy) {
       return;
     }
-    const built = buildFields(type, values);
+    const built = buildFields(type, values, site);
     if ("error" in built) {
       setError(built.error);
       setField(built.field);
@@ -219,11 +275,19 @@ export function AddEntry({
       }
       if (field === "charset") {
         setGenCharset((current) => cyclePasswordCharset(current, direction));
+        return;
+      }
+      if (field === "site") {
+        setSite((current) => cycleSite(current, direction));
       }
       return;
     }
     if (key.tab) {
       cycle(key.shift ? -1 : 1);
+      return;
+    }
+    if (field === "body" || field === "notes" || field === "links") {
+      // Multiline fields move their own cursor and call onExitUp/onExitDown at the edges.
       return;
     }
     if (key.downArrow) {
@@ -237,10 +301,25 @@ export function AddEntry({
 
   const footer =
     type === "note"
-      ? "Tab next  Enter newline  Ctrl+S save  Esc cancel"
-      : type === "password"
-        ? "Tab next  ←→ length/charset  Ctrl+G generate  Esc cancel"
-        : "Tab next  Enter save  Esc cancel";
+      ? "Tab next  ←→↑↓ move  Enter newline  Ctrl+S save  Esc cancel"
+      : type === "bookmark"
+        ? "Tab next  ←→ site/move  Enter newline  Ctrl+S save  Esc cancel"
+        : type === "password"
+          ? "Tab next  ←→ length/charset  Ctrl+G generate  Esc cancel"
+          : "Tab next  Enter save  Esc cancel";
+
+  // The multiline field (body / links) scrolls inside whatever rows the rest of the form leaves.
+  const { columns, rows } = useTerminalSize();
+  const multilineRows = fitRows(
+    rows,
+    FORM_CHROME_ROWS +
+      wrappedLines(footer, columns ? columns - 2 : undefined) +
+      (lockType ? 2 : 0) +
+      (fields.length - 1) +
+      (type === "password" || type === "bookmark" ? 2 : 0) +
+      (error ? 2 : 0) +
+      (busy ? 2 : 0),
+  );
 
   return (
     <Frame title={title.replace(/\.$/, "")} footer={footer}>
@@ -251,15 +330,18 @@ export function AddEntry({
           </Text>
         </Box>
       ) : null}
-      <Box flexDirection="column" marginTop={1}>
+      {/* No shrinking: Yoga would squeeze rows to zero height and drop random lines. */}
+      <Box flexDirection="column" marginTop={1} flexShrink={0}>
         {fields.map((name) => {
-          if (name === "type" || name === "length" || name === "charset") {
+          if (name === "type" || name === "length" || name === "charset" || name === "site") {
             const value =
               name === "type"
                 ? TYPE_LABEL[type]
                 : name === "length"
                   ? String(genLength)
-                  : genCharset;
+                  : name === "site"
+                    ? SITES[site].label
+                    : genCharset;
             const active = field === name;
             return (
               <Field key={name} label={name} active={active}>
@@ -273,8 +355,12 @@ export function AddEntry({
                 value={values[name] ?? ""}
                 onChange={(value) => setValue(name, value)}
                 mask={name === "password" || name === "key"}
-                multiline={name === "body"}
+                multiline={name === "body" || name === "notes" || name === "links"}
+                maxRows={multilineRows}
                 focus={field === name && !busy}
+                onExitUp={() => cycle(-1)}
+                onExitDown={() => cycle(1)}
+                onFocusRequest={() => setField(name)}
                 onSubmit={() => {
                   if (name === fields[fields.length - 1]) {
                     void submit();
@@ -290,6 +376,14 @@ export function AddEntry({
       {type === "password" ? (
         <Box marginTop={1} gap={2}>
           <Action label="Generate" onClick={fillGeneratedPassword} />
+        </Box>
+      ) : null}
+      {type === "bookmark" ? (
+        <Box marginTop={1}>
+          <Text dimColor>
+            One handle or full URL per line.
+            {SITES[site].template ? "" : " Other site: use full URLs."}
+          </Text>
         </Box>
       ) : null}
       {error ? (

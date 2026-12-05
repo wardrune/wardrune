@@ -19,7 +19,10 @@ export type SpawnLike = (
   options?: SpawnOptions,
 ) => Pick<ChildProcess, "stdin" | "once">;
 
-export function secretFor(entry: VaultEntry): SecretCopy {
+/** Entries that carry a secret. Bookmarks copy one link at a time instead. */
+export type SecretEntry = Exclude<VaultEntry, { type: "bookmark" }>;
+
+export function secretFor(entry: SecretEntry): SecretCopy {
   if (entry.type === "password") {
     return { label: "password", value: entry.password };
   }
@@ -114,6 +117,7 @@ export type ClipboardCopyOptions = ClipboardWriteOptions & {
 export const CLIPBOARD_CLEAR_DELAY_MS = 30_000;
 
 let pendingClear: ReturnType<typeof setTimeout> | null = null;
+let pendingWriteOptions: ClipboardWriteOptions = {};
 let clearSeq = 0;
 
 export function cancelScheduledClipboardClear(): void {
@@ -127,6 +131,7 @@ export function scheduleClipboardClear(options: ClipboardCopyOptions = {}): void
   cancelScheduledClipboardClear();
   const seq = ++clearSeq;
   const delayMs = options.delayMs ?? CLIPBOARD_CLEAR_DELAY_MS;
+  pendingWriteOptions = { platform: options.platform, spawn: options.spawn };
   pendingClear = setTimeout(() => {
     pendingClear = null;
     void writeClipboard("", {
@@ -145,6 +150,23 @@ export function scheduleClipboardClear(options: ClipboardCopyOptions = {}): void
       },
     );
   }, delayMs);
+}
+
+/**
+ * Overwrite the clipboard now if a copied secret is still waiting for its
+ * scheduled clear (lock, idle lock, quit). Leaves an untouched clipboard alone.
+ * Resolves true when a clear was written.
+ */
+export async function clearClipboardNow(options?: ClipboardWriteOptions): Promise<boolean> {
+  if (pendingClear === null) {
+    return false;
+  }
+  const writeOptions = options ?? pendingWriteOptions;
+  cancelScheduledClipboardClear();
+  // Invalidate the scheduled clear's callbacks; nobody should hear about it.
+  clearSeq += 1;
+  await writeClipboard("", writeOptions);
+  return true;
 }
 
 export async function writeClipboard(

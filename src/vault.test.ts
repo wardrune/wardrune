@@ -1,12 +1,34 @@
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import crypto from "node:crypto";
+import { chmod, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const fsControl = vi.hoisted(() => ({ failRename: false }));
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  return {
+    ...actual,
+    rename: async (...args: Parameters<typeof actual.rename>) => {
+      if (fsControl.failRename) {
+        throw Object.assign(new Error("simulated crash before rename"), { code: "EIO" });
+      }
+      return actual.rename(...args);
+    },
+  };
+});
 import { generatePassword } from "./password.js";
+import type { VaultEntry, VaultSession } from "./types.js";
 import {
   BackupNotFoundError,
+  BackupReadError,
   EntryNotFoundError,
+  ExportExistsError,
+  ExportReadError,
+  ExportTargetError,
   InvalidMasterPasswordError,
+  VaultAccessError,
   VaultCorruptError,
   VaultExistsError,
   VaultMissingError,
@@ -17,6 +39,7 @@ import {
   decryptPayload,
   deleteEntry,
   encryptPayload,
+  exportVault,
   getVaultPath,
   loadVault,
   normalizeEntry,
@@ -25,6 +48,7 @@ import {
   setEntryPinned,
   updateEntry,
 } from "./vault.js";
+import { parseWardruneExport } from "./importers/wardrune.js";
 
 describe("vault crypto", () => {
   it("encrypts and decrypts a payload with the same password", async () => {
@@ -146,6 +170,98 @@ describe("normalizeEntry", () => {
         pinned: "yes",
       }).pinned,
     ).toBeUndefined();
+  });
+
+  it("normalizes bookmarks: unknown site → other, non-string links dropped", () => {
+    expect(
+      normalizeEntry({
+        id: "d",
+        type: "bookmark",
+        name: "follows",
+        site: "myspace",
+        links: ["@a", 3, "b", null],
+        createdAt: "2026-01-01T00:00:00.000Z",
+        pinned: true,
+      }),
+    ).toEqual({
+      id: "d",
+      type: "bookmark",
+      name: "follows",
+      site: "other",
+      links: ["@a", "b"],
+      createdAt: "2026-01-01T00:00:00.000Z",
+      pinned: true,
+    });
+  });
+
+  it("normalizes tags and ignores anything that is not a list of strings", () => {
+    expect(
+      normalizeEntry({
+        id: "t",
+        type: "apiKey",
+        name: "k",
+        key: "s",
+        url: "",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        tags: [" Work ", "banking", "WORK", "", 1, null],
+      }).tags,
+    ).toEqual(["work", "banking"]);
+    expect(
+      normalizeEntry({
+        id: "u",
+        type: "note",
+        name: "n",
+        body: "b",
+        createdAt: "2026-01-01T00:00:00.000Z",
+      }).tags,
+    ).toBeUndefined();
+    expect(
+      normalizeEntry({
+        id: "v",
+        type: "password",
+        name: "n",
+        username: "",
+        password: "p",
+        url: "",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        tags: "work",
+      }).tags,
+    ).toBeUndefined();
+  });
+
+  it("rejects a bookmark without a links array", () => {
+    expect(() =>
+      normalizeEntry({ id: "e", type: "bookmark", name: "x", site: "tiktok", links: "@a" }),
+    ).toThrow(VaultCorruptError);
+  });
+
+  it("converts a note to a bookmark in place, keeping id, createdAt, and pin", () => {
+    const note: VaultEntry = {
+      id: "n1",
+      type: "note",
+      name: "TikTok",
+      body: "@a\nb",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      pinned: true,
+    };
+    const session: VaultSession = { masterPassword: "m", salt: "s", payload: { entries: [note] } };
+    const next = updateEntry(session, "n1", {
+      type: "bookmark",
+      name: "TikTok",
+      site: "tiktok",
+      links: ["@a", "b"],
+    });
+    expect(next.payload.entries).toEqual([
+      {
+        id: "n1",
+        type: "bookmark",
+        name: "TikTok",
+        site: "tiktok",
+        links: ["@a", "b"],
+        createdAt: "2026-01-01T00:00:00.000Z",
+        pinned: true,
+      },
+    ]);
   });
 });
 
@@ -359,6 +475,26 @@ describe("vault files", () => {
     });
   });
 
+  it("stores tags normalized and drops them when an update clears them", async () => {
+    const created = await createVault("master-key");
+    const withEntry = addEntry(created, {
+      type: "note",
+      name: "n",
+      body: "b",
+      tags: [" Work ", "BANKING", "work"],
+    });
+    expect(withEntry.payload.entries[0]?.tags).toEqual(["work", "banking"]);
+    await saveVault(withEntry);
+
+    const loaded = await loadVault("master-key");
+    expect(loaded.payload.entries[0]?.tags).toEqual(["work", "banking"]);
+    const id = loaded.payload.entries[0]?.id ?? "";
+    const pinned = setEntryPinned(loaded, id, true);
+    const cleared = updateEntry(pinned, id, { type: "note", name: "n", body: "b" });
+    expect(cleared.payload.entries[0]?.tags).toBeUndefined();
+    expect(cleared.payload.entries[0]?.pinned).toBe(true);
+  });
+
   it("rejects an unknown entry id", async () => {
     const created = await createVault("master-key");
     expect(() =>
@@ -558,31 +694,137 @@ describe("vault files", () => {
     }
   });
 
+  it("exports every entry type and Import reads the file back", async () => {
+    let session = await createVault("master-key");
+    session = addEntry(session, {
+      type: "password",
+      name: "github",
+      username: "octo",
+      password: "hunter2",
+      url: "https://github.com",
+      tags: ["work"],
+    });
+    session = setEntryPinned(session, session.payload.entries[0].id, true);
+    session = addEntry(session, {
+      type: "apiKey",
+      name: "ci",
+      key: "sk-secret",
+      url: "https://example.com",
+    });
+    session = addEntry(session, {
+      type: "note",
+      name: "recovery",
+      body: "1234 5678",
+    });
+    session = addEntry(session, {
+      type: "bookmark",
+      name: "follows",
+      site: "tiktok",
+      links: ["@octo"],
+    });
+    await saveVault(session);
+
+    const dest = path.join(home, "offsite", "vault-export.json");
+    const written = await exportVault(session, "master-key", dest);
+    expect(written).toBe(path.resolve(dest));
+
+    const info = await stat(written);
+    expect(info.mode & 0o777).toBe(0o600);
+
+    const raw = await readFile(written, "utf8");
+    const parsed = JSON.parse(raw) as { format: string; version: number };
+    expect(parsed).toMatchObject({ format: "wardrune-export", version: 1 });
+    expect(parseWardruneExport(raw)).toEqual(session.payload.entries);
+    expect(session.payload.entries.map((entry) => entry.type)).toEqual([
+      "password",
+      "apiKey",
+      "note",
+      "bookmark",
+    ]);
+    expect(session.payload.entries[0].pinned).toBe(true);
+    expect(session.payload.entries[0].createdAt).toBeTruthy();
+  });
+
+  it("rejects a plaintext export with the wrong master password and writes nothing", async () => {
+    const session = addEntry(await createVault("master-key"), {
+      type: "password",
+      name: "github",
+      username: "octo",
+      password: "hunter2",
+      url: "https://github.com",
+    });
+    const dest = path.join(home, "leak.json");
+    const attempt = exportVault(session, "wrong-password", dest);
+    await expect(attempt).rejects.toBeInstanceOf(InvalidMasterPasswordError);
+    await expect(attempt).rejects.toThrow("Invalid master password");
+    const message = await attempt.catch((err: unknown) =>
+      err instanceof Error ? err.message : "",
+    );
+    expect(message).not.toContain("hunter2");
+    expect(message).not.toContain("octo");
+    expect(message).not.toContain("master-key");
+    expect(message).not.toContain("wrong-password");
+    await expect(readFile(dest, "utf8")).rejects.toThrow();
+  });
+
+  it("does not overwrite an existing export without force", async () => {
+    const session = await createVault("master-key");
+    const dest = path.join(home, "vault-export.json");
+    await writeFile(dest, "keep-me\n");
+
+    await expect(exportVault(session, "master-key", dest)).rejects.toBeInstanceOf(
+      ExportExistsError,
+    );
+    expect(await readFile(dest, "utf8")).toBe("keep-me\n");
+
+    const written = await exportVault(session, "master-key", dest, { force: true });
+    expect(parseWardruneExport(await readFile(written, "utf8"))).toEqual([]);
+    expect((await stat(written)).mode & 0o777).toBe(0o600);
+  });
+
+  it("refuses to replace the vault file with a plaintext export", async () => {
+    const session = await createVault("master-key");
+    await expect(exportVault(session, "master-key", getVaultPath())).rejects.toBeInstanceOf(
+      ExportTargetError,
+    );
+    const loaded = await loadVault("master-key");
+    expect(loaded.payload.entries).toEqual([]);
+  });
+
+  it("does not include export contents when an export file cannot be read back", () => {
+    const raw = `{"format":"nope","password":"hunter2","username":"octo"}`;
+    let message = "";
+    expect(() => {
+      try {
+        parseWardruneExport(raw);
+      } catch (err) {
+        message = err instanceof Error ? err.message : "";
+        throw err;
+      }
+    }).toThrow(ExportReadError);
+    expect(message).toBe("Export file is unreadable");
+    expect(message).not.toContain("hunter2");
+    expect(message).not.toContain("octo");
+  });
+
   it("errors when backing up a missing vault", async () => {
     await expect(backupVault(path.join(home, "nope.json"))).rejects.toBeInstanceOf(
       VaultMissingError,
     );
   });
 
-  it("reports a missing restore file as not found, not corrupt", async () => {
-    const missing = path.join(home, "missing.json");
-    await expect(restoreVault(missing)).rejects.toBeInstanceOf(BackupNotFoundError);
-  });
-
   it("expands ~ in backup and restore paths", async () => {
     await createVault("tilde-key");
-    const fakeHome = await mkdtemp(path.join(os.tmpdir(), "wardrune-userhome-"));
-    const previousUserHome = process.env.HOME;
-    process.env.HOME = fakeHome;
+    const homedir = vi.spyOn(os, "homedir").mockReturnValue(home);
     try {
       const written = await backupVault("~/backups/vault.json");
-      expect(written).toBe(path.join(fakeHome, "backups", "vault.json"));
-      await restoreVault("~/backups/vault.json", { force: true });
+      expect(written).toBe(path.join(home, "backups", "vault.json"));
+      await rm(getVaultPath());
+      await restoreVault("~/backups/vault.json");
       const loaded = await loadVault("tilde-key");
       expect(loaded.payload.entries).toEqual([]);
     } finally {
-      process.env.HOME = previousUserHome;
-      await rm(fakeHome, { recursive: true, force: true });
+      homedir.mockRestore();
     }
   });
 
@@ -630,5 +872,103 @@ describe("vault files", () => {
     } finally {
       await rm(otherHome, { recursive: true, force: true });
     }
+  });
+
+  it("reports a missing vault file as VaultMissingError", async () => {
+    await expect(loadVault("anything")).rejects.toBeInstanceOf(VaultMissingError);
+  });
+
+  it.skipIf(process.getuid?.() === 0)(
+    "reports an unreadable vault file as VaultAccessError",
+    async () => {
+      await createVault("master-key");
+      await chmod(getVaultPath(), 0o000);
+      try {
+        await expect(loadVault("master-key")).rejects.toBeInstanceOf(VaultAccessError);
+      } finally {
+        await chmod(getVaultPath(), 0o600);
+      }
+    },
+  );
+
+  it("reports the path of a missing restore source", async () => {
+    const missing = path.join(home, "missing.json");
+    await expect(restoreVault(missing)).rejects.toThrow(new BackupNotFoundError(missing));
+  });
+
+  it("reports a directory used as a restore source as a backup read error", async () => {
+    await expect(restoreVault(home)).rejects.toThrow(new BackupReadError());
+  });
+});
+
+describe("decrypt error mapping", () => {
+  it("treats authenticated but unparseable plaintext as corrupt, not a wrong password", async () => {
+    const salt = crypto.randomBytes(16);
+    const iv = crypto.randomBytes(12);
+    const key = crypto.scryptSync("right", salt, 32, {
+      N: 32_768,
+      r: 8,
+      p: 1,
+      maxmem: 128 * 1024 * 1024,
+    });
+    const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+    const data = Buffer.concat([cipher.update("not json", "utf8"), cipher.final()]);
+    const envelope = {
+      version: 1 as const,
+      kdf: "scrypt" as const,
+      salt: salt.toString("base64"),
+      iv: iv.toString("base64"),
+      authTag: cipher.getAuthTag().toString("base64"),
+      data: data.toString("base64"),
+    };
+    await expect(decryptPayload(envelope, "right")).rejects.toBeInstanceOf(VaultCorruptError);
+    await expect(decryptPayload(envelope, "wrong")).rejects.toBeInstanceOf(
+      InvalidMasterPasswordError,
+    );
+  });
+});
+
+describe("atomic vault writes", () => {
+  let home: string;
+  let previousHome: string | undefined;
+
+  beforeEach(async () => {
+    previousHome = process.env.WARDRUNE_HOME;
+    home = await mkdtemp(path.join(os.tmpdir(), "wardrune-"));
+    process.env.WARDRUNE_HOME = home;
+  });
+
+  afterEach(async () => {
+    if (previousHome === undefined) {
+      delete process.env.WARDRUNE_HOME;
+    } else {
+      process.env.WARDRUNE_HOME = previousHome;
+    }
+    await rm(home, { recursive: true, force: true });
+  });
+
+  it("leaves only vault.json behind, mode 0600", async () => {
+    const created = await createVault("master-key");
+    await saveVault(addEntry(created, { type: "note", name: "n", body: "b" }));
+    expect(await readdir(home)).toEqual(["vault.json"]);
+    expect((await stat(getVaultPath())).mode & 0o777).toBe(0o600);
+  });
+
+  it("keeps the old vault and cleans up when a write cannot complete", async () => {
+    const created = await createVault("master-key");
+    const before = await readFile(getVaultPath(), "utf8");
+
+    fsControl.failRename = true;
+    try {
+      await expect(
+        saveVault(addEntry(created, { type: "note", name: "n", body: "b" })),
+      ).rejects.toThrow("simulated crash");
+    } finally {
+      fsControl.failRename = false;
+    }
+
+    expect(await readFile(getVaultPath(), "utf8")).toBe(before);
+    expect(await readdir(home)).toEqual(["vault.json"]);
+    await expect(loadVault("master-key")).resolves.toBeDefined();
   });
 });

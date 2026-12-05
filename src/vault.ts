@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile, chmod, copyFile } from "node:fs/promises";
+import { mkdir, readFile, chmod, copyFile, open, rename, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -10,6 +10,8 @@ import type {
   VaultPayload,
   VaultSession,
 } from "./types.js";
+import { isSiteKey } from "./sites.js";
+import { parseTags } from "./tags.js";
 
 const SCRYPT_N = 32_768;
 const SCRYPT_R = 8;
@@ -54,11 +56,77 @@ export class VaultExistsError extends Error {
   }
 }
 
-export class BackupNotFoundError extends Error {
+export class VaultAccessError extends Error {
+  constructor() {
+    super("Cannot read vault file");
+    this.name = "VaultAccessError";
+  }
+}
+
+export class BackupReadError extends Error {
+  constructor(message = "Could not read backup file") {
+    super(message);
+    this.name = "BackupReadError";
+  }
+}
+
+export class BackupNotFoundError extends BackupReadError {
   constructor(filePath: string) {
     super(`Backup file not found: ${filePath}`);
     this.name = "BackupNotFoundError";
   }
+}
+
+export class ExportExistsError extends Error {
+  constructor() {
+    super("Export file already exists");
+    this.name = "ExportExistsError";
+  }
+}
+
+export class ExportReadError extends Error {
+  constructor() {
+    super("Export file is unreadable");
+    this.name = "ExportReadError";
+  }
+}
+
+export class ExportTargetError extends Error {
+  constructor() {
+    super("Choose a path other than the vault file");
+    this.name = "ExportTargetError";
+  }
+}
+
+export class ExportWriteError extends Error {
+  constructor() {
+    super("Could not write export file");
+    this.name = "ExportWriteError";
+  }
+}
+
+export const WARDRUNE_EXPORT_FORMAT = "wardrune-export";
+export const WARDRUNE_EXPORT_VERSION = 1;
+
+export class VaultLockedError extends Error {
+  /** Lock file path, so a user can remove it if its owner is truly gone. */
+  readonly lockPath?: string;
+
+  constructor(lockPath?: string) {
+    super(
+      lockPath
+        ? `Vault is open in another wardrune process (lock: ${lockPath})`
+        : "Vault is open in another wardrune process",
+    );
+    this.name = "VaultLockedError";
+    this.lockPath = lockPath;
+  }
+}
+
+function errorCode(err: unknown): unknown {
+  return typeof err === "object" && err !== null && "code" in err
+    ? (err as { code: unknown }).code
+    : undefined;
 }
 
 export function getVaultDir(): string {
@@ -78,15 +146,20 @@ export function defaultBackupPath(): string {
   return path.join(process.cwd(), `wardrune-vault-${date}.json`);
 }
 
-/** Resolve a user-typed path, expanding a leading `~` (the TUI gets no shell expansion). */
-export function resolveUserPath(input: string): string {
+export function defaultExportPath(): string {
+  const date = new Date().toISOString().slice(0, 10);
+  return path.join(process.cwd(), `wardrune-export-${date}.json`);
+}
+
+/** Expand a leading `~` in paths entered in the TUI. */
+function expandHomePath(input: string): string {
   if (input === "~") {
     return os.homedir();
   }
   if (input.startsWith("~/")) {
     return path.join(os.homedir(), input.slice(2));
   }
-  return path.resolve(input);
+  return input;
 }
 
 function parseEnvelope(raw: string): VaultEnvelope {
@@ -167,11 +240,33 @@ function asString(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
-function withPinned<T extends object>(entry: T, raw: Record<string, unknown>): T {
+function tagsFromRaw(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) {
+    return undefined;
+  }
+  const tags = parseTags(raw.filter((item): item is string => typeof item === "string").join(","));
+  return tags.length > 0 ? tags : undefined;
+}
+
+function withMeta<T extends object>(entry: T, raw: Record<string, unknown>): T {
+  const tags = tagsFromRaw(raw.tags);
+  if (raw.pinned === true && tags) {
+    return { ...entry, pinned: true, tags };
+  }
   if (raw.pinned === true) {
     return { ...entry, pinned: true };
   }
+  if (tags) {
+    return { ...entry, tags };
+  }
   return entry;
+}
+
+/** Store tags the same way the form does, and leave the field off when there are none. */
+function withStoredTags(fields: EntryFields): EntryFields {
+  const { tags: _tags, ...rest } = fields;
+  const tags = parseTags((fields.tags ?? []).join(","));
+  return tags.length > 0 ? { ...rest, tags } : rest;
 }
 
 function preservePinned(entry: VaultEntry): Pick<VaultEntry, "pinned"> | Record<string, never> {
@@ -190,13 +285,14 @@ export function normalizeEntry(raw: unknown): VaultEntry {
   const type = entry.type;
 
   if (type === undefined || type === "password") {
-    return withPinned(
+    return withMeta(
       {
         type: "password",
         id,
         name,
         username: asString(entry.username),
         password: asString(entry.password),
+        ...(typeof entry.notes === "string" && entry.notes ? { notes: entry.notes } : {}),
         url: asString(entry.url),
         createdAt,
       },
@@ -204,7 +300,7 @@ export function normalizeEntry(raw: unknown): VaultEntry {
     );
   }
   if (type === "apiKey") {
-    return withPinned(
+    return withMeta(
       {
         type: "apiKey",
         id,
@@ -217,12 +313,28 @@ export function normalizeEntry(raw: unknown): VaultEntry {
     );
   }
   if (type === "note") {
-    return withPinned(
+    return withMeta(
       {
         type: "note",
         id,
         name,
         body: asString(entry.body),
+        createdAt,
+      },
+      entry,
+    );
+  }
+  if (type === "bookmark") {
+    if (!Array.isArray(entry.links)) {
+      throw new VaultCorruptError();
+    }
+    return withMeta(
+      {
+        type: "bookmark",
+        id,
+        name,
+        site: isSiteKey(entry.site) ? entry.site : "other",
+        links: entry.links.filter((link): link is string => typeof link === "string"),
         createdAt,
       },
       entry,
@@ -250,35 +362,62 @@ export async function decryptPayload(
     throw new VaultCorruptError();
   }
 
+  const salt = Buffer.from(envelope.salt, "base64");
+  const iv = Buffer.from(envelope.iv, "base64");
+  const authTag = Buffer.from(envelope.authTag, "base64");
+  const data = Buffer.from(envelope.data, "base64");
+  const key = await deriveKey(password, salt);
+
+  let plaintext: Buffer;
   try {
-    const salt = Buffer.from(envelope.salt, "base64");
-    const iv = Buffer.from(envelope.iv, "base64");
-    const authTag = Buffer.from(envelope.authTag, "base64");
-    const data = Buffer.from(envelope.data, "base64");
-    const key = await deriveKey(password, salt);
     const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
     decipher.setAuthTag(authTag);
-    const plaintext = Buffer.concat([decipher.update(data), decipher.final()]);
-    const payload = JSON.parse(plaintext.toString("utf8")) as unknown;
-    return normalizePayload(payload);
-  } catch (err) {
-    if (err instanceof VaultCorruptError) {
-      throw err;
-    }
+    plaintext = Buffer.concat([decipher.update(data), decipher.final()]);
+  } catch {
     throw new InvalidMasterPasswordError();
   }
+
+  // Authenticated, so the password was right: anything wrong past here is damage.
+  let payload: unknown;
+  try {
+    payload = JSON.parse(plaintext.toString("utf8"));
+  } catch {
+    throw new VaultCorruptError();
+  }
+  return normalizePayload(payload);
 }
 
+/**
+ * Write the envelope atomically: temp file in the same dir, fsync, rename over
+ * vault.json, fsync the dir. A crash or kill mid-write leaves the old vault.
+ */
 async function writeEnvelope(envelope: VaultEnvelope): Promise<void> {
   const dir = getVaultDir();
   await mkdir(dir, { recursive: true, mode: 0o700 });
   await chmod(dir, 0o700).catch(() => undefined);
   const file = getVaultPath();
-  await writeFile(file, `${JSON.stringify(envelope, null, 2)}\n`, {
-    encoding: "utf8",
-    mode: 0o600,
-  });
-  await chmod(file, 0o600);
+  const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+
+  try {
+    const handle = await open(tmp, "wx", 0o600);
+    try {
+      await handle.writeFile(`${JSON.stringify(envelope, null, 2)}\n`, "utf8");
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await rename(tmp, file);
+  } catch (err) {
+    await rm(tmp, { force: true }).catch(() => undefined);
+    throw err;
+  }
+
+  await chmod(file, 0o600).catch(() => undefined);
+  const dirHandle = await open(dir, "r").catch(() => null);
+  if (dirHandle) {
+    await dirHandle.sync().catch(() => undefined);
+    await dirHandle.close().catch(() => undefined);
+  }
 }
 
 export async function createVault(masterPassword: string): Promise<VaultSession> {
@@ -296,7 +435,14 @@ export async function loadVault(masterPassword: string): Promise<VaultSession> {
   let raw: string;
   try {
     raw = await readFile(getVaultPath(), "utf8");
-  } catch {
+  } catch (err) {
+    const code = errorCode(err);
+    if (code === "ENOENT") {
+      throw new VaultMissingError();
+    }
+    if (code === "EACCES" || code === "EPERM") {
+      throw new VaultAccessError();
+    }
     throw new VaultCorruptError();
   }
 
@@ -314,6 +460,14 @@ export async function saveVault(session: VaultSession): Promise<void> {
   await writeEnvelope(envelope);
 }
 
+function assertCurrentPassword(session: VaultSession, password: string): void {
+  const current = Buffer.from(password);
+  const expected = Buffer.from(session.masterPassword);
+  if (current.length !== expected.length || !crypto.timingSafeEqual(current, expected)) {
+    throw new InvalidMasterPasswordError();
+  }
+}
+
 /** Re-seal the vault under a new master password (new salt; same envelope format). */
 export async function changeMasterPassword(
   session: VaultSession,
@@ -323,11 +477,7 @@ export async function changeMasterPassword(
   if (!newPassword) {
     throw new Error("Master password cannot be empty");
   }
-  const current = Buffer.from(currentPassword);
-  const expected = Buffer.from(session.masterPassword);
-  if (current.length !== expected.length || !crypto.timingSafeEqual(current, expected)) {
-    throw new InvalidMasterPasswordError();
-  }
+  assertCurrentPassword(session, currentPassword);
 
   const envelope = await encryptPayload(session.payload, newPassword);
   await writeEnvelope(envelope);
@@ -342,9 +492,76 @@ export async function backupVault(destPath: string): Promise<string> {
   if (!vaultExists()) {
     throw new VaultMissingError();
   }
-  const dest = resolveUserPath(destPath);
+  const dest = path.resolve(expandHomePath(destPath));
   await mkdir(path.dirname(dest), { recursive: true });
   await copyFile(getVaultPath(), dest);
+  await chmod(dest, 0o600).catch(() => undefined);
+  return dest;
+}
+
+/**
+ * Write every entry as plaintext JSON (`wardrune-export` version 1).
+ * Creates the file with `wx` and mode 0600. An existing file is left untouched
+ * unless `force` is set. The master password is checked again and is not written.
+ */
+export async function exportVault(
+  session: VaultSession,
+  masterPassword: string,
+  destPath: string,
+  options: { force?: boolean } = {},
+): Promise<string> {
+  assertCurrentPassword(session, masterPassword);
+  if (!destPath.trim()) {
+    throw new ExportWriteError();
+  }
+  const dest = path.resolve(destPath);
+  if (dest === path.resolve(getVaultPath())) {
+    throw new ExportTargetError();
+  }
+
+  await mkdir(path.dirname(dest), { recursive: true });
+  if (existsSync(dest)) {
+    if (!options.force) {
+      throw new ExportExistsError();
+    }
+    try {
+      await rm(dest);
+    } catch {
+      throw new ExportWriteError();
+    }
+  }
+
+  const body = `${JSON.stringify(
+    {
+      format: WARDRUNE_EXPORT_FORMAT,
+      version: WARDRUNE_EXPORT_VERSION,
+      entries: session.payload.entries,
+    },
+    null,
+    2,
+  )}\n`;
+
+  let handle: Awaited<ReturnType<typeof open>> | undefined;
+  let created = false;
+  try {
+    handle = await open(dest, "wx", 0o600);
+    created = true;
+    await handle.writeFile(body, "utf8");
+    await handle.sync();
+  } catch (err) {
+    await handle?.close().catch(() => undefined);
+    handle = undefined;
+    if (created) {
+      await rm(dest, { force: true }).catch(() => undefined);
+    }
+    if (errorCode(err) === "EEXIST") {
+      throw new ExportExistsError();
+    }
+    throw new ExportWriteError();
+  } finally {
+    await handle?.close().catch(() => undefined);
+  }
+
   await chmod(dest, 0o600).catch(() => undefined);
   return dest;
 }
@@ -357,12 +574,16 @@ export async function restoreVault(
     throw new VaultExistsError();
   }
 
-  const src = resolveUserPath(srcPath);
+  const src = expandHomePath(srcPath);
   let raw: string;
   try {
     raw = await readFile(src, "utf8");
-  } catch {
-    throw new BackupNotFoundError(src);
+  } catch (err) {
+    const code = errorCode(err);
+    if (code === "ENOENT" || code === "ENOTDIR") {
+      throw new BackupNotFoundError(src);
+    }
+    throw new BackupReadError();
   }
 
   const envelope = parseEnvelope(raw);
@@ -371,7 +592,7 @@ export async function restoreVault(
 
 export function addEntry(session: VaultSession, fields: EntryFields): VaultSession {
   const entry: VaultEntry = {
-    ...fields,
+    ...withStoredTags(fields),
     id: crypto.randomUUID(),
     createdAt: new Date().toISOString(),
   };
@@ -389,7 +610,7 @@ export function updateEntry(session: VaultSession, id: string, fields: EntryFiel
   const current = session.payload.entries[index];
   const entries = session.payload.entries.slice();
   entries[index] = {
-    ...fields,
+    ...withStoredTags(fields),
     id: current.id,
     createdAt: current.createdAt,
     ...preservePinned(current),

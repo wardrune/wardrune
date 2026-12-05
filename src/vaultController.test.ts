@@ -1,0 +1,328 @@
+import * as fsIO from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { parseWardruneExport } from "./importers/wardrune.js";
+import type { EntryFields } from "./types.js";
+import * as vaultIO from "./vault.js";
+import { ExportExistsError, InvalidMasterPasswordError, backupVault, loadVault } from "./vault.js";
+import { SessionLockedError, VaultController } from "./vaultController.js";
+
+vi.mock("node:fs/promises", { spy: true });
+
+const github: EntryFields = {
+  type: "password",
+  name: "github",
+  username: "octo",
+  password: "hunter2",
+  url: "https://github.com",
+};
+
+const note: EntryFields = { type: "note", name: "recovery", body: "codes" };
+
+describe("VaultController", () => {
+  let home: string;
+  let previousHome: string | undefined;
+  let clearClipboard: ReturnType<typeof vi.fn<() => Promise<unknown>>>;
+  let vault: VaultController;
+
+  beforeEach(async () => {
+    previousHome = process.env.WARDRUNE_HOME;
+    home = await mkdtemp(path.join(os.tmpdir(), "wardrune-"));
+    process.env.WARDRUNE_HOME = home;
+    clearClipboard = vi.fn(() => Promise.resolve(true));
+    vault = new VaultController({ clearClipboard });
+  });
+
+  afterEach(async () => {
+    if (previousHome === undefined) {
+      delete process.env.WARDRUNE_HOME;
+    } else {
+      process.env.WARDRUNE_HOME = previousHome;
+    }
+    await rm(home, { recursive: true, force: true });
+  });
+
+  const entries = () => vault.getSession()?.payload.entries ?? [];
+
+  it("creates, adds, and persists entries", async () => {
+    await vault.create("master");
+    await vault.add(github);
+    expect(entries().map((entry) => entry.name)).toEqual(["github"]);
+
+    const reloaded = await loadVault("master");
+    expect(reloaded.payload.entries).toEqual(entries());
+  });
+
+  it("notifies subscribers on every session change", async () => {
+    const listener = vi.fn();
+    const unsubscribe = vault.subscribe(listener);
+    await vault.create("master");
+    await vault.add(github);
+    vault.lock();
+    expect(listener).toHaveBeenCalledTimes(3);
+    unsubscribe();
+    await vault.unlock("master");
+    expect(listener).toHaveBeenCalledTimes(3);
+  });
+
+  it("applies back-to-back mutations started without awaiting", async () => {
+    await vault.create("master");
+    await vault.add(github);
+    await vault.add(note);
+    const [first, second] = entries();
+
+    await Promise.all([vault.togglePin(first.id), vault.togglePin(second.id)]);
+    expect(entries().every((entry) => entry.pinned === true)).toBe(true);
+
+    await Promise.all([vault.togglePin(first.id), vault.togglePin(first.id)]);
+    expect(entries().find((entry) => entry.id === first.id)?.pinned).toBe(true);
+
+    const reloaded = await loadVault("master");
+    expect(reloaded.payload.entries).toEqual(entries());
+  });
+
+  it("update keeps id, createdAt, and pinned", async () => {
+    await vault.create("master");
+    await vault.add(github);
+    const [before] = entries();
+    await vault.togglePin(before.id);
+
+    await vault.update(before.id, { ...github, name: "github work" });
+    const [after] = entries();
+    expect(after).toMatchObject({
+      id: before.id,
+      createdAt: before.createdAt,
+      pinned: true,
+      name: "github work",
+    });
+  });
+
+  it("removes entries", async () => {
+    await vault.create("master");
+    await vault.add(github);
+    await vault.remove(entries()[0].id);
+    expect(entries()).toEqual([]);
+    expect((await loadVault("master")).payload.entries).toEqual([]);
+  });
+
+  it("rejects change-master with the wrong current password and keeps the session", async () => {
+    await vault.create("master");
+    await expect(vault.changeMaster("nope", "next")).rejects.toBeInstanceOf(
+      InvalidMasterPasswordError,
+    );
+    expect(vault.getSession()?.masterPassword).toBe("master");
+
+    await vault.changeMaster("master", "next");
+    await expect(loadVault("master")).rejects.toBeInstanceOf(InvalidMasterPasswordError);
+    await expect(loadVault("next")).resolves.toBeDefined();
+  });
+
+  it("lock drops the session, clears the clipboard, and blocks writes", async () => {
+    await vault.create("master");
+    expect(vault.lock()).toBe("unlock");
+    expect(vault.getSession()).toBeNull();
+    expect(clearClipboard).toHaveBeenCalledTimes(1);
+    await expect(vault.add(github)).rejects.toBeInstanceOf(SessionLockedError);
+  });
+
+  it("a write that finishes after lock does not re-open the session", async () => {
+    await vault.create("master");
+    const pending = vault.add(github);
+    vault.lock();
+    await pending.catch(() => undefined);
+    expect(vault.getSession()).toBeNull();
+  });
+
+  it("exports the unlocked session only after the master password matches", async () => {
+    await vault.create("master");
+    await vault.add(github);
+    const dest = path.join(home, "export.json");
+
+    await expect(vault.exportEntries("nope", dest)).rejects.toBeInstanceOf(
+      InvalidMasterPasswordError,
+    );
+    await expect(readFile(dest, "utf8")).rejects.toThrow();
+    expect(vault.getSession()?.masterPassword).toBe("master");
+
+    const written = await vault.exportEntries("master", dest);
+    expect(parseWardruneExport(await readFile(written, "utf8"))).toEqual(entries());
+
+    await writeFile(dest, "keep\n");
+    await expect(vault.exportEntries("master", dest)).rejects.toBeInstanceOf(ExportExistsError);
+    expect(await readFile(dest, "utf8")).toBe("keep\n");
+  });
+
+  it("rejects export while locked", async () => {
+    await vault.create("master");
+    vault.lock();
+    await expect(
+      vault.exportEntries("master", path.join(home, "export.json")),
+    ).rejects.toBeInstanceOf(SessionLockedError);
+  });
+
+  it("previews without saving, then appends with one write and fresh IDs", async () => {
+    await vault.create("master");
+    await vault.add(github);
+    const original = entries()[0];
+    const src = path.join(home, "import.json");
+    await vault.exportEntries("master", src);
+    const before = await readFile(path.join(home, "vault.json"), "utf8");
+    const save = vi.spyOn(vaultIO, "saveVault");
+    try {
+      const preview = await vault.previewImport(src);
+      expect(preview.duplicates).toEqual([1]);
+      expect(save).not.toHaveBeenCalled();
+      expect(await readFile(path.join(home, "vault.json"), "utf8")).toBe(before);
+      // The reviewed data is kept in memory, never re-read on confirmation.
+      await writeFile(src, "changed source");
+      await vault.importEntries(preview);
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(entries()[0]).toEqual(original);
+      expect(entries()[1]).toMatchObject(github);
+      expect(entries()[1].id).not.toBe(original.id);
+      expect((await loadVault("master")).payload.entries).toEqual(entries());
+    } finally {
+      save.mockRestore();
+    }
+  });
+
+  it("leaves memory and disk unchanged when an import save fails", async () => {
+    await vault.create("master");
+    const src = path.join(home, "import.csv");
+    await writeFile(src, "name,username,password,url,notes\nLogin,user,secret,,notes");
+    const preview = await vault.previewImport(src);
+    const before = await readFile(path.join(home, "vault.json"), "utf8");
+    const save = vi.spyOn(vaultIO, "saveVault").mockRejectedValueOnce(new Error("SOURCE_SECRET"));
+    try {
+      await expect(vault.importEntries(preview)).rejects.toThrow(
+        "Could not save import. Vault unchanged.",
+      );
+      expect(entries()).toEqual([]);
+      expect(await readFile(path.join(home, "vault.json"), "utf8")).toBe(before);
+    } finally {
+      save.mockRestore();
+    }
+  });
+
+  it("keeps the original encrypted file when atomic rename fails", async () => {
+    await vault.create("master");
+    const src = path.join(home, "import.csv");
+    await writeFile(src, "name,username,password,url,notes\nLogin,user,secret,,notes");
+    const preview = await vault.previewImport(src);
+    const before = await readFile(path.join(home, "vault.json"), "utf8");
+    const rename = vi
+      .spyOn(fsIO, "rename")
+      .mockClear()
+      .mockRejectedValueOnce(new Error("SOURCE_SECRET"));
+    try {
+      await expect(vault.importEntries(preview)).rejects.toThrow("Could not save import");
+      expect(rename).toHaveBeenCalledOnce();
+      expect(entries()).toEqual([]);
+      expect(await readFile(path.join(home, "vault.json"), "utf8")).toBe(before);
+      expect((await fsIO.readdir(home)).some((name) => name.endsWith(".tmp"))).toBe(false);
+    } finally {
+      rename.mockRestore();
+    }
+  });
+
+  it("rejects locked or stale previews and skips writes for empty imports", async () => {
+    const src = path.join(home, "import.csv");
+    await writeFile(src, "name,username,password,url,notes\nLogin,user,secret,,notes");
+    await expect(vault.previewImport(src)).rejects.toBeInstanceOf(SessionLockedError);
+    await vault.create("master");
+    const stale = await vault.previewImport(src);
+    await vault.add(note);
+    await expect(vault.importEntries(stale)).rejects.toThrow("Vault changed");
+    const locked = await vault.previewImport(src);
+    vault.lock();
+    await vault.unlock("master");
+    await expect(vault.importEntries(locked)).rejects.toBeInstanceOf(SessionLockedError);
+    await writeFile(src, "name,username,password,url,notes\nEmpty,,,,");
+    const preview = await vault.previewImport(src);
+    const save = vi.spyOn(vaultIO, "saveVault");
+    try {
+      await vault.importEntries(preview);
+      expect(save).not.toHaveBeenCalled();
+    } finally {
+      save.mockRestore();
+    }
+  });
+
+  it("persists imported password notes, tags, and pins", async () => {
+    await vault.create("master");
+    const src = path.join(home, "import.json");
+    await writeFile(
+      src,
+      JSON.stringify({
+        format: "wardrune-export",
+        version: 1,
+        entries: [{ ...github, notes: "private notes", tags: ["work"], pinned: true }],
+      }),
+    );
+    await vault.importEntries(await vault.previewImport(src));
+    expect((await loadVault("master")).payload.entries[0]).toMatchObject({
+      ...github,
+      notes: "private notes",
+      tags: ["work"],
+      pinned: true,
+    });
+  });
+
+  it("restore replaces the vault and locks", async () => {
+    await vault.create("old");
+    const backup = path.join(home, "backup.json");
+    await backupVault(backup);
+    await vault.add(github);
+
+    await vault.restore(backup, { force: true });
+    expect(vault.getSession()).toBeNull();
+    await vault.unlock("old");
+    expect(entries()).toEqual([]);
+  });
+
+  it("a write queued before lock still persists but does not reopen the session", async () => {
+    await vault.create("master");
+    await vault.add(github);
+    const [entry] = entries();
+
+    const first = vault.togglePin(entry.id);
+    const second = vault.add(note);
+    vault.lock();
+    await Promise.all([first, second]);
+
+    expect(vault.getSession()).toBeNull();
+    const reloaded = await loadVault("master");
+    expect(reloaded.payload.entries.map((item) => item.name)).toEqual(["github", "recovery"]);
+    expect(reloaded.payload.entries[0].pinned).toBe(true);
+  });
+
+  it("unlock waits for queued writes and never receives them", async () => {
+    await vault.create("master");
+    const pending = vault.add(github);
+    vault.lock();
+    const unlocked = vault.unlock("master");
+    await Promise.all([pending, unlocked]);
+
+    // The new unlock loaded the file after the save, so it sees the entry.
+    expect(entries().map((item) => item.name)).toEqual(["github"]);
+
+    // A later write from the new unlock builds on that, not on a stale copy.
+    await vault.add(note);
+    expect((await loadVault("master")).payload.entries).toHaveLength(2);
+  });
+
+  it("rejects writes requested while locked", async () => {
+    await expect(vault.add(github)).rejects.toBeInstanceOf(SessionLockedError);
+  });
+
+  it("idle resolves after queued writes finish, even failed ones", async () => {
+    await vault.create("master");
+    const done: string[] = [];
+    void vault.add(github).then(() => done.push("add"));
+    void vault.remove("missing").catch(() => done.push("remove failed"));
+    await vault.idle();
+    expect(done).toEqual(["add", "remove failed"]);
+  });
+});

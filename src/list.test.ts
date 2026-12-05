@@ -35,6 +35,17 @@ function entry(
       ...(partial.pinned ? { pinned: true } : {}),
     };
   }
+  if (partial.type === "bookmark") {
+    return {
+      type: "bookmark",
+      id: partial.id,
+      name: partial.name,
+      site: partial.site ?? "tiktok",
+      links: partial.links ?? [],
+      createdAt: partial.createdAt ?? "2020-01-01T00:00:00.000Z",
+      ...(partial.pinned ? { pinned: true } : {}),
+    };
+  }
   return {
     type: "note",
     id: partial.id,

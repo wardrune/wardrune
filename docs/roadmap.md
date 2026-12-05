@@ -27,7 +27,7 @@ Setup, unlock, typed entries, edit/delete on Home, search, scroll, masked secret
 - [x] Short README — user-facing usage at repo root (`README.md`); contributor notes stay in `AGENTS.md`.
 - [ ] TOTP on password entries — 2FA secrets are outside the current field set.
 - [ ] Tags or folders — three entry types exist; there is no grouping once search is not enough.
-- [ ] Import from other managers — filling a real vault still means typing entries one by one.
+- [x] Import from files — Wardrune JSON and generic CSV, with preview in the TUI and CLI. Manager-specific formats can follow.
 
 ## Won't do
 
