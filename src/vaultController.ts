@@ -8,6 +8,7 @@ import {
   changeMasterPassword,
   createVault,
   deleteEntry,
+  exportVault,
   loadVault,
   restoreVault,
   saveVault,
@@ -106,6 +107,21 @@ export class VaultController {
 
   backup(destPath: string): Promise<string> {
     return backupVault(destPath);
+  }
+
+  /** Plaintext export of the unlocked session. Re-checks the master password. */
+  exportEntries(
+    masterPassword: string,
+    destPath: string,
+    options: { force?: boolean } = {},
+  ): Promise<string> {
+    const context = this.#context;
+    if (!context.session) {
+      return Promise.reject(new SessionLockedError());
+    }
+    return this.#enqueue(() =>
+      exportVault(this.#require(context), masterPassword, destPath, options),
+    );
   }
 
   /** Replace the vault file, then lock so the user unlocks with the backup's password. */

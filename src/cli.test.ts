@@ -11,6 +11,24 @@ describe("parseCommand", () => {
     expect(parseCommand(["backup", "out.json"])).toEqual({ kind: "backup", dest: "out.json" });
   });
 
+  it("parses export with --force before or after the path", () => {
+    expect(parseCommand(["export", "out.json"])).toEqual({
+      kind: "export",
+      dest: "out.json",
+      force: false,
+    });
+    expect(parseCommand(["export", "--force", "out.json"])).toEqual({
+      kind: "export",
+      dest: "out.json",
+      force: true,
+    });
+    expect(parseCommand(["export", "out.json", "--force"])).toEqual({
+      kind: "export",
+      dest: "out.json",
+      force: true,
+    });
+  });
+
   it("parses restore with --force before or after the path", () => {
     expect(parseCommand(["restore", "in.json"])).toEqual({
       kind: "restore",
@@ -35,6 +53,8 @@ describe("parseCommand", () => {
     [["restore", "--bogus", "a"]],
     [["backup", "--force"]],
     [["backup", "a", "b"]],
+    [["export"]],
+    [["export", "a", "b"]],
     [["--force"]],
     [["unlock"]],
   ])("rejects %j", (argv) => {

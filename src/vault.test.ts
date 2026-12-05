@@ -23,6 +23,9 @@ import type { VaultEntry, VaultSession } from "./types.js";
 import {
   EntryNotFoundError,
   BackupReadError,
+  ExportExistsError,
+  ExportReadError,
+  ExportTargetError,
   InvalidMasterPasswordError,
   VaultAccessError,
   VaultCorruptError,
@@ -35,6 +38,7 @@ import {
   decryptPayload,
   deleteEntry,
   encryptPayload,
+  exportVault,
   getVaultPath,
   loadVault,
   normalizeEntry,
@@ -43,6 +47,7 @@ import {
   setEntryPinned,
   updateEntry,
 } from "./vault.js";
+import { parseWardruneExport } from "./importers/wardrune.js";
 
 describe("vault crypto", () => {
   it("encrypts and decrypts a payload with the same password", async () => {
@@ -686,6 +691,115 @@ describe("vault files", () => {
       process.env.WARDRUNE_HOME = previousHome;
       await rm(restoredHome, { recursive: true, force: true });
     }
+  });
+
+  it("exports every entry type and Import reads the file back", async () => {
+    let session = await createVault("master-key");
+    session = addEntry(session, {
+      type: "password",
+      name: "github",
+      username: "octo",
+      password: "hunter2",
+      url: "https://github.com",
+      tags: ["work"],
+    });
+    session = setEntryPinned(session, session.payload.entries[0].id, true);
+    session = addEntry(session, {
+      type: "apiKey",
+      name: "ci",
+      key: "sk-secret",
+      url: "https://example.com",
+    });
+    session = addEntry(session, {
+      type: "note",
+      name: "recovery",
+      body: "1234 5678",
+    });
+    session = addEntry(session, {
+      type: "bookmark",
+      name: "follows",
+      site: "tiktok",
+      links: ["@octo"],
+    });
+    await saveVault(session);
+
+    const dest = path.join(home, "offsite", "vault-export.json");
+    const written = await exportVault(session, "master-key", dest);
+    expect(written).toBe(path.resolve(dest));
+
+    const info = await stat(written);
+    expect(info.mode & 0o777).toBe(0o600);
+
+    const raw = await readFile(written, "utf8");
+    const parsed = JSON.parse(raw) as { format: string; version: number };
+    expect(parsed).toMatchObject({ format: "wardrune-export", version: 1 });
+    expect(parseWardruneExport(raw)).toEqual(session.payload.entries);
+    expect(session.payload.entries.map((entry) => entry.type)).toEqual([
+      "password",
+      "apiKey",
+      "note",
+      "bookmark",
+    ]);
+    expect(session.payload.entries[0].pinned).toBe(true);
+    expect(session.payload.entries[0].createdAt).toBeTruthy();
+  });
+
+  it("rejects a plaintext export with the wrong master password and writes nothing", async () => {
+    const session = addEntry(await createVault("master-key"), {
+      type: "password",
+      name: "github",
+      username: "octo",
+      password: "hunter2",
+      url: "https://github.com",
+    });
+    const dest = path.join(home, "leak.json");
+    const attempt = exportVault(session, "wrong-password", dest);
+    await expect(attempt).rejects.toBeInstanceOf(InvalidMasterPasswordError);
+    await expect(attempt).rejects.toThrow("Invalid master password");
+    const message = await attempt.catch((err: unknown) => (err instanceof Error ? err.message : ""));
+    expect(message).not.toContain("hunter2");
+    expect(message).not.toContain("octo");
+    expect(message).not.toContain("master-key");
+    expect(message).not.toContain("wrong-password");
+    await expect(readFile(dest, "utf8")).rejects.toThrow();
+  });
+
+  it("does not overwrite an existing export without force", async () => {
+    const session = await createVault("master-key");
+    const dest = path.join(home, "vault-export.json");
+    await writeFile(dest, "keep-me\n");
+
+    await expect(exportVault(session, "master-key", dest)).rejects.toBeInstanceOf(ExportExistsError);
+    expect(await readFile(dest, "utf8")).toBe("keep-me\n");
+
+    const written = await exportVault(session, "master-key", dest, { force: true });
+    expect(parseWardruneExport(await readFile(written, "utf8"))).toEqual([]);
+    expect((await stat(written)).mode & 0o777).toBe(0o600);
+  });
+
+  it("refuses to replace the vault file with a plaintext export", async () => {
+    const session = await createVault("master-key");
+    await expect(exportVault(session, "master-key", getVaultPath())).rejects.toBeInstanceOf(
+      ExportTargetError,
+    );
+    const loaded = await loadVault("master-key");
+    expect(loaded.payload.entries).toEqual([]);
+  });
+
+  it("does not include export contents when an export file cannot be read back", () => {
+    const raw = `{"format":"nope","password":"hunter2","username":"octo"}`;
+    let message = "";
+    expect(() => {
+      try {
+        parseWardruneExport(raw);
+      } catch (err) {
+        message = err instanceof Error ? err.message : "";
+        throw err;
+      }
+    }).toThrow(ExportReadError);
+    expect(message).toBe("Export file is unreadable");
+    expect(message).not.toContain("hunter2");
+    expect(message).not.toContain("octo");
   });
 
   it("errors when backing up a missing vault", async () => {

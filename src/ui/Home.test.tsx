@@ -37,6 +37,7 @@ function renderHome(overrides: Partial<Parameters<typeof Home>[0]> = {}) {
     entries,
     onAdd: vi.fn(),
     onBackup: vi.fn(),
+    onExport: vi.fn(),
     onRestore: vi.fn(),
     onChangeMaster: vi.fn(),
     onLock: vi.fn(),
@@ -136,10 +137,15 @@ describe("Home", () => {
     expect(frame()).toContain("disk full");
   });
 
-  it("routes l to lock", async () => {
-    const { stdin, props, unmount } = renderHome();
+  it("routes e to export and l to lock", async () => {
+    const { stdin, props, frame, unmount } = renderHome();
     cleanup = unmount;
     await tick();
+
+    await type(stdin, "e");
+    expect(props.onExport).toHaveBeenCalledTimes(1);
+    expect(frame()).toContain("github");
+    expect(frame()).not.toContain("e█");
 
     await type(stdin, "l");
     expect(props.onLock).toHaveBeenCalledTimes(1);

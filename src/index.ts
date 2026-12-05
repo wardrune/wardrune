@@ -8,10 +8,13 @@ import { App } from "./ui/App.js";
 import { disableMouseTracking, installMouseStdin } from "./ui/mouse.js";
 import { VaultController } from "./vaultController.js";
 import {
+  ExportExistsError,
   VaultExistsError,
   VaultLockedError,
   backupVault,
   defaultBackupPath,
+  exportVault,
+  loadVault,
   restoreVault,
 } from "./vault.js";
 
@@ -31,7 +34,7 @@ if (!command) {
 function fail(err: unknown): never {
   const message = err instanceof Error ? err.message : "Command failed";
   process.stderr.write(`${message}\n`);
-  if (err instanceof VaultExistsError) {
+  if (err instanceof VaultExistsError || err instanceof ExportExistsError) {
     process.stderr.write("Use --force to overwrite.\n");
   }
   process.exit(1);
@@ -47,6 +50,11 @@ async function runCommand(cmd: Exclude<Command, { kind: "tui" }>): Promise<void>
     return;
   }
 
+  if (cmd.kind === "export") {
+    await runExport(cmd);
+    return;
+  }
+
   const release = acquireInstanceLock();
   try {
     await restoreVault(cmd.src, { force: cmd.force });
@@ -54,6 +62,102 @@ async function runCommand(cmd: Exclude<Command, { kind: "tui" }>): Promise<void>
     release();
   }
   process.stdout.write(`Restored vault from ${cmd.src}\n`);
+}
+
+async function runExport(cmd: { dest: string; force: boolean }): Promise<void> {
+  process.stderr.write("Warning: this file will contain every secret in plain text.\n");
+  const release = acquireInstanceLock();
+  try {
+    const password = await readMasterPassword();
+    const session = await loadVault(password);
+    const written = await exportVault(session, password, cmd.dest, { force: cmd.force });
+    process.stdout.write(`Wrote plaintext export to ${written}\n`);
+    process.stdout.write("This file contains every secret in plain text.\n");
+  } finally {
+    release();
+  }
+}
+
+/** Prompt on a TTY without echo. A pipe supplies one line and is not printed. */
+function readMasterPassword(): Promise<string> {
+  process.stderr.write("Master password: ");
+  if (!process.stdin.isTTY) {
+    return readPipedPassword();
+  }
+  return readHiddenPassword();
+}
+
+function readPipedPassword(): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    const finish = () => {
+      const line = Buffer.concat(chunks).toString("utf8").split(/\r?\n/, 1)[0] ?? "";
+      if (!line) {
+        reject(new Error("Master password required"));
+        return;
+      }
+      resolve(line);
+    };
+    process.stdin.on("data", (chunk: Buffer | string) => {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    });
+    process.stdin.on("end", finish);
+    process.stdin.on("error", () => reject(new Error("Master password required")));
+    process.stdin.resume();
+  });
+}
+
+function readHiddenPassword(): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const stdin = process.stdin;
+    let value = "";
+    stdin.setRawMode(true);
+    stdin.resume();
+    stdin.setEncoding("utf8");
+
+    const stop = () => {
+      stdin.off("data", onData);
+      stdin.setRawMode(false);
+      stdin.pause();
+    };
+
+    const onData = (input: string) => {
+      for (let i = 0; i < input.length; ) {
+        if (input.startsWith("\u001b", i)) {
+          return;
+        }
+        const code = input.charCodeAt(i);
+        const width =
+          code >= 0xd800 && code <= 0xdbff && input.charCodeAt(i + 1) >= 0xdc00 ? 2 : 1;
+        const ch = input.slice(i, i + width);
+        i += width;
+        if (ch === "\u0003" || ch === "\u0004") {
+          stop();
+          process.stderr.write("\n");
+          reject(new Error("Export canceled"));
+          return;
+        }
+        if (ch === "\r" || ch === "\n") {
+          stop();
+          process.stderr.write("\n");
+          resolve(value);
+          return;
+        }
+        if (ch === "\u007f" || ch === "\u0008") {
+          const last = value.charCodeAt(value.length - 1);
+          const drop = last >= 0xdc00 && last <= 0xdfff && value.length >= 2 ? 2 : 1;
+          value = value.slice(0, Math.max(0, value.length - drop));
+          continue;
+        }
+        if (ch < " ") {
+          continue;
+        }
+        value += ch;
+      }
+    };
+
+    stdin.on("data", onData);
+  });
 }
 
 async function launchTui(): Promise<void> {
