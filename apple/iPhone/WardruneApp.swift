@@ -18,7 +18,10 @@ struct WardruneApp: App {
                             .navigationTitle("Wardrune")
                             .navigationDestination(for: UUID.self) { id in
                                 if let entry = vault.entries.first(where: { $0.id == id }) {
-                                    PasswordDetail(fields: entry.fields)
+                                    PasswordDetail(fields: entry.fields) {
+                                        path.removeAll()
+                                        vault.remove(id)
+                                    }
                                 }
                             }
                             .toolbar {
@@ -98,6 +101,11 @@ struct WardruneApp: App {
                             }
                         }
                     }
+                    .swipeActions {
+                        Button("Remove", systemImage: "trash", role: .destructive) {
+                            vault.remove(entry.id)
+                        }
+                    }
                 }
             }
         }
@@ -112,7 +120,9 @@ struct WardruneApp: App {
 
 private struct PasswordDetail: View {
     let fields: PasswordPayload
+    let remove: () -> Void
     @State private var copied: String?
+    @State private var confirmingRemove = false
 
     var body: some View {
         Form {
@@ -124,6 +134,16 @@ private struct PasswordDetail: View {
                 Button("Copy username") { copy(fields.username, label: "Username copied for 30 seconds.") }
             }
             if let copied { Text(copied).foregroundStyle(.secondary) }
+            Button("Remove from iPhone", role: .destructive) { confirmingRemove = true }
+        }
+        .confirmationDialog(
+            "Remove \(fields.name) from this iPhone?",
+            isPresented: $confirmingRemove,
+            titleVisibility: .visible
+        ) {
+            Button("Remove", role: .destructive, action: remove)
+        } message: {
+            Text("It stays on your Mac. You can send it to this iPhone again later.")
         }
         .navigationTitle(fields.name)
         .navigationBarTitleDisplayMode(.inline)
