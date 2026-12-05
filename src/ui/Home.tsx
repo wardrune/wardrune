@@ -15,6 +15,7 @@ type View =
   | { kind: "confirm-delete"; id: string };
 
 function entryFields(entry: VaultEntry): EntryFields {
+  const tags = entry.tags?.length ? { tags: entry.tags } : {};
   if (entry.type === "password") {
     return {
       type: "password",
@@ -22,6 +23,7 @@ function entryFields(entry: VaultEntry): EntryFields {
       username: entry.username,
       password: entry.password,
       url: entry.url,
+      ...tags,
     };
   }
   if (entry.type === "apiKey") {
@@ -30,6 +32,7 @@ function entryFields(entry: VaultEntry): EntryFields {
       name: entry.name,
       key: entry.key,
       url: entry.url,
+      ...tags,
     };
   }
   if (entry.type === "bookmark") {
@@ -38,12 +41,14 @@ function entryFields(entry: VaultEntry): EntryFields {
       name: entry.name,
       site: entry.site,
       links: entry.links,
+      ...tags,
     };
   }
   return {
     type: "note",
     name: entry.name,
     body: entry.body,
+    ...tags,
   };
 }
 
@@ -54,6 +59,7 @@ function bookmarkFromNote(entry: Extract<VaultEntry, { type: "note" }>): EntryFi
     name: entry.name,
     site: guessSite(entry.name),
     links: linesToLinks(entry.body),
+    ...(entry.tags?.length ? { tags: entry.tags } : {}),
   };
 }
 

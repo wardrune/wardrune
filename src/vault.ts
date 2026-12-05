@@ -11,6 +11,7 @@ import type {
   VaultSession,
 } from "./types.js";
 import { isSiteKey } from "./sites.js";
+import { parseTags } from "./tags.js";
 
 const SCRYPT_N = 32_768;
 const SCRYPT_R = 8;
@@ -185,11 +186,33 @@ function asString(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
-function withPinned<T extends object>(entry: T, raw: Record<string, unknown>): T {
+function tagsFromRaw(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) {
+    return undefined;
+  }
+  const tags = parseTags(raw.filter((item): item is string => typeof item === "string").join(","));
+  return tags.length > 0 ? tags : undefined;
+}
+
+function withMeta<T extends object>(entry: T, raw: Record<string, unknown>): T {
+  const tags = tagsFromRaw(raw.tags);
+  if (raw.pinned === true && tags) {
+    return { ...entry, pinned: true, tags };
+  }
   if (raw.pinned === true) {
     return { ...entry, pinned: true };
   }
+  if (tags) {
+    return { ...entry, tags };
+  }
   return entry;
+}
+
+/** Store tags the same way the form does, and leave the field off when there are none. */
+function withStoredTags(fields: EntryFields): EntryFields {
+  const { tags: _tags, ...rest } = fields;
+  const tags = parseTags((fields.tags ?? []).join(","));
+  return tags.length > 0 ? { ...rest, tags } : rest;
 }
 
 function preservePinned(entry: VaultEntry): Pick<VaultEntry, "pinned"> | Record<string, never> {
@@ -208,7 +231,7 @@ export function normalizeEntry(raw: unknown): VaultEntry {
   const type = entry.type;
 
   if (type === undefined || type === "password") {
-    return withPinned(
+    return withMeta(
       {
         type: "password",
         id,
@@ -222,7 +245,7 @@ export function normalizeEntry(raw: unknown): VaultEntry {
     );
   }
   if (type === "apiKey") {
-    return withPinned(
+    return withMeta(
       {
         type: "apiKey",
         id,
@@ -235,7 +258,7 @@ export function normalizeEntry(raw: unknown): VaultEntry {
     );
   }
   if (type === "note") {
-    return withPinned(
+    return withMeta(
       {
         type: "note",
         id,
@@ -250,7 +273,7 @@ export function normalizeEntry(raw: unknown): VaultEntry {
     if (!Array.isArray(entry.links)) {
       throw new VaultCorruptError();
     }
-    return withPinned(
+    return withMeta(
       {
         type: "bookmark",
         id,
@@ -438,7 +461,7 @@ export async function restoreVault(
 
 export function addEntry(session: VaultSession, fields: EntryFields): VaultSession {
   const entry: VaultEntry = {
-    ...fields,
+    ...withStoredTags(fields),
     id: crypto.randomUUID(),
     createdAt: new Date().toISOString(),
   };
@@ -456,7 +479,7 @@ export function updateEntry(session: VaultSession, id: string, fields: EntryFiel
   const current = session.payload.entries[index];
   const entries = session.payload.entries.slice();
   entries[index] = {
-    ...fields,
+    ...withStoredTags(fields),
     id: current.id,
     createdAt: current.createdAt,
     ...preservePinned(current),

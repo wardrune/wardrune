@@ -57,6 +57,84 @@ describe("AddEntry", () => {
     const saved = onSave.mock.calls[0][0];
     expect(saved).toMatchObject({ type: "password", name: "mail" });
     expect(saved.type === "password" && saved.password).toHaveLength(20);
+    expect(saved).not.toHaveProperty("tags");
+  });
+
+  it("offers a tags field on every entry type", async () => {
+    const { stdin, lastFrame, unmount } = render(<AddEntry onCancel={vi.fn()} onSave={vi.fn()} />);
+    cleanup = unmount;
+    await tick();
+
+    expect(lastFrame()).toContain("tags");
+    await type(stdin, RIGHT);
+    expect(lastFrame()).toContain("api key");
+    expect(lastFrame()).toContain("tags");
+    await type(stdin, RIGHT);
+    expect(lastFrame()).toContain("note");
+    expect(lastFrame()).toContain("tags");
+    await type(stdin, RIGHT);
+    expect(lastFrame()).toContain("bookmarks");
+    expect(lastFrame()).toContain("tags");
+  });
+
+  it("saves comma-separated tags trimmed, lowercased, and de-duplicated", async () => {
+    const onSave = vi.fn<(fields: EntryFields) => void>();
+    const { stdin, unmount } = render(<AddEntry onCancel={vi.fn()} onSave={onSave} />);
+    cleanup = unmount;
+    await tick();
+
+    // type → name, skip username, password, then length, charset, url, tags
+    await type(stdin, TAB, "m", "a", "i", "l", TAB, TAB, "s", "e", "c", "r", "e", "t");
+    await type(stdin, TAB, TAB, TAB, TAB, " Work, Banking, work, , ");
+    await type(stdin, CTRL_S);
+    expect(onSave).toHaveBeenCalledWith({
+      type: "password",
+      name: "mail",
+      username: "",
+      password: "secret",
+      url: "",
+      tags: ["work", "banking"],
+    });
+  });
+
+  it("keeps stored tags when an edit is saved unchanged", async () => {
+    const onSave = vi.fn<(fields: EntryFields) => void>();
+    const { stdin, lastFrame, unmount } = render(
+      <AddEntry
+        initial={{ type: "apiKey", name: "k", key: "secret", url: "", tags: ["work", "banking"] }}
+        onCancel={vi.fn()}
+        onSave={onSave}
+      />,
+    );
+    cleanup = unmount;
+    await tick();
+    expect(lastFrame()).toContain("work, banking");
+
+    await type(stdin, CTRL_S);
+    expect(onSave).toHaveBeenCalledWith({
+      type: "apiKey",
+      name: "k",
+      key: "secret",
+      url: "",
+      tags: ["work", "banking"],
+    });
+  });
+
+  it("drops tags when the field is cleared", async () => {
+    const onSave = vi.fn<(fields: EntryFields) => void>();
+    const { stdin, unmount } = render(
+      <AddEntry
+        initial={{ type: "note", name: "n", body: "b", tags: ["work"] }}
+        onCancel={vi.fn()}
+        onSave={onSave}
+      />,
+    );
+    cleanup = unmount;
+    await tick();
+
+    // name → body → tags, then delete the prefilled tag.
+    await type(stdin, TAB, TAB, ...Array<string>(4).fill("\u007f"), CTRL_S);
+    expect(onSave).toHaveBeenCalledWith({ type: "note", name: "n", body: "b" });
   });
 
   it("locks the type when editing", async () => {

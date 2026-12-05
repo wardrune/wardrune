@@ -9,6 +9,7 @@ import {
   type PasswordCharset,
 } from "../password.js";
 import { SITES, cycleSite, linesToLinks, type SiteKey } from "../sites.js";
+import { formatTags, parseTags } from "../tags.js";
 import type { EntryFields, EntryType } from "../types.js";
 import { Action } from "./Action.js";
 import { Frame } from "./Frame.js";
@@ -43,40 +44,43 @@ type FieldName =
   | "key"
   | "body"
   | "site"
-  | "links";
+  | "links"
+  | "tags";
 
 function fieldsForType(type: EntryType, lockType: boolean): FieldName[] {
   const rest: FieldName[] =
     type === "password"
-      ? ["name", "username", "password", "length", "charset", "url"]
+      ? ["name", "username", "password", "length", "charset", "url", "tags"]
       : type === "apiKey"
-        ? ["name", "key", "url"]
+        ? ["name", "key", "url", "tags"]
         : type === "bookmark"
-          ? ["name", "site", "links"]
-          : ["name", "body"];
+          ? ["name", "site", "links", "tags"]
+          : ["name", "body", "tags"];
   return lockType ? rest : ["type", ...rest];
 }
 
 function emptyValues(type: EntryType): Record<string, string> {
   if (type === "password") {
-    return { name: "", username: "", password: "", url: "" };
+    return { name: "", username: "", password: "", url: "", tags: "" };
   }
   if (type === "apiKey") {
-    return { name: "", key: "", url: "" };
+    return { name: "", key: "", url: "", tags: "" };
   }
   if (type === "bookmark") {
-    return { name: "", links: "" };
+    return { name: "", links: "", tags: "" };
   }
-  return { name: "", body: "" };
+  return { name: "", body: "", tags: "" };
 }
 
 function valuesFromInitial(initial: EntryFields): Record<string, string> {
+  const tags = formatTags(initial.tags);
   if (initial.type === "password") {
     return {
       name: initial.name,
       username: initial.username,
       password: initial.password,
       url: initial.url,
+      tags,
     };
   }
   if (initial.type === "apiKey") {
@@ -84,18 +88,26 @@ function valuesFromInitial(initial: EntryFields): Record<string, string> {
       name: initial.name,
       key: initial.key,
       url: initial.url,
+      tags,
     };
   }
   if (initial.type === "bookmark") {
     return {
       name: initial.name,
       links: initial.links.join("\n"),
+      tags,
     };
   }
   return {
     name: initial.name,
     body: initial.body,
+    tags,
   };
+}
+
+function withTags(fields: EntryFields, values: Record<string, string>): EntryFields {
+  const tags = parseTags(values.tags ?? "");
+  return tags.length > 0 ? { ...fields, tags } : fields;
 }
 
 function buildFields(
@@ -111,40 +123,49 @@ function buildFields(
     if (!values.password) {
       return { error: "Password is required", field: "password" };
     }
-    return {
-      type: "password",
-      name,
-      username: (values.username ?? "").trim(),
-      password: values.password ?? "",
-      url: (values.url ?? "").trim(),
-    };
+    return withTags(
+      {
+        type: "password",
+        name,
+        username: (values.username ?? "").trim(),
+        password: values.password ?? "",
+        url: (values.url ?? "").trim(),
+      },
+      values,
+    );
   }
   if (type === "apiKey") {
     if (!values.key) {
       return { error: "Key is required", field: "key" };
     }
-    return {
-      type: "apiKey",
-      name,
-      key: values.key ?? "",
-      url: (values.url ?? "").trim(),
-    };
+    return withTags(
+      {
+        type: "apiKey",
+        name,
+        key: values.key ?? "",
+        url: (values.url ?? "").trim(),
+      },
+      values,
+    );
   }
   if (type === "bookmark") {
     const links = linesToLinks(values.links ?? "");
     if (links.length === 0) {
       return { error: "Add at least one link", field: "links" };
     }
-    return { type: "bookmark", name, site, links };
+    return withTags({ type: "bookmark", name, site, links }, values);
   }
   if (!(values.body ?? "").trim()) {
     return { error: "Body is required", field: "body" };
   }
-  return {
-    type: "note",
-    name,
-    body: values.body ?? "",
-  };
+  return withTags(
+    {
+      type: "note",
+      name,
+      body: values.body ?? "",
+    },
+    values,
+  );
 }
 
 export function AddEntry({
