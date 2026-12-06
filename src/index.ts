@@ -5,6 +5,7 @@ import { createElement } from "react";
 import { render } from "ink";
 import { type Command, USAGE, parseCommand } from "./cli.js";
 import { clearClipboardNow } from "./clipboard.js";
+import { emergencyKit } from "./emergencyKit.js";
 import { acquireInstanceLock } from "./instanceLock.js";
 import { App } from "./ui/App.js";
 import { disableMouseTracking, installMouseStdin } from "./ui/mouse.js";
@@ -49,6 +50,11 @@ async function runCommand(cmd: Exclude<Command, { kind: "tui" }>): Promise<void>
     process.stdout.write(
       "The master password is not in this file. A private GitHub repo is a valid place to keep the copy.\n",
     );
+    return;
+  }
+
+  if (cmd.kind === "kit") {
+    process.stdout.write(emergencyKit());
     return;
   }
 

@@ -35,7 +35,10 @@ wardrune backup [path]       # write an encrypted vault copy
 wardrune restore [--force] <path>
 wardrune export [--force] <path> # plaintext Wardrune JSON
 wardrune import <path>          # unlock, preview, then confirm
+wardrune kit                    # print an emergency kit (no secrets)
 ```
+
+`wardrune kit` prints a recovery sheet for family or estate use: where the vault and auto-backups live, how to restore, and a blank line to hand-write the master password. It reads no secrets and makes no network calls; redirect it to a file (`wardrune kit > kit.txt`) to print.
 
 Backup files are encrypted the same way as the live vault. The master password is not stored in the backup.
 
