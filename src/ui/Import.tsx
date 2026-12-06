@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Box, Text, useInput } from "ink";
-import { type ImportPreview, importSummary } from "../importers/import.js";
+import { ImportFormatError, type ImportPreview, importSummary } from "../importers/import.js";
 import { Action } from "./Action.js";
 import { Frame } from "./Frame.js";
 import { Field, TextInput } from "./TextInput.js";
@@ -60,12 +60,12 @@ export function Import({
         setPreview(await onPreview(path.trim()));
         setOffset(0);
       }
-    } catch {
+    } catch (err) {
       setPreview(null);
       setError(
         preview
           ? "Could not save import. Preview again before retrying."
-          : "Could not read import. Use a Wardrune export or CSV with name, username, password, url, notes columns.",
+          : `Could not read import. ${err instanceof ImportFormatError ? err.message : "Check the path."}`,
       );
     } finally {
       pending.current = false;
@@ -131,7 +131,9 @@ export function Import({
         </Box>
       ) : (
         <>
-          <Text dimColor>Import a Wardrune plaintext export or generic CSV.</Text>
+          <Text dimColor>
+            Import a Wardrune, Bitwarden, 1Password, KeePass or browser export, or generic CSV.
+          </Text>
           <Field label="path" active={!busy}>
             <TextInput
               value={path}
