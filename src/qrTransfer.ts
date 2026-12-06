@@ -15,6 +15,7 @@ export class QrTransferError extends Error {
 }
 
 const TOO_LARGE = `This entry is too large for a QR transfer (${PAYLOAD_LIMIT} bytes).`;
+export const TOTP_TOO_LARGE = `This entry's TOTP secret takes it past the QR transfer limit (${PAYLOAD_LIMIT} bytes).`;
 export const BOOKMARK_TOO_LARGE = `This bookmark has too many links for one QR transfer (${PAYLOAD_LIMIT} bytes). Split it into smaller bookmarks to send it.`;
 
 function encode(value: object, tooLarge = TOO_LARGE): Buffer {
@@ -29,14 +30,11 @@ export function encodePassword(
   { secret = false }: { secret?: boolean } = {},
 ): Buffer {
   const { name, username, password, url, tags = [] } = fields;
-  return encode({
-    name,
-    username,
-    password,
-    url,
-    tags,
-    ...(secret ? { secret: true } : {}),
-  });
+  const totp = fields.totp?.trim();
+  const base = { name, username, password, url, tags, ...(secret ? { secret: true } : {}) };
+  if (!totp) return encode(base);
+  encode(base).fill(0); // too large even without the TOTP: the plain message
+  return encode({ ...base, totp }, TOTP_TOO_LARGE);
 }
 
 /**

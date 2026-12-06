@@ -3,7 +3,13 @@ import { readFileSync } from "node:fs";
 import { connect } from "node:tls";
 import { afterEach, describe, expect, it } from "vitest";
 import { openKeyRelease } from "./qrListener.js";
-import { BOOKMARK_TOO_LARGE, encodeBookmark, encodePassword, sealPassword } from "./qrTransfer.js";
+import {
+  BOOKMARK_TOO_LARGE,
+  encodeBookmark,
+  encodePassword,
+  sealPassword,
+  TOTP_TOO_LARGE,
+} from "./qrTransfer.js";
 import type { PasswordFields } from "./types.js";
 
 const fixture = JSON.parse(
@@ -80,6 +86,28 @@ describe("one-scan password QR", () => {
     };
     expect(JSON.parse(encodePassword(fields).toString())).not.toHaveProperty("secret");
     expect(JSON.parse(encodePassword(fields, { secret: true }).toString()).secret).toBe(true);
+  });
+
+  it("sends the TOTP secret only when the entry has one, and names it when too large", () => {
+    const fields: PasswordFields = {
+      type: "password",
+      name: "n",
+      username: "u",
+      password: "p",
+      url: "",
+    };
+    expect(JSON.parse(encodePassword(fields).toString())).not.toHaveProperty("totp");
+    expect(JSON.parse(encodePassword({ ...fields, totp: "  " }).toString())).not.toHaveProperty(
+      "totp",
+    );
+    const uri = "otpauth://totp/Example:u?secret=GEZDGNBVGY3TQOJQ&issuer=Example";
+    expect(JSON.parse(encodePassword({ ...fields, totp: ` ${uri} ` }).toString()).totp).toBe(uri);
+    expect(() => encodePassword({ ...fields, password: "a".repeat(440), totp: uri })).toThrow(
+      TOTP_TOO_LARGE,
+    );
+    expect(() => encodePassword({ ...fields, password: "a".repeat(600), totp: uri })).toThrow(
+      "This entry is too large",
+    );
   });
 
   it("sends a bookmark as resolved http(s) links, dropping lines with nothing to open", () => {

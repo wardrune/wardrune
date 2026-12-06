@@ -303,6 +303,9 @@ private struct PasswordDetail: View {
     @State private var copies = 0
     @State private var confirmingRemove = false
 
+    /// Nil for bookmarks, entries without TOTP, or a secret that does not parse.
+    private var totp: TOTP? { fields.isBookmark ? nil : fields.totp.flatMap { TOTP($0) } }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -319,6 +322,10 @@ private struct PasswordDetail: View {
                         BookmarkLinks(links: fields.webLinks)
                     } else {
                         HiddenPasswordRow()
+                        if let totp {
+                            Hairline()
+                            TOTPRow(totp: totp)
+                        }
                     }
                 }
                 .card(padding: 0)
@@ -329,6 +336,12 @@ private struct PasswordDetail: View {
                             copy(fields.password, label: "Password copied · clears in 30s")
                         }
                         .buttonStyle(AccentButtonStyle())
+                        if let totp {
+                            Button("Copy code", systemImage: "timer") {
+                                copy(totp.code().code, label: "Code copied · clears in 30s")
+                            }
+                            .buttonStyle(SecondaryButtonStyle())
+                        }
                         if !fields.username.isEmpty {
                             Button("Copy username", systemImage: "person") {
                                 copy(fields.username, label: "Username copied · clears in 30s")
@@ -422,6 +435,39 @@ struct AccountFields: View {
                 .accessibilityLabel(tags.joined(separator: ", "))
             }
             Hairline()
+        }
+    }
+}
+
+/// The live two-factor code with a ring that empties as the period runs out.
+struct TOTPRow: View {
+    let totp: TOTP
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let (code, secondsLeft) = totp.code(at: context.date)
+            FieldRow("Two-factor code") {
+                HStack {
+                    Text(code.count == 6 ? "\(code.prefix(3)) \(code.suffix(3))" : code)
+                        .font(.title3.monospacedDigit().weight(.bold))
+                        .foregroundStyle(Theme.accent)
+                        .accessibilityLabel(code.map(String.init).joined(separator: " "))
+                    Spacer()
+                    ZStack {
+                        Circle().stroke(Theme.hairline, lineWidth: 3)
+                        Circle()
+                            .trim(from: 0, to: Double(secondsLeft) / Double(totp.period))
+                            .stroke(secondsLeft <= 5 ? Theme.danger : Theme.accent,
+                                    style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                        Text("\(secondsLeft)")
+                            .font(.caption2.monospacedDigit().weight(.semibold))
+                            .foregroundStyle(Theme.label)
+                    }
+                    .frame(width: 28, height: 28)
+                    .accessibilityLabel("\(secondsLeft) seconds left")
+                }
+            }
         }
     }
 }

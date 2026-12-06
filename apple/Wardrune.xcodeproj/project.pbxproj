@@ -19,6 +19,7 @@
 				C00000000000000000000017 /* MobileVault.swift */,
 				C0000000000000000000001E /* KeyClient.swift */,
 				C000000000000000000000A5 /* AutoFill.swift */,
+				C0000000000000000134A001 /* TOTP.swift */,
 			); path = Shared; sourceTree = "<group>"; };
 		C00000000000000000000003 /* Camera */ = {isa = PBXGroup; children = (
 				C00000000000000000000018 /* CameraScanner.swift */,
@@ -65,6 +66,8 @@
 		C000000000000000000000A2 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
 		C000000000000000000000A3 /* AutoFill.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "AutoFill.entitlements"; sourceTree = "<group>"; };
 		C000000000000000000000A4 /* Wardrune.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Wardrune.entitlements"; sourceTree = "<group>"; };
+		C0000000000000000134A001 /* TOTP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TOTP.swift"; sourceTree = "<group>"; };
+		C0000000000000000134A002 /* TOTP.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000134A001 /* TOTP.swift */; };
 		C000000000000000000000A5 /* AutoFill.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AutoFill.swift"; sourceTree = "<group>"; };
 		C000000000000000000000A6 /* Wardrune AutoFill.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Wardrune AutoFill.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 		C000000000000000000000A7 /* AutoFill.swift in Sources */ = {isa = PBXBuildFile; fileRef = C000000000000000000000A5 /* AutoFill.swift */; };
@@ -104,6 +107,7 @@
 				C0000000000000000000004C /* ReceiveView.swift in Sources */,
 				C0000000000000000000004E /* Theme.swift in Sources */,
 				C000000000000000000000A7 /* AutoFill.swift in Sources */,
+				C0000000000000000134A002 /* TOTP.swift in Sources */,
 			); runOnlyForDeploymentPostprocessing = 0; };
 		C00000000000000000000011 /* Wardrune iPhone Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (C0000000000000000000004D /* Assets.xcassets in Resources */); runOnlyForDeploymentPostprocessing = 0; };
 		C00000000000000000000050 /* Transfer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000015 /* Transfer.swift */; };

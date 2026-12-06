@@ -13,6 +13,8 @@ struct PasswordPayload: Codable, Equatable, Sendable {
     var kind: String? = nil
     /// Bookmarks only: http(s) URLs, already resolved on the Mac.
     var links: [String]? = nil
+    /// Passwords only: a Base32 secret or `otpauth://` URI; nil when the entry has no TOTP.
+    var totp: String? = nil
 
     var isBookmark: Bool { kind == "bookmark" }
     /// The bookmark's links that open in a browser; anything not http(s) is dropped.
@@ -51,6 +53,7 @@ extension PasswordPayload {
         secret = try values.decodeIfPresent(Bool.self, forKey: .secret)
         kind = try values.decodeIfPresent(String.self, forKey: .kind)
         links = try values.decodeIfPresent([String].self, forKey: .links)
+        totp = try values.decodeIfPresent(String.self, forKey: .totp)
         guard kind == nil || isBookmark else {
             throw DecodingError.dataCorruptedError(forKey: .kind, in: values, debugDescription: "Unknown kind")
         }
