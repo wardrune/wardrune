@@ -25,7 +25,7 @@ struct WardruneApp: App {
                                 }
                             }
                             .toolbar {
-                                Button("Lock", systemImage: "lock", action: lock)
+                                ToolbarItem(placement: .primaryAction) { lockButton }
                             }
                     }
                     .sheet(isPresented: $receiving, onDismiss: vault.cancelReceive) {
@@ -109,6 +109,27 @@ struct WardruneApp: App {
                 }
             }
         }
+    }
+
+    /// Tap locks. Holding it for 3 s switches to or from the hidden list (see `MobileVault`).
+    private var lockButton: some View {
+        Image(systemName: "lock")
+            .foregroundStyle(.tint)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+            // Exclusive, so letting go after a completed hold never also counts as a tap.
+            .gesture(
+                LongPressGesture(minimumDuration: 3)
+                    .onEnded { _ in
+                        path.removeAll()
+                        receiving = false
+                        vault.toggleSecret()
+                    }
+                    .exclusively(before: TapGesture().onEnded(lock))
+            )
+            .accessibilityLabel("Lock")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { lock() }
     }
 
     private func lock() {

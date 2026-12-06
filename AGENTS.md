@@ -20,6 +20,7 @@ Needs an interactive TTY. Vault file lives at `$WARDRUNE_HOME/vault.json`, or `~
 - `src/vault.ts` — encrypt/decrypt, file I/O, entry mutations, named errors
 - `src/vaultController.ts` — owns the unlocked session and every vault write (serialized); lock clears a pending copied secret
 - `src/session.ts` — drop the in-memory session (lock back to Unlock)
+- `src/secretSequence.ts` — hidden second vault; see the file. Keep it out of UI text, README and docs
 - `src/instanceLock.ts` — `wardrune.lock` in the vault dir; one process per vault
 - `src/cli.ts` — argv parsing (`node:util` `parseArgs`); `src/index.ts` runs CLI commands or the TUI
 - `src/idleLock.ts` — idle timeout ms (`WARDRUNE_IDLE_LOCK_MS`)

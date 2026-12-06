@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { guessSite, linesToLinks } from "../sites.js";
 import type { EntryFields, VaultEntry } from "../types.js";
+import type { MenuItem } from "./ActionMenu.js";
 import { AddEntry } from "./AddEntry.js";
 import { ConfirmDelete } from "./ConfirmDelete.js";
 import { EntryDetail } from "./EntryDetail.js";
@@ -48,6 +49,9 @@ export function Home({
   onTogglePin,
   saved,
   onDismissSaved,
+  onSecret,
+  menuItems,
+  secret,
 }: {
   entries: VaultEntry[];
   onAdd: () => void;
@@ -62,6 +66,10 @@ export function Home({
   onTogglePin: (id: string) => void | Promise<void>;
   saved?: boolean;
   onDismissSaved?: () => void;
+  onSecret?: () => void;
+  menuItems?: MenuItem[];
+  /** Showing the inner vault: Send to iPhone marks the payload for its secret list. */
+  secret?: boolean;
 }) {
   const [selection, setSelection] = useState<Selection | null>(null);
   const [view, setView] = useState<View>({ kind: "list" });
@@ -141,6 +149,7 @@ export function Home({
     return (
       <SendToIPhone
         entry={focused}
+        secret={secret}
         onBack={() => show({ kind: "detail", id: focused.id })}
         onLock={onLock}
       />
@@ -195,6 +204,8 @@ export function Home({
       onRestore={onRestore}
       onChangeMaster={onChangeMaster}
       onLock={onLock}
+      onSecret={onSecret}
+      menuItems={menuItems}
     />
   );
 }

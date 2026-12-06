@@ -134,6 +134,36 @@ final class TransferTests: XCTestCase {
         XCTAssertNotEqual(saved.first?.id, first.id)
     }
 
+    @MainActor
+    func testHiddenListTakesOnlyItsOwnPasswords() async throws {
+        var saved: [MobileEntry] = []
+        let model = MobileVault(load: emptyVault, fetchKey: { _, _ in sampleKey }) { entries, _ in
+            saved = entries
+        }
+        var hidden = sampleFields
+        hidden.secret = true
+        await model.unlock()
+
+        XCTAssertTrue(model.startReceive())
+        await model.scan(try makeOffer(hidden))
+        XCTAssertNil(model.preview)
+        XCTAssertEqual(model.importMessage, "Scan an active Wardrune password QR.")
+
+        model.toggleSecret()
+        XCTAssertTrue(model.startReceive())
+        await model.scan(try makeOffer())
+        XCTAssertNil(model.preview)
+        XCTAssertTrue(model.startReceive())
+        await model.scan(try makeOffer(hidden))
+        XCTAssertTrue(model.save())
+        XCTAssertEqual(model.entries.map(\.fields), [hidden])
+
+        model.lock()
+        await model.unlock()
+        XCTAssertFalse(model.showingSecret)
+        XCTAssertEqual(saved.map(\.fields), [hidden])
+    }
+
     func testEncryptedVaultRoundTripAndWrongKey() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -158,14 +188,14 @@ private let emptyVault: @Sendable () throws -> UnlockedVault = {
     UnlockedVault(key: SymmetricKey(size: .bits256), entries: [])
 }
 
-private func makeOffer() throws -> String {
+private func makeOffer(_ fields: PasswordPayload = sampleFields) throws -> String {
     let expiry = TransferWire.milliseconds(.now) + 120_000
     let token = TransferWire.encode(Data(repeating: 2, count: 16))
     let hosts = TransferWire.encode(Data([192, 168, 0, 10]))
     let fingerprint = TransferWire.encode(Data(repeating: 3, count: 32))
     let header = "WRQR2.\(token).\(expiry).12345.\(hosts).\(fingerprint)"
     let packet = try XCTUnwrap(AES.GCM.seal(
-        JSONEncoder().encode(sampleFields), using: SymmetricKey(data: sampleKey),
+        JSONEncoder().encode(fields), using: SymmetricKey(data: sampleKey),
         authenticating: Data(header.utf8)
     ).combined)
     return "\(header).\(TransferWire.encode(packet))"

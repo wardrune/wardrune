@@ -46,6 +46,56 @@ describe("VaultController", () => {
 
   const entries = () => vault.getSession()?.payload.entries ?? [];
 
+  it("opens an inner vault that survives reloads, lock and change-master", async () => {
+    await vault.create("master");
+    await vault.add(github);
+    expect(vault.hasSecret()).toBe(false);
+    await vault.openSecret("inner");
+    expect(vault.hasSecret()).toBe(true);
+    await vault.secretAdd(note);
+    expect(vault.getSecret()?.entries.map((entry) => entry.name)).toEqual(["recovery"]);
+    expect(entries().map((entry) => entry.name)).toEqual(["github"]);
+
+    vault.lock();
+    expect(vault.getSecret()).toBeNull();
+    await vault.unlock("master");
+    await expect(vault.openSecret("wrong")).rejects.toBeInstanceOf(InvalidMasterPasswordError);
+    expect(vault.getSecret()).toBeNull();
+
+    await vault.changeMaster("master", "master2");
+    await vault.openSecret("inner");
+    expect(vault.getSecret()?.entries.map((entry) => entry.name)).toEqual(["recovery"]);
+  });
+
+  it("moves passwords, notes and bookmarks in one way, never API keys", async () => {
+    await vault.create("master");
+    await vault.add(github);
+    await vault.add(note);
+    await vault.add({ type: "apiKey", name: "stripe", key: "sk", url: "" });
+    await vault.openSecret("inner");
+    const [password, recovery, apiKey] = entries();
+
+    await vault.moveToSecret(password.id);
+    await vault.moveToSecret(recovery.id);
+    await expect(vault.moveToSecret(apiKey.id)).rejects.toBeInstanceOf(Error);
+
+    expect(entries().map((entry) => entry.name)).toEqual(["stripe"]);
+    expect(vault.getSecret()?.entries).toEqual([password, recovery]);
+    const reloaded = await loadVault("master");
+    expect(reloaded.payload.entries.map((entry) => entry.name)).toEqual(["stripe"]);
+  });
+
+  it("never writes inner entries to a plaintext export", async () => {
+    await vault.create("master");
+    await vault.openSecret("inner");
+    await vault.secretAdd(github);
+    const dest = path.join(home, "export.json");
+    await vault.exportEntries("master", dest);
+    const text = await readFile(dest, "utf8");
+    expect(text).not.toContain("github");
+    expect(text).not.toContain("secret");
+  });
+
   it("creates, adds, and persists entries", async () => {
     await vault.create("master");
     await vault.add(github);

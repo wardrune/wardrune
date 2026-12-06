@@ -8,6 +8,8 @@ import { Import } from "./Import.js";
 import { Export } from "./Export.js";
 import { Restore } from "./Restore.js";
 import { ChangeMasterPassword } from "./ChangeMasterPassword.js";
+import { MoveIn } from "./MoveIn.js";
+import { SecretGate } from "./SecretGate.js";
 import { enableMouseTracking, disableMouseTracking } from "./mouse.js";
 import { useIdleLock } from "./useIdleLock.js";
 import { useVaultController } from "./useVaultController.js";
@@ -22,11 +24,13 @@ type Screen =
   | "import"
   | "restore"
   | "locked-restore"
-  | "change-master";
+  | "change-master"
+  | "secret-gate"
+  | "move-in";
 
 /** Routes between screens; the controller owns the session and every vault write. */
 export function App({ controller }: { controller?: VaultController }) {
-  const [vault, session] = useVaultController(controller);
+  const [vault, session, secret] = useVaultController(controller);
   const [route, setRoute] = useState<{ screen: Screen; saved?: boolean }>({ screen: "home" });
   const { screen } = route;
   const show = (next: Screen) => setRoute({ screen: next });
@@ -99,7 +103,7 @@ export function App({ controller }: { controller?: VaultController }) {
       <AddEntry
         onCancel={cancel}
         onSave={async (fields) => {
-          await vault.add(fields);
+          await (secret ? vault.secretAdd(fields) : vault.add(fields));
           returnHome(true);
         }}
       />
@@ -157,8 +161,69 @@ export function App({ controller }: { controller?: VaultController }) {
     );
   }
 
+  if (screen === "secret-gate") {
+    return (
+      <SecretGate
+        create={!vault.hasSecret()}
+        onCancel={cancel}
+        onOpen={async (passphrase) => {
+          await vault.openSecret(passphrase);
+          returnHome();
+        }}
+      />
+    );
+  }
+
+  const movable = session.payload.entries.filter((entry) => entry.type !== "apiKey");
+
+  if (screen === "move-in" && secret && movable.length > 0) {
+    return (
+      <MoveIn
+        entries={movable}
+        onCancel={cancel}
+        onLock={lock}
+        onMove={async (id) => {
+          await vault.moveToSecret(id);
+          returnHome(true);
+        }}
+      />
+    );
+  }
+
+  if (secret) {
+    // Same screens as the main vault; only the Vault menu differs.
+    return (
+      <Home
+        key="secret"
+        secret
+        entries={secret.entries}
+        menuItems={[
+          ...(movable.length > 0 ? [{ label: "Move entry in", run: () => show("move-in") }] : []),
+          { label: "Leave", run: () => vault.closeSecret() },
+        ]}
+        onAdd={() => show("add")}
+        onBackup={cancel}
+        onExport={cancel}
+        onImport={cancel}
+        onRestore={cancel}
+        onChangeMaster={cancel}
+        onLock={lock}
+        saved={route.saved}
+        onDismissSaved={route.saved ? cancel : undefined}
+        onUpdate={async (id, fields) => {
+          await vault.secretUpdate(id, fields);
+          returnHome(true);
+        }}
+        onDelete={(id) => vault.secretRemove(id)}
+        onTogglePin={(id) => vault.secretTogglePin(id)}
+      />
+    );
+  }
+
   return (
     <Home
+      key="main"
+      onSecret={() => show("secret-gate")}
       entries={session.payload.entries}
       onAdd={() => show("add")}
       onBackup={() => show("backup")}

@@ -13,9 +13,16 @@ export class QrTransferError extends Error {
   }
 }
 
-export function encodePassword(fields: PasswordFields & { tags?: string[] }): Buffer {
+/** `secret` marks a password for the iPhone's hidden list; it is sealed with the rest. */
+export function encodePassword(
+  fields: PasswordFields & { tags?: string[] },
+  { secret = false }: { secret?: boolean } = {},
+): Buffer {
   const { name, username, password, url, tags = [] } = fields;
-  const payload = Buffer.from(JSON.stringify({ name, username, password, url, tags }), "utf8");
+  const payload = Buffer.from(
+    JSON.stringify({ name, username, password, url, tags, ...(secret ? { secret: true } : {}) }),
+    "utf8",
+  );
   if (payload.length > PAYLOAD_LIMIT) {
     throw new QrTransferError("This password entry is too large for a QR transfer (512 bytes).");
   }

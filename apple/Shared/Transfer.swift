@@ -7,6 +7,8 @@ struct PasswordPayload: Codable, Equatable, Sendable {
     let password: String
     let url: String
     let tags: [String]
+    /// Sent from the TUI's hidden vault; such passwords live only in the hidden list.
+    var secret: Bool? = nil
 }
 
 enum TransferError: Error {

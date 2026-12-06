@@ -25,7 +25,11 @@ final class MobileVault {
     private(set) var importMessage: String?
     var isUnlocked: Bool { vault != nil }
     var isUnlocking: Bool { unlockAttempt != nil }
-    var entries: [MobileEntry] { vault?.entries ?? [] }
+    /// Hidden list, opened by a long press on Lock. Entries with `fields.secret` live only here.
+    private(set) var showingSecret = false
+    var entries: [MobileEntry] {
+        (vault?.entries ?? []).filter { ($0.fields.secret == true) == showingSecret }
+    }
     private(set) var needsNetworkPermission = false
     var sessionID: UUID? { session?.id }
     var code: String? { session?.code }
@@ -82,7 +86,15 @@ final class MobileVault {
         }
     }
 
+    func toggleSecret() {
+        guard isUnlocked else { return }
+        cancelReceive()
+        message = nil
+        showingSecret.toggle()
+    }
+
     func lock() {
+        showingSecret = false
         unlockAttempt = nil
         vault = nil
         message = nil
@@ -141,7 +153,13 @@ final class MobileVault {
             guard session?.id == id else { return }
             expire()
             guard session?.id == id else { return }
-            session?.pending = try offer.open(with: key)
+            let fields = try offer.open(with: key)
+            // Each list takes only its own passwords; the message never hints at the other.
+            guard (fields.secret == true) == showingSecret else {
+                importMessage = "Scan an active Wardrune password QR."
+                return
+            }
+            session?.pending = fields
             session?.code = nil
         } catch {
             guard session?.id == id else { return }

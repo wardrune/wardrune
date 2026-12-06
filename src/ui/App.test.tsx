@@ -54,3 +54,41 @@ it("keeps Unlock visible when a pending entry save completes after idle lock", a
     await rm(home, { force: true, recursive: true });
   }
 });
+
+it("opens the inner vault only after the full key sequence", async () => {
+  const home = await mkdtemp(join(tmpdir(), "wardrune-app-"));
+  vi.stubEnv("WARDRUNE_HOME", home);
+  const vault = new VaultController({ clearClipboard: async () => {} });
+  let view: ReturnType<typeof render> | undefined;
+  try {
+    await vault.create("test-only");
+    await vault.add({ type: "note", name: "visible", body: "x" });
+    const app = render(<App controller={vault} />);
+    view = app;
+    await tick();
+    const press = async (keys: string[]) => {
+      for (const key of keys) {
+        app.stdin.write(key);
+        await tick();
+      }
+    };
+    const [up, down, right, left] = ["\u001B[A", "\u001B[B", "\u001B[C", "\u001B[D"];
+
+    // A broken sequence leaves `b` and `a` to the list: `a` opens Add.
+    await press([up, up, down, down, left, right, down, "a"]);
+    await vi.waitFor(() => expect(app.lastFrame()).toContain("Add an entry"));
+    await press(["\u001B"]);
+    await vi.waitFor(() => expect(app.lastFrame()).toContain("visible"));
+
+    await press([up, up, down, down, left, right, left, right, "b", "a"]);
+    await vi.waitFor(() => expect(app.lastFrame()).toContain("Enter unlock"));
+    await press(["inner", "\r", "inner", "\r"]);
+    await vi.waitFor(() => expect(vault.getSecret()).not.toBeNull());
+    await vi.waitFor(() => expect(app.lastFrame()).toContain("No entries yet"));
+    expect(app.lastFrame()).not.toContain("visible");
+  } finally {
+    view?.unmount();
+    vi.unstubAllEnvs();
+    await rm(home, { force: true, recursive: true });
+  }
+});
