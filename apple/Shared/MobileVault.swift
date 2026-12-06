@@ -12,6 +12,15 @@ struct ImportPreview: Equatable {
     let replaces: Bool
 }
 
+/// How long the unlocked app may sit untouched in the foreground; matches the TUI's `src/idleLock.ts`.
+/// `WARDRUNE_IDLE_LOCK_MS` in the launch environment overrides the 5-minute default.
+func idleLockTimeout(environment: [String: String] = ProcessInfo.processInfo.environment) -> Duration {
+    guard let ms = environment["WARDRUNE_IDLE_LOCK_MS"].flatMap(Double.init), ms.isFinite, ms > 0 else {
+        return .seconds(300)
+    }
+    return .milliseconds(ms)
+}
+
 @MainActor
 @Observable
 final class MobileVault {

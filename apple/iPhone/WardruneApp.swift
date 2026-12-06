@@ -8,6 +8,7 @@ struct WardruneApp: App {
     @State private var vault = MobileVault(store: .local())
     @State private var path: [UUID] = []
     @State private var receiving = false
+    @State private var lastTouch = ContinuousClock.now
 
     var body: some Scene {
         WindowGroup {
@@ -40,6 +41,7 @@ struct WardruneApp: App {
                 }
             }
             .overlay { privacyCover }
+            .background(TouchObserver { lastTouch = .now })
             .preferredColorScheme(.dark)
             .tint(Theme.accent)
             .onChange(of: scenePhase) { _, phase in
@@ -47,6 +49,13 @@ struct WardruneApp: App {
             }
             .onChange(of: vault.sessionID) { _, request in
                 if request == nil { receiving = false }
+                lastTouch = .now
+            }
+            // A live receive session pauses the idle lock; its end restarts the full timeout.
+            .task(id: lastTouch) {
+                try? await ContinuousClock().sleep(until: lastTouch + idleLockTimeout())
+                guard !Task.isCancelled, vault.isUnlocked, vault.sessionID == nil else { return }
+                lock()
             }
             .task(id: vault.sessionID) {
                 guard let deadline = vault.deadline else { return }
@@ -224,6 +233,49 @@ struct WardruneApp: App {
         receiving = false
         path.removeAll()
         vault.lock()
+    }
+}
+
+/// Reports every touch in the window, sheets included, without taking part in it.
+/// A SwiftUI gesture on the root would swallow taps on List buttons.
+private struct TouchObserver: UIViewRepresentable {
+    let touched: () -> Void
+
+    func makeUIView(context: Context) -> Anchor { Anchor(Recognizer(touched)) }
+    func updateUIView(_ view: Anchor, context: Context) {}
+
+    final class Anchor: UIView {
+        let recognizer: Recognizer
+
+        init(_ recognizer: Recognizer) {
+            self.recognizer = recognizer
+            super.init(frame: .zero)
+            isUserInteractionEnabled = false
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override func willMove(toWindow newWindow: UIWindow?) {
+            window?.removeGestureRecognizer(recognizer)
+            newWindow?.addGestureRecognizer(recognizer)
+        }
+    }
+
+    /// Fails on the first touch, so it never delays or blocks another gesture.
+    final class Recognizer: UIGestureRecognizer {
+        let touched: () -> Void
+
+        init(_ touched: @escaping () -> Void) {
+            self.touched = touched
+            super.init(target: nil, action: nil)
+            cancelsTouchesInView = false
+            delaysTouchesEnded = false
+        }
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+            touched()
+            state = .failed
+        }
     }
 }
 
