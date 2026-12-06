@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { DEFAULT_IDLE_LOCK_MS, idleLockMs } from "./idleLock.js";
+import { DEFAULT_IDLE_LOCK_MS, MAX_IDLE_LOCK_MS, idleLockMs } from "./idleLock.js";
 
 describe("idleLockMs", () => {
   const previous = process.env.WARDRUNE_IDLE_LOCK_MS;
@@ -20,6 +20,12 @@ describe("idleLockMs", () => {
 
   it("reads a positive WARDRUNE_IDLE_LOCK_MS override", () => {
     expect(idleLockMs({ WARDRUNE_IDLE_LOCK_MS: "3000" })).toBe(3000);
+  });
+
+  it("caps the override at one hour", () => {
+    expect(idleLockMs({ WARDRUNE_IDLE_LOCK_MS: "3600000" })).toBe(MAX_IDLE_LOCK_MS);
+    expect(idleLockMs({ WARDRUNE_IDLE_LOCK_MS: "99999999999" })).toBe(MAX_IDLE_LOCK_MS);
+    expect(idleLockMs({ WARDRUNE_IDLE_LOCK_MS: "Infinity" })).toBe(DEFAULT_IDLE_LOCK_MS);
   });
 
   it("falls back for empty, non-numeric, or non-positive values", () => {

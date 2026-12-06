@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { VaultEntry } from "../types.js";
-import { copyToClipboard } from "../clipboard.js";
+import { CLIPBOARD_CLEAR_DELAY_MS, copyToClipboard } from "../clipboard.js";
 import { EntryDetail } from "./EntryDetail.js";
 import { type FakeStdin, renderInTerminal } from "./fakeTerminal.js";
 
@@ -209,5 +209,45 @@ describe("EntryDetail password history", () => {
     expect(app.frame()).toContain("copied previous password 1");
     await press(app.stdin, "r");
     expect(app.frame()).toContain("oldsecret");
+  });
+});
+
+describe("EntryDetail reveal", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("hides a revealed password again after the clipboard delay", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const entry: VaultEntry = {
+      id: "p",
+      createdAt: "2026-01-03T00:00:00.000Z",
+      type: "password",
+      name: "mail",
+      username: "me",
+      password: "s3cret-value",
+      url: "",
+    };
+    const app = renderInTerminal(
+      <EntryDetail
+        entry={entry}
+        onBack={vi.fn()}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onLock={vi.fn()}
+      />,
+      100,
+      20,
+    );
+    unmount = app.unmount;
+    await tick();
+    await press(app.stdin, "r");
+    expect(app.frame()).toContain("s3cret-value");
+    await vi.advanceTimersByTimeAsync(CLIPBOARD_CLEAR_DELAY_MS - 1000);
+    expect(app.frame()).toContain("s3cret-value");
+    await vi.advanceTimersByTimeAsync(1000);
+    await tick();
+    expect(app.frame()).not.toContain("s3cret-value");
   });
 });

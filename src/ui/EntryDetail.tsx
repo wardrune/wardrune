@@ -254,6 +254,13 @@ export function EntryDetail({
     return () => enableMouseTracking();
   }, [selecting]);
 
+  // A revealed secret hides itself after the clipboard delay; paused while selecting note text.
+  useEffect(() => {
+    if (!revealed || selecting) return;
+    const timer = setTimeout(() => setRevealed(false), CLIPBOARD_CLEAR_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [revealed, selecting]);
+
   const report = (message: string, failed: boolean) => {
     setCopyFailed(failed);
     setCopyStatus(message);

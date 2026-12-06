@@ -23,7 +23,7 @@ The binary is `wardrune` after build (`dist/index.js`). Needs an interactive TTY
 
 Only one wardrune process can open a vault at a time (`wardrune.lock` next to `vault.json`; a lock left by a crashed process is reclaimed).
 
-Idle auto-lock defaults to 5 minutes; override with `WARDRUNE_IDLE_LOCK_MS` (milliseconds).
+Idle auto-lock defaults to 5 minutes; override with `WARDRUNE_IDLE_LOCK_MS` (milliseconds, capped at 1 hour). A revealed secret hides itself again after 30 seconds.
 
 Automatic backups: set `WARDRUNE_BACKUP_DIR` to a folder (for example a USB drive). After a save, at most once a day, Wardrune copies the encrypted vault there as `wardrune-auto-YYYY-MM-DD.json` (0600) and keeps the newest `WARDRUNE_BACKUP_KEEP` copies (default 7); other files in the folder are never touched. If the folder is missing, the save still succeeds and the home screen shows "Auto-backup skipped". Restore one with the Restore screen like any manual backup. No network.
 
@@ -41,6 +41,18 @@ wardrune kit                    # print an emergency kit (no secrets)
 `wardrune kit` prints a recovery sheet for family or estate use: where the vault and auto-backups live, how to restore, and a blank line to hand-write the master password. It reads no secrets and makes no network calls; redirect it to a file (`wardrune kit > kit.txt`) to print.
 
 Backup files are encrypted the same way as the live vault. The master password is not stored in the backup.
+
+`import` and `export` prompt for the master password without echo. Scripts can pipe it as one line on stdin; don't pass it with `echo` on a command line, where it lands in shell history.
+
+### Keep secrets out of crash dumps
+
+An unlocked vault's key and entries live in memory. Turn core dumps off for the shell that runs Wardrune so a crash can't write them to disk:
+
+```bash
+ulimit -c 0
+```
+
+Add that line to `~/.zshrc` (or `~/.bashrc`) to make it stick. macOS keeps core dumps off by default; many Linux distributions do too, but check `ulimit -c`.
 
 ## Import entries
 
