@@ -79,9 +79,16 @@ export function sortPinnedFirst(entries: VaultEntry[]): VaultEntry[] {
   return [...pinned, ...rest];
 }
 
-/** Filter, then pin-sort — Home list order. */
+/** Case-insensitive A–Z ignoring punctuation ("@bob" sorts as "bob"), numbers natural ("2" before "10"). */
+export const byName = new Intl.Collator(undefined, {
+  sensitivity: "base",
+  numeric: true,
+  ignorePunctuation: true,
+}).compare;
+
+/** Filter, A–Z by name, then pin-sort (stable) — Home list order. */
 export function listedEntries(entries: VaultEntry[], query: string): VaultEntry[] {
-  return sortPinnedFirst(filterEntries(entries, query));
+  return sortPinnedFirst(filterEntries(entries, query).sort((a, b) => byName(a.name, b.name)));
 }
 
 /** Inclusive start, exclusive end — keeps `selected` inside the window. */

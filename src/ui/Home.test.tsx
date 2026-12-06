@@ -300,7 +300,7 @@ describe("Home", () => {
           type: "bookmark",
           name: "tiktok follows",
           site: "tiktok",
-          links: ["@first", "second", "https://example.com/x"],
+          links: ["second", "@first", "https://example.com/x"],
         },
       ],
     });
@@ -313,7 +313,8 @@ describe("Home", () => {
     expect(frame()).toContain("https://www.tiktok.com/@second");
     expect(frame()).not.toContain("•••");
 
-    await type(stdin, DOWN, ENTER);
+    // Shown A–Z: @first, https://example.com/x, second.
+    await type(stdin, DOWN, DOWN, ENTER);
     expect(opener.openUrl).toHaveBeenCalledWith("https://www.tiktok.com/@second");
     expect(frame()).toContain("opened in browser");
   });

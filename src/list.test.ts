@@ -136,7 +136,16 @@ describe("listedEntries", () => {
       entry({ id: "4", name: "gitlab", type: "password", pinned: true }),
     ];
     expect(listedEntries(mixed, "git").map((e) => e.id)).toEqual(["4", "1"]);
-    expect(listedEntries(mixed, "").map((e) => e.id)).toEqual(["2", "4", "1", "3"]);
+    expect(listedEntries(mixed, "").map((e) => e.id)).toEqual(["4", "2", "1", "3"]);
+  });
+
+  it("sorts A–Z ignoring case, numbers naturally", () => {
+    const names = ["zeta", "Alpha", "beta", "Site 10", "Site 2"];
+    const listed = listedEntries(
+      names.map((name, i) => entry({ id: String(i), name, type: "note" })),
+      "",
+    );
+    expect(listed.map((e) => e.name)).toEqual(["Alpha", "beta", "Site 2", "Site 10", "zeta"]);
   });
 });
 
