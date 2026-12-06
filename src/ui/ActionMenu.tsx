@@ -6,7 +6,7 @@ import { Clickable } from "./mouse.js";
 import { theme } from "./theme.js";
 import { useTerminalSize } from "./useTerminalSize.js";
 
-type MenuItem = { label: string; run: () => void };
+export type MenuItem = { label: string; run: () => void; key?: string };
 
 export function ActionMenu({
   title,
@@ -58,7 +58,7 @@ export function ActionMenu({
     <Frame title={title} footer={footer} status={`${selected + 1}/${items.length}`}>
       <Box flexDirection="column" maxWidth={32} borderStyle={bordered ? "round" : undefined}>
         {items.slice(start, end).map((item, index) => (
-          <Clickable key={item.label} onClick={() => choose(item)}>
+          <Clickable key={item.key ?? item.label} onClick={() => choose(item)}>
             <Text color={theme.accent} inverse={start + index === selected} wrap="truncate-end">
               {start + index === selected ? "› " : "  "}
               {item.label}

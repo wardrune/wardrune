@@ -18,10 +18,12 @@ const results: Record<KeyReleaseResult, string> = {
 
 export function SendToIPhone({
   entry,
+  secret = false,
   onBack,
   onLock,
 }: {
   entry: Extract<VaultEntry, { type: "password" }>;
+  secret?: boolean;
   onBack: () => void;
   onLock: () => void;
 }) {
@@ -41,7 +43,7 @@ export function SendToIPhone({
   useEffect(() => {
     if (!submittedCode) return;
     const transfer = new AbortController();
-    void sendToIPhone(entry, submittedCode, transfer.signal, () => setShowingQR(true)).then(
+    void sendToIPhone(entry, submittedCode, transfer.signal, () => setShowingQR(true), secret).then(
       (outcome) => {
         if (!transfer.signal.aborted) setResult(outcome);
       },
@@ -54,7 +56,7 @@ export function SendToIPhone({
       },
     );
     return () => transfer.abort();
-  }, [entry, submittedCode]);
+  }, [entry, submittedCode, secret]);
 
   useInput((input, key) => {
     if (key.escape) onBack();

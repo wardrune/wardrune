@@ -7,9 +7,10 @@ import {
 } from "./importers/import.js";
 import { clearClipboardNow } from "./clipboard.js";
 import { lockSession } from "./session.js";
-import type { EntryFields, VaultSession } from "./types.js";
+import type { EntryFields, VaultEntry, VaultSession } from "./types.js";
 import {
   EntryNotFoundError,
+  InvalidMasterPasswordError,
   addEntry,
   backupVault,
   changeMasterPassword,
@@ -17,8 +18,10 @@ import {
   deleteEntry,
   exportVault,
   loadVault,
+  openSecret as readSecret,
   restoreVault,
   saveVault,
+  sealSecret,
   setEntryPinned,
   updateEntry,
 } from "./vault.js";
@@ -37,8 +40,14 @@ export type VaultControllerDeps = {
   clearClipboard?: () => Promise<unknown>;
 };
 
+/** The opened inner vault: its passphrase and decrypted entries. */
+export type SecretSession = { passphrase: string; entries: VaultEntry[] };
+
 /** One unlock. Queued writes keep the context they were made in. */
-type SessionContext = { session: VaultSession | null };
+type SessionContext = { session: VaultSession | null; secret: SecretSession | null };
+
+/** Entry types that may move into the inner vault (API keys stay put). */
+const MOVABLE = new Set<VaultEntry["type"]>(["password", "note", "bookmark"]);
 
 /**
  * Owns the unlocked session and every vault write so screens only route.
@@ -47,7 +56,7 @@ type SessionContext = { session: VaultSession | null };
  * persists, but never re-opens the session or lands on a later unlock.
  */
 export class VaultController {
-  #context: SessionContext = { session: null };
+  #context: SessionContext = { session: null, secret: null };
   #queue: Promise<unknown> = Promise.resolve();
   readonly #imports = new WeakMap<
     ImportPreview,
@@ -68,6 +77,66 @@ export class VaultController {
   };
 
   getSession = (): VaultSession | null => this.#context.session;
+
+  getSecret = (): SecretSession | null => this.#context.secret;
+
+  /** True once an inner vault has been sealed into this vault. */
+  hasSecret(): boolean {
+    return this.#context.session?.payload.secret !== undefined;
+  }
+
+  /** Open (or, the first time, create and save) the inner vault. Wrong passphrase rejects. */
+  openSecret(passphrase: string): Promise<void> {
+    const context = this.#context;
+    return this.#enqueue(async () => {
+      if (!passphrase) throw new InvalidMasterPasswordError();
+      let session = this.#require(context);
+      const entries = await readSecret(session.payload, passphrase);
+      if (!session.payload.secret) {
+        session = { ...session, payload: await sealSecret(session.payload, [], passphrase) };
+        await saveVault(session);
+      }
+      context.secret = { passphrase, entries };
+      this.#update(context, session);
+    });
+  }
+
+  closeSecret(): void {
+    this.#context.secret = null;
+    this.#notify();
+  }
+
+  secretAdd(fields: EntryFields): Promise<void> {
+    return this.#commitSecret((secret) => ({ secret: addEntry(secret, fields) }));
+  }
+
+  secretUpdate(id: string, fields: EntryFields): Promise<void> {
+    return this.#commitSecret((secret) => ({ secret: updateEntry(secret, id, fields) }));
+  }
+
+  secretRemove(id: string): Promise<void> {
+    return this.#commitSecret((secret) => ({ secret: deleteEntry(secret, id) }));
+  }
+
+  secretTogglePin(id: string): Promise<void> {
+    return this.#commitSecret((secret) => {
+      const entry = secret.payload.entries.find((item) => item.id === id);
+      if (!entry) throw new EntryNotFoundError();
+      return { secret: setEntryPinned(secret, id, entry.pinned !== true) };
+    });
+  }
+
+  /** One way: the entry leaves the main vault and joins the inner one in a single save. */
+  moveToSecret(id: string): Promise<void> {
+    return this.#commitSecret((secret, main) => {
+      const entry = main.payload.entries.find((item) => item.id === id);
+      if (!entry || !MOVABLE.has(entry.type)) throw new EntryNotFoundError();
+      return {
+        secret: { ...secret, payload: { entries: [...secret.payload.entries, entry] } },
+        main: deleteEntry(main, id),
+      };
+    });
+  }
 
   /** Resolves once every queued write has finished (successfully or not). */
   idle(): Promise<void> {
@@ -185,14 +254,14 @@ export class VaultController {
   /** Drop the session, clear any pending copied secret, and return the screen to show. */
   lock(): "unlock" {
     const next = lockSession();
-    this.#context = { session: next.session };
+    this.#context = { session: next.session, secret: null };
     this.#notify();
     void this.#clearClipboard().catch(() => undefined);
     return next.screen;
   }
 
   #open(session: VaultSession): void {
-    this.#context = { session };
+    this.#context = { session, secret: null };
     this.#notify();
   }
 
@@ -219,6 +288,34 @@ export class VaultController {
     return this.#enqueue(async () => {
       const next = mutate(this.#require(context));
       await saveVault(next);
+      this.#update(context, next);
+    });
+  }
+
+  #commitSecret(
+    mutate: (
+      secret: VaultSession,
+      main: VaultSession,
+    ) => { secret: VaultSession; main?: VaultSession },
+  ): Promise<void> {
+    const context = this.#context;
+    if (!context.session || !context.secret) {
+      return Promise.reject(new SessionLockedError());
+    }
+    return this.#enqueue(async () => {
+      const main = this.#require(context);
+      const open = context.secret;
+      if (!open) throw new SessionLockedError();
+      // Reuse the entry helpers by giving them a session-shaped view of the inner vault.
+      const result = mutate({ ...main, payload: { entries: open.entries } }, main);
+      const base = result.main ?? main;
+      const entries = result.secret.payload.entries;
+      const next = {
+        ...base,
+        payload: await sealSecret(base.payload, entries, open.passphrase),
+      };
+      await saveVault(next);
+      if (context.secret) context.secret = { passphrase: open.passphrase, entries };
       this.#update(context, next);
     });
   }

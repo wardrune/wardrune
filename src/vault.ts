@@ -351,7 +351,31 @@ function normalizePayload(payload: unknown): VaultPayload {
   if (!Array.isArray(entries)) {
     throw new VaultCorruptError();
   }
-  return { entries: entries.map(normalizeEntry) };
+  const secret = (payload as { secret?: unknown }).secret;
+  return {
+    entries: entries.map(normalizeEntry),
+    ...(secret === undefined ? {} : { secret: parseEnvelope(JSON.stringify(secret)) }),
+  };
+}
+
+/** Open the inner envelope; a missing one opens empty (it is created on first save). */
+export async function openSecret(payload: VaultPayload, passphrase: string): Promise<VaultEntry[]> {
+  if (!payload.secret) {
+    return [];
+  }
+  return (await decryptPayload(payload.secret, passphrase)).entries;
+}
+
+/** Re-seal the inner envelope, keeping its salt like the outer one does. */
+export async function sealSecret(
+  payload: VaultPayload,
+  entries: VaultEntry[],
+  passphrase: string,
+): Promise<VaultPayload> {
+  return {
+    ...payload,
+    secret: await encryptPayload({ entries }, passphrase, payload.secret?.salt),
+  };
 }
 
 export async function decryptPayload(
@@ -598,7 +622,7 @@ export function addEntry(session: VaultSession, fields: EntryFields): VaultSessi
   };
   return {
     ...session,
-    payload: { entries: [...session.payload.entries, entry] },
+    payload: { ...session.payload, entries: [...session.payload.entries, entry] },
   };
 }
 
@@ -617,7 +641,7 @@ export function updateEntry(session: VaultSession, id: string, fields: EntryFiel
   };
   return {
     ...session,
-    payload: { entries },
+    payload: { ...session.payload, entries },
   };
 }
 
@@ -632,7 +656,7 @@ export function setEntryPinned(session: VaultSession, id: string, pinned: boolea
   entries[index] = pinned ? { ...rest, pinned: true } : rest;
   return {
     ...session,
-    payload: { entries },
+    payload: { ...session.payload, entries },
   };
 }
 
@@ -644,6 +668,6 @@ export function deleteEntry(session: VaultSession, id: string): VaultSession {
   const entries = session.payload.entries.filter((entry) => entry.id !== id);
   return {
     ...session,
-    payload: { entries },
+    payload: { ...session.payload, entries },
   };
 }

@@ -1,8 +1,9 @@
 import { Box, Text, useApp, useInput } from "ink";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { ARROWS, SEQUENCE_LENGTH, advance, keyName } from "../secretSequence.js";
 import type { VaultEntry } from "../types.js";
 import { Action } from "./Action.js";
-import { ActionMenu } from "./ActionMenu.js";
+import { ActionMenu, type MenuItem } from "./ActionMenu.js";
 import { Frame } from "./Frame.js";
 import { Clickable } from "./mouse.js";
 import { Field, TextInput } from "./TextInput.js";
@@ -41,6 +42,8 @@ export function HomeList({
   onRestore,
   onChangeMaster,
   onLock,
+  onSecret,
+  menuItems,
 }: {
   /** Unfiltered entry count. */
   total: number;
@@ -64,9 +67,13 @@ export function HomeList({
   onRestore: () => void;
   onChangeMaster: () => void;
   onLock: () => void;
+  onSecret?: () => void;
+  /** Replaces the Vault menu's items. */
+  menuItems?: MenuItem[];
 }) {
   const { exit } = useApp();
   const [menuOpen, setMenuOpen] = useState(false);
+  const sequence = useRef<string[]>([]);
   const { rows, columns } = useTerminalSize();
   const filterActive = listFocus === "filter";
   const vaultFocused = listFocus === "vault";
@@ -93,6 +100,15 @@ export function HomeList({
 
   useInput(
     (input, key) => {
+      const { history, progress } = advance(sequence.current, keyName(input, key));
+      sequence.current = history;
+      if (progress === SEQUENCE_LENGTH) {
+        onSecret?.();
+        return;
+      }
+      if (progress > ARROWS && !filterActive) {
+        return;
+      }
       if (filterActive) {
         if (key.escape) {
           if (filter) {
@@ -179,13 +195,15 @@ export function HomeList({
     return (
       <ActionMenu
         title="Vault"
-        items={[
-          { label: "Create encrypted backup", run: onBackup },
-          { label: "Restore encrypted backup", run: onRestore },
-          { label: "Import entries", run: onImport },
-          { label: "Export plaintext", run: onExport },
-          { label: "Change master password", run: onChangeMaster },
-        ]}
+        items={
+          menuItems ?? [
+            { label: "Create encrypted backup", run: onBackup },
+            { label: "Restore encrypted backup", run: onRestore },
+            { label: "Import entries", run: onImport },
+            { label: "Export plaintext", run: onExport },
+            { label: "Change master password", run: onChangeMaster },
+          ]
+        }
         onClose={() => setMenuOpen(false)}
         onLock={onLock}
       />

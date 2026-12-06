@@ -70,6 +70,18 @@ describe("one-scan password QR", () => {
     expect(() => open(qr.replace(".12345.", ".12346."), fixtureKey)).toThrow();
   });
 
+  it("marks the payload secret only when asked", () => {
+    const fields: PasswordFields = {
+      type: "password",
+      name: "n",
+      username: "u",
+      password: "p",
+      url: "",
+    };
+    expect(JSON.parse(encodePassword(fields).toString())).not.toHaveProperty("secret");
+    expect(JSON.parse(encodePassword(fields, { secret: true }).toString()).secret).toBe(true);
+  });
+
   it("counts UTF-8 bytes and accepts the exact payload limit", () => {
     const base = { ...fields, password: "" };
     const padding = 512 - encodePassword(base).length;

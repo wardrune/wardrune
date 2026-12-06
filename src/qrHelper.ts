@@ -13,6 +13,7 @@ export async function sendToIPhone(
   code: string,
   signal: AbortSignal,
   onDisplay: () => void,
+  secret = false,
 ): Promise<KeyReleaseResult> {
   const app = [join(homedir(), "Applications"), "/Applications"]
     .map((path) => join(path, `${HELPER}.app`))
@@ -24,7 +25,7 @@ export async function sendToIPhone(
     throw new QrTransferError("Connect the Mac to the same Wi-Fi network as your iPhone.");
   }
 
-  const payload = encodePassword(entry);
+  const payload = encodePassword(entry, { secret });
   try {
     const release = await openKeyRelease(code, signal);
     try {
