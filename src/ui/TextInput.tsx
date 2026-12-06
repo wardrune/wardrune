@@ -376,7 +376,10 @@ export function Field({
   return (
     <Box>
       <Box width={12} flexShrink={0}>
-        <Text color={active ? theme.accent : theme.label}>{label}</Text>
+        <Text color={active ? theme.accent : theme.label}>
+          {active ? "› " : "  "}
+          {label}
+        </Text>
       </Box>
       <Box flexGrow={1}>{children}</Box>
     </Box>

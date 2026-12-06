@@ -1,7 +1,7 @@
 import { type ReactNode, useRef, useState } from "react";
 import { Box, Text, useInput } from "ink";
 import { Action } from "./Action.js";
-import { Frame } from "./Frame.js";
+import { Busy, Frame } from "./Frame.js";
 import { theme } from "./theme.js";
 
 export function ConfirmAction({
@@ -82,12 +82,12 @@ export function ConfirmAction({
       </Box>
       {error ? (
         <Box marginTop={1}>
-          <Text color={theme.danger}>{error}</Text>
+          <Text color={theme.danger}>✗ {error}</Text>
         </Box>
       ) : null}
       {busy ? (
         <Box marginTop={1}>
-          <Text dimColor>{pendingMessage}</Text>
+          <Busy label={pendingMessage} />
         </Box>
       ) : null}
     </Frame>

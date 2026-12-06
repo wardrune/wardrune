@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Box, Text, useInput } from "ink";
 import { Action } from "./Action.js";
-import { Frame } from "./Frame.js";
+import { Busy, Frame } from "./Frame.js";
 import { Field, TextInput } from "./TextInput.js";
 import { theme } from "./theme.js";
 
@@ -56,6 +56,7 @@ export function Setup({
 
   return (
     <Frame
+      centered
       title="Create vault"
       footer="Tab switch field  Enter create  Ctrl+R restore  Ctrl+C quit"
     >
@@ -88,7 +89,8 @@ export function Setup({
           />
         </Field>
       </Box>
-      <Box marginTop={1}>
+      <Box marginTop={1} gap={2}>
+        <Action label="Create" onClick={() => void submit()} />
         <Action
           label="Restore"
           variant="ghost"
@@ -101,12 +103,12 @@ export function Setup({
       </Box>
       {error ? (
         <Box marginTop={1}>
-          <Text color={theme.danger}>{error}</Text>
+          <Text color={theme.danger}>✗ {error}</Text>
         </Box>
       ) : null}
       {busy ? (
         <Box marginTop={1}>
-          <Text dimColor>Sealing vault…</Text>
+          <Busy label="Sealing vault…" />
         </Box>
       ) : null}
     </Frame>

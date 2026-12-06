@@ -8,8 +8,8 @@ export const TYPE_LABEL: Record<EntryType, string> = {
   bookmark: "link",
 };
 
-/** Frame chrome lines: brand, tagline, title, filter, actions, rule, footer. */
-export const LIST_CHROME_ROWS = 9;
+/** Frame chrome lines: header, rule, gap, filter, actions, rule, footer. */
+export const LIST_CHROME_ROWS = 7;
 
 /** Visible list rows from terminal height; chrome leaves limited room. */
 export function windowSize(rows: number | undefined): number {

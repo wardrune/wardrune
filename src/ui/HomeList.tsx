@@ -1,6 +1,7 @@
 import { Box, Text, useApp, useInput } from "ink";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { ARROWS, SEQUENCE_LENGTH, advance, keyName } from "../secretSequence.js";
+import { siteLabel } from "../sites.js";
 import type { VaultEntry } from "../types.js";
 import { Action } from "./Action.js";
 import { ActionMenu, type MenuItem } from "./ActionMenu.js";
@@ -87,13 +88,15 @@ export function HomeList({
     windowSize(rows),
     fitRows(
       rows,
-      10 + wrappedLines(footer, columns && columns - 2) + (saved ? 1 : 0) + (notice ? 2 : 0),
+      8 + wrappedLines(footer, columns && columns - 2) + (saved ? 1 : 0) + (notice ? 2 : 0),
     ) ?? Infinity,
   );
   const { start, end } = visibleWindow(filtered.length, selected, size);
   const visible = filtered.slice(start, end);
   const status = listStatus(selected, filtered.length, start, end);
   const selectedEntry = filtered[selected];
+  // ponytail: fixed breakpoint; make it configurable only if someone asks.
+  const wide = (columns ?? 0) >= 100;
 
   const openMenu = () => {
     onFocus("vault");
@@ -229,60 +232,144 @@ export function HomeList({
         <Action label="Lock" variant="ghost" onClick={onLock} />
       </Box>
       {total === 0 ? (
-        <Text dimColor>No entries yet. Press a or click Add.</Text>
+        <Box flexGrow={1} justifyContent="center" alignItems="center">
+          <Text dimColor>
+            No entries yet. Press{" "}
+            <Text color={theme.accent} bold>
+              a
+            </Text>{" "}
+            or click Add.
+          </Text>
+        </Box>
       ) : (
-        <Box flexDirection="column">
-          <Field label="filter" active={filterActive}>
-            <TextInput
-              value={filter}
-              onChange={onFilterChange}
-              focus={filterActive}
-              onSubmit={() => onFocus("rows")}
-            />
-          </Field>
-          <Box flexDirection="column" marginTop={1}>
-            {filtered.length === 0 ? (
-              <Text dimColor>No matches.</Text>
-            ) : (
-              visible.map((entry, offset) => {
-                const index = start + offset;
-                const active = index === selected && listFocus === "rows";
-                const pinned = isPinned(entry);
-                return (
-                  <Box key={entry.id}>
-                    <Text
-                      color={active || pinned ? theme.accent : undefined}
-                      inverse={active}
-                      dimColor={!active && !pinned}
-                    >
-                      {pinned ? "* " : "  "}
-                    </Text>
-                    <RatingDot entry={entry} />
-                    <Clickable
-                      onClick={() => {
-                        onSelect(index);
-                        onFocus("rows");
-                        onOpen(entry);
-                      }}
-                    >
-                      <Text color={active ? theme.accent : undefined} inverse={active}>
-                        {active ? "› " : "  "}
-                        <Text dimColor={!active}>{TYPE_LABEL[entry.type].padEnd(4)} </Text>
-                        {entry.name}
+        <Box flexGrow={1}>
+          <Box flexDirection="column" width={wide ? "45%" : "100%"} flexShrink={0}>
+            <Field label="filter" active={filterActive}>
+              <TextInput
+                value={filter}
+                onChange={onFilterChange}
+                focus={filterActive}
+                onSubmit={() => onFocus("rows")}
+              />
+            </Field>
+            <Box flexDirection="column" marginTop={1}>
+              {filtered.length === 0 ? (
+                <Text dimColor>No matches.</Text>
+              ) : (
+                visible.map((entry, offset) => {
+                  const index = start + offset;
+                  const active = index === selected && listFocus === "rows";
+                  const pinned = isPinned(entry);
+                  return (
+                    <Box key={entry.id}>
+                      <Text
+                        color={active || pinned ? theme.accent : undefined}
+                        inverse={active}
+                        dimColor={!active && !pinned}
+                      >
+                        {pinned ? "★ " : "  "}
                       </Text>
-                    </Clickable>
-                  </Box>
-                );
-              })
-            )}
+                      <RatingDot entry={entry} />
+                      <Clickable
+                        onClick={() => {
+                          onSelect(index);
+                          onFocus("rows");
+                          onOpen(entry);
+                        }}
+                      >
+                        <Text color={active ? theme.accent : undefined} inverse={active}>
+                          {active ? "› " : "  "}
+                          <Text dimColor={!active}>{TYPE_LABEL[entry.type].padEnd(4)} </Text>
+                          {entry.name}
+                        </Text>
+                      </Clickable>
+                    </Box>
+                  );
+                })
+              )}
+            </Box>
           </Box>
+          {wide && selectedEntry ? <EntryPreview entry={selectedEntry} /> : null}
         </Box>
       )}
       {notice ? (
         <Box marginTop={1}>
-          <Text color={theme.danger}>{notice}</Text>
+          <Text color={theme.danger}>✗ {notice}</Text>
         </Box>
       ) : null}
     </Frame>
+  );
+}
+
+function PreviewLine({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Box>
+      <Box width={10} flexShrink={0}>
+        <Text color={theme.label}>{label}</Text>
+      </Box>
+      <Text wrap="truncate-end">{children}</Text>
+    </Box>
+  );
+}
+
+const HIDDEN = "••••••••";
+
+/** Right pane on wide terminals. Secrets stay masked; open the entry to reveal or copy. */
+function EntryPreview({ entry }: { entry: VaultEntry }) {
+  const attachments = entry.attachments?.length ?? 0;
+  return (
+    <Box
+      flexGrow={1}
+      flexDirection="column"
+      marginLeft={2}
+      paddingX={1}
+      borderStyle="round"
+      borderColor={theme.label}
+      overflow="hidden"
+    >
+      <Text color={theme.accent} bold wrap="truncate-end">
+        {entry.name}
+      </Text>
+      <Text dimColor wrap="truncate-end">
+        {TYPE_LABEL[entry.type]}
+        {entry.tags?.length ? `  ${entry.tags.map((tag) => `#${tag}`).join(" ")}` : ""}
+      </Text>
+      <Box flexDirection="column" marginTop={1}>
+        {entry.type === "password" ? (
+          <>
+            {entry.username ? <PreviewLine label="user">{entry.username}</PreviewLine> : null}
+            {entry.url ? <PreviewLine label="url">{entry.url}</PreviewLine> : null}
+            <PreviewLine label="password">{HIDDEN}</PreviewLine>
+            {entry.totp ? <PreviewLine label="2fa">on</PreviewLine> : null}
+          </>
+        ) : null}
+        {entry.type === "apiKey" ? (
+          <>
+            {entry.url ? <PreviewLine label="url">{entry.url}</PreviewLine> : null}
+            <PreviewLine label="key">{HIDDEN}</PreviewLine>
+          </>
+        ) : null}
+        {entry.type === "note" ? <PreviewLine label="body">{HIDDEN}</PreviewLine> : null}
+        {entry.type === "bookmark" ? (
+          <>
+            <PreviewLine label="site">{siteLabel(entry.site, entry.template)}</PreviewLine>
+            {entry.links.map((link, index) => (
+              <PreviewLine key={link + String(index)} label={index === 0 ? "links" : ""}>
+                {link}
+              </PreviewLine>
+            ))}
+          </>
+        ) : null}
+        {attachments ? <PreviewLine label="files">{attachments}</PreviewLine> : null}
+      </Box>
+      <Box marginTop={1}>
+        <Text dimColor>
+          <Text color={theme.accent} bold>
+            Enter
+          </Text>{" "}
+          open
+        </Text>
+      </Box>
+    </Box>
   );
 }

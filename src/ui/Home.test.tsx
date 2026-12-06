@@ -178,7 +178,7 @@ describe("Home", () => {
 
     rerender(<Home {...props} entries={[entries[0], { ...entries[1], pinned: true }]} />);
     finishPin();
-    await vi.waitFor(() => expect(frame()).toContain("*     note recovery codes"));
+    await vi.waitFor(() => expect(frame()).toContain("★     note recovery codes"));
     expect(frame()).toContain("● › pass github");
   });
 

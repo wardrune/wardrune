@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Box, Text, useInput } from "ink";
-import { Frame } from "./Frame.js";
+import { Busy, Frame } from "./Frame.js";
 import { Field, TextInput } from "./TextInput.js";
 import { theme } from "./theme.js";
 
@@ -117,12 +117,12 @@ export function ChangeMasterPassword({
       </Box>
       {error ? (
         <Box marginTop={1}>
-          <Text color={theme.danger}>{error}</Text>
+          <Text color={theme.danger}>✗ {error}</Text>
         </Box>
       ) : null}
       {busy ? (
         <Box marginTop={1}>
-          <Text dimColor>Re-sealing vault…</Text>
+          <Busy label="Re-sealing vault…" />
         </Box>
       ) : null}
     </Frame>

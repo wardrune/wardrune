@@ -55,7 +55,7 @@ export function HealthCheck({
   const [selected, setSelected] = useState(0);
   const { rows, columns } = useTerminalSize();
   const footer = "↑↓ move  Enter edit  Esc back  l lock";
-  const size = fitRows(rows, 9 + wrappedLines(footer, columns && columns - 2)) ?? issues.length;
+  const size = fitRows(rows, 7 + wrappedLines(footer, columns && columns - 2)) ?? issues.length;
   const { start, end } = visibleWindow(issues.length, selected, size);
 
   useInput((input, key) => {

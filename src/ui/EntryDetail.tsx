@@ -101,7 +101,7 @@ function PathPrompt({
       </Box>
       {error ? (
         <Box marginTop={1}>
-          <Text color={theme.danger}>{error}</Text>
+          <Text color={theme.danger}>✗ {error}</Text>
         </Box>
       ) : null}
     </Frame>
@@ -608,7 +608,7 @@ export function EntryDetail({
       ) : null}
       {notice ? (
         <Box marginTop={1}>
-          <Text color={theme.danger}>{notice}</Text>
+          <Text color={theme.danger}>✗ {notice}</Text>
         </Box>
       ) : null}
     </Frame>

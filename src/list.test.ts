@@ -157,8 +157,8 @@ describe("windowSize", () => {
 
   it("clamps between 5 and 20 using LIST_CHROME_ROWS", () => {
     expect(windowSize(10)).toBe(5);
-    expect(windowSize(14)).toBe(5);
-    expect(windowSize(19)).toBe(10);
+    expect(windowSize(12)).toBe(5);
+    expect(windowSize(17)).toBe(10);
     expect(windowSize(40)).toBe(20);
   });
 });

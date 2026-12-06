@@ -49,7 +49,7 @@ export function SecretGate({
   };
 
   return (
-    <Frame title="Unlock" footer="Enter unlock  Esc back">
+    <Frame centered title="Unlock" footer="Enter unlock  Esc back">
       <Field label={create && first !== null ? "confirm" : "password"} active>
         <TextInput
           value={value}
@@ -64,7 +64,7 @@ export function SecretGate({
       </Field>
       {mismatch ? (
         <Box marginTop={1}>
-          <Text color={theme.danger}>Passwords do not match</Text>
+          <Text color={theme.danger}>✗ Passwords do not match</Text>
         </Box>
       ) : null}
     </Frame>

@@ -20,7 +20,7 @@ import { formatTags, parseTags } from "../tags.js";
 import { parseTotp } from "../totp.js";
 import type { EntryFields, EntryType } from "../types.js";
 import { Action } from "./Action.js";
-import { Frame } from "./Frame.js";
+import { Busy, Frame } from "./Frame.js";
 import { fitRows, wrappedLines } from "./list.js";
 import { Field, TextInput } from "./TextInput.js";
 import { theme } from "./theme.js";
@@ -29,10 +29,10 @@ import { useTerminalSize } from "./useTerminalSize.js";
 const ENTRY_TYPES: EntryType[] = ["password", "apiKey", "note", "bookmark"];
 
 /**
- * Fixed rows around the form fields: brand, tagline, title (+gap), content gap, fields gap, rule.
+ * Fixed rows around the form fields: header, rule, content gap, fields gap, rule.
  * The footer, locked type line, other fields, hint, error and busy rows are added per render.
  */
-const FORM_CHROME_ROWS = 9;
+const FORM_CHROME_ROWS = 7;
 
 const TOTP_WARNING =
   "2FA codes here sit in the same vault as the password, so one leak gives away both. Use an authenticator app on your phone instead, especially for important accounts.";
@@ -370,7 +370,7 @@ export function AddEntry({
     <Frame title={title.replace(/\.$/, "")} footer={footer}>
       <Box gap={2}>
         {busy ? (
-          <Text dimColor>Saving…</Text>
+          <Busy label="Saving…" />
         ) : (
           <>
             <Action label="Save" onClick={() => void submit()} />
@@ -380,7 +380,7 @@ export function AddEntry({
       </Box>
       {error ? (
         <Box marginTop={1}>
-          <Text color={theme.danger}>{error}</Text>
+          <Text color={theme.danger}>✗ {error}</Text>
         </Box>
       ) : null}
       {lockType ? (
