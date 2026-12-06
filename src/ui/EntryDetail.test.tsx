@@ -174,3 +174,40 @@ describe("EntryDetail attachments", () => {
     expect(menu).toContain("Remove recovery.txt");
   });
 });
+
+describe("EntryDetail password history", () => {
+  it("masks previous passwords and copies one by number", async () => {
+    const entry: VaultEntry = {
+      id: "p",
+      createdAt: "2026-01-03T00:00:00.000Z",
+      type: "password",
+      name: "mail",
+      username: "me",
+      password: "current",
+      url: "",
+      passwordHistory: [{ password: "oldsecret", replacedAt: "2026-02-01T00:00:00.000Z" }],
+    };
+    const app = renderInTerminal(
+      <EntryDetail
+        entry={entry}
+        onBack={vi.fn()}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onLock={vi.fn()}
+      />,
+      100,
+      20,
+    );
+    unmount = app.unmount;
+    await tick();
+    expect(app.frame()).toContain("previous passwords");
+    expect(app.frame()).toContain("replaced 2026-02-01");
+    expect(app.frame()).not.toContain("oldsecret");
+    await press(app.stdin, "1");
+    expect(copyToClipboard).toHaveBeenCalledWith("oldsecret", expect.anything());
+    expect(app.frame()).toContain("copied previous password 1");
+    await press(app.stdin, "r");
+    expect(app.frame()).toContain("oldsecret");
+  });
+});

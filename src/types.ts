@@ -62,6 +62,14 @@ export type VaultEntry = EntryFields & {
   passwordChangedAt?: string;
   /** Omitted when the entry has none. */
   attachments?: Attachment[];
+  /** Password entries: replaced passwords, newest first, capped at `PASSWORD_HISTORY_LIMIT`. */
+  passwordHistory?: PasswordHistoryItem[];
+};
+
+export type PasswordHistoryItem = {
+  password: string;
+  /** When this password was replaced. */
+  replacedAt: string;
 };
 
 export type VaultPayload = {

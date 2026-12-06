@@ -8,7 +8,7 @@ import {
   writeClipboard,
 } from "../clipboard.js";
 import { openUrl } from "../opener.js";
-import { detailFields } from "../secrets.js";
+import { detailFields, displaySecret } from "../secrets.js";
 import { handleOf, linkUrl, siteLabel } from "../sites.js";
 import { parseTotp, totpCode } from "../totp.js";
 import { Action } from "./Action.js";
@@ -112,6 +112,34 @@ type FileMode =
   | { kind: "attach" }
   | { kind: "save"; attachment: Attachment }
   | { kind: "remove"; attachment: Attachment };
+
+/** Replaced passwords, masked like the current one; click or press the number to copy. */
+function PasswordHistory({
+  entry,
+  revealed,
+  onCopy,
+}: {
+  entry: VaultEntry;
+  revealed: boolean;
+  onCopy: (index: number) => void;
+}) {
+  const history = entry.passwordHistory ?? [];
+  if (history.length === 0) return null;
+  return (
+    <Box flexDirection="column" marginTop={1}>
+      <Text dimColor>previous passwords</Text>
+      {history.map((item, index) => (
+        <Clickable key={item.replacedAt + String(index)} onClick={() => onCopy(index)}>
+          <Box width={12}>
+            <Text dimColor> {index + 1}</Text>
+          </Box>
+          <Text>{displaySecret(item.password, revealed)}</Text>
+          <Text dimColor> · replaced {item.replacedAt.slice(0, 10)}</Text>
+        </Clickable>
+      ))}
+    </Box>
+  );
+}
 
 type BookmarkEntry = Extract<VaultEntry, { type: "bookmark" }>;
 
@@ -275,6 +303,11 @@ export function EntryDetail({
     await copyValue(label, value);
   };
 
+  const copyOld = async (index: number) => {
+    const item = entry.passwordHistory?.[index];
+    if (item) await copyValue(`previous password ${index + 1}`, item.password);
+  };
+
   const copyCode = async () => {
     if (totp) await copyValue("code", totpCode(totp).code);
   };
@@ -337,6 +370,11 @@ export function EntryDetail({
         void copySecret();
         return;
       }
+      const oldIndex = Number(input) - 1;
+      if (entry.passwordHistory?.[oldIndex]) {
+        void copyOld(oldIndex);
+        return;
+      }
       if (input === "t" && totp) {
         void copyCode();
         return;
@@ -372,12 +410,13 @@ export function EntryDetail({
   const { rows } = useTerminalSize();
   const linkViewport = useRef<DOMElement>(null);
   const { height: linkHeight } = useBoxMetrics(linkViewport);
+  const historyCount = entry.passwordHistory?.length ?? 0;
   const tail = `e edit  ${onSend ? "s send to iPhone  " : ""}Tab More  l lock  Esc back  q quit`;
   const footer = selecting
     ? "Esc end selection  l lock  q quit"
     : isBookmark
       ? `↑↓ select  Enter open  c copy link  ${tail}`
-      : `c copy (${CLIPBOARD_CLEAR_DELAY_MS / 1000}s)  ${totp ? "t copy code  " : ""}r ${revealLabel.toLowerCase()}  ${tail}`;
+      : `c copy (${CLIPBOARD_CLEAR_DELAY_MS / 1000}s)  ${totp ? "t copy code  " : ""}${historyCount ? `1-${historyCount} copy old  ` : ""}r ${revealLabel.toLowerCase()}  ${tail}`;
 
   const attachments = stored.attachments ?? [];
 
@@ -530,6 +569,13 @@ export function EntryDetail({
               />
             ))}
             {totp ? <TotpRow code={totpCode(totp)} /> : null}
+            <PasswordHistory
+              entry={entry}
+              revealed={revealed}
+              onCopy={(index) => {
+                void copyOld(index);
+              }}
+            />
           </>
         )}
       </Box>
