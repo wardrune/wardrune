@@ -117,12 +117,16 @@ struct WardruneApp: App {
             .foregroundStyle(.tint)
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
-            .onTapGesture(perform: lock)
-            .onLongPressGesture(minimumDuration: 3) {
-                path.removeAll()
-                receiving = false
-                vault.toggleSecret()
-            }
+            // Exclusive, so letting go after a completed hold never also counts as a tap.
+            .gesture(
+                LongPressGesture(minimumDuration: 3)
+                    .onEnded { _ in
+                        path.removeAll()
+                        receiving = false
+                        vault.toggleSecret()
+                    }
+                    .exclusively(before: TapGesture().onEnded(lock))
+            )
             .accessibilityLabel("Lock")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { lock() }
