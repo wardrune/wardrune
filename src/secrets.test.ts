@@ -100,6 +100,7 @@ describe("detail secret masking", () => {
 
     expect(displaySecret(PASSWORD, false)).toBe("•••••••");
     expect(displaySecret(PASSWORD, true)).toBe(PASSWORD);
+    expect(displaySecret("a\u001b]52;c;aGk=\u0007", true)).toBe("a\uFFFD]52;c;aGk=\uFFFD");
     expect(displaySecret("", false)).toBe("—");
     expect(displaySecret("", true)).toBe("—");
 

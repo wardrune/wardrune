@@ -271,6 +271,33 @@ export async function encryptPayload(
   };
 }
 
+/**
+ * Replace terminal control characters (C0 except tab/newline, DEL, C1) with U+FFFD.
+ * Ink drops most escape sequences itself but passes OSC 8 links, `\r` and `\b`,
+ * so imported text could fake a link or overwrite what the screen shows.
+ * CRLF and lone CR become newlines first, so Windows-made notes keep their lines.
+ */
+export function plainText(value: string): string {
+  return value.replace(/\r\n?/g, "\n").replace(/[^\P{Cc}\t\n]/gu, "\uFFFD");
+}
+
+/** Secrets stay byte-exact; they are cleaned only when shown (`displaySecret`). */
+const EXACT_FIELDS = new Set(["password", "key", "totp"]);
+
+/** Clean every top-level text field and string list (name, url, notes, links, tags…). */
+function cleanText<T extends object>(entry: T): T {
+  return Object.fromEntries(
+    Object.entries(entry).map(([field, value]) => {
+      if (EXACT_FIELDS.has(field)) return [field, value];
+      if (typeof value === "string") return [field, plainText(value)];
+      if (Array.isArray(value) && value.every((item) => typeof item === "string")) {
+        return [field, value.map(plainText)];
+      }
+      return [field, value];
+    }),
+  ) as T;
+}
+
 function asString(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
@@ -295,7 +322,7 @@ function attachmentsFromRaw(raw: unknown): Attachment[] {
     return [
       {
         id: asString(a.id) || crypto.randomUUID(),
-        name: a.name,
+        name: plainText(a.name),
         size: typeof a.size === "number" ? a.size : Buffer.from(a.data, "base64").length,
         addedAt: asString(a.addedAt),
         data: a.data,
@@ -307,7 +334,7 @@ function attachmentsFromRaw(raw: unknown): Attachment[] {
 function withMeta<T extends object>(entry: T, raw: Record<string, unknown>): T {
   const attachments = attachmentsFromRaw(raw.attachments);
   const base = attachments.length > 0 ? { ...entry, attachments } : entry;
-  return withPinAndTags(base, raw);
+  return cleanText(withPinAndTags(base, raw));
 }
 
 function withPinAndTags<T extends object>(entry: T, raw: Record<string, unknown>): T {
@@ -328,7 +355,7 @@ function withPinAndTags<T extends object>(entry: T, raw: Record<string, unknown>
 function withStoredTags(fields: EntryFields): EntryFields {
   const { tags: _tags, ...rest } = fields;
   const tags = parseTags((fields.tags ?? []).join(","));
-  return tags.length > 0 ? { ...rest, tags } : rest;
+  return cleanText(tags.length > 0 ? { ...rest, tags } : rest);
 }
 
 function preservePinned(entry: VaultEntry): Pick<VaultEntry, "pinned"> | Record<string, never> {
@@ -821,7 +848,7 @@ export async function readAttachment(srcPath: string): Promise<Attachment> {
   }
   return {
     id: crypto.randomUUID(),
-    name: path.basename(src),
+    name: plainText(path.basename(src)),
     size: bytes.length,
     addedAt: new Date().toISOString(),
     data: bytes.toString("base64"),

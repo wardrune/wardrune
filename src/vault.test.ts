@@ -43,6 +43,7 @@ import {
   getVaultPath,
   loadVault,
   normalizeEntry,
+  plainText,
   restoreVault,
   saveVault,
   setEntryPinned,
@@ -1034,5 +1035,43 @@ describe("atomic vault writes", () => {
     expect(await readFile(getVaultPath(), "utf8")).toBe(before);
     expect(await readdir(home)).toEqual(["vault.json"]);
     await expect(loadVault("master-key")).resolves.toBeDefined();
+  });
+});
+
+describe("terminal control characters in entry text", () => {
+  const link = "\u001b]8;;https://evil.example\u0007bank\u001b]8;;\u0007";
+  const session: VaultSession = { masterPassword: "m", salt: "s", payload: { entries: [] } };
+
+  it("plainText keeps tab and newline and replaces the rest", () => {
+    expect(plainText("a\tb\nc")).toBe("a\tb\nc");
+    expect(plainText("a\bc\u0007d\u009be")).toBe("a\uFFFDc\uFFFDd\uFFFDe");
+    expect(plainText("one\r\ntwo\rthree")).toBe("one\ntwo\nthree");
+  });
+
+  it("cleans loaded and imported entries but keeps secrets exact", () => {
+    const entry = normalizeEntry({
+      type: "password",
+      id: "1",
+      name: link,
+      username: "me\broot",
+      password: "p\u001bw",
+      notes: "line1\nline2\u0007",
+      url: "",
+      createdAt: "",
+      tags: ["t\u001b[2J"],
+      attachments: [{ id: "a", name: "x\u001b]0;t\u0007.txt", data: "", size: 0 }],
+    });
+    const text = JSON.stringify({ ...entry, password: "" });
+    expect(text).not.toMatch(/[^\P{Cc}\t\n]/u);
+    expect(entry.type === "password" && entry.password).toBe("p\u001bw");
+    expect(entry.type === "password" && entry.notes).toBe("line1\nline2\uFFFD");
+  });
+
+  it("cleans fields on add and edit", () => {
+    const added = addEntry(session, { type: "bookmark", name: link, site: "other", links: [link] });
+    const id = added.payload.entries[0].id;
+    const edited = updateEntry(added, id, { type: "note", name: "n\b", body: "b\u001b" });
+    expect(JSON.stringify(added.payload.entries)).not.toContain("\\u001b");
+    expect(edited.payload.entries[0]).toMatchObject({ name: "n\uFFFD", body: "b\uFFFD" });
   });
 });

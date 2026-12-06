@@ -1,4 +1,5 @@
 import { siteLabel } from "./sites.js";
+import { plainText } from "./vault.js";
 import type { VaultEntry } from "./types.js";
 
 export type DetailField = {
@@ -15,7 +16,7 @@ export function displaySecret(value: string, revealed: boolean): string {
   if (!value) {
     return "—";
   }
-  return revealed ? value : maskSecret(value);
+  return revealed ? plainText(value) : maskSecret(value);
 }
 
 export function detailFields(entry: VaultEntry, revealed: boolean): DetailField[] {
