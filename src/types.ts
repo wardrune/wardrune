@@ -42,6 +42,17 @@ export type EntryFields = (PasswordFields | ApiKeyFields | NoteFields | Bookmark
   tags?: string[];
 };
 
+/** A small file sealed inside the vault (recovery codes, SSH keys, licenses). */
+export type Attachment = {
+  id: string;
+  name: string;
+  /** Bytes before base64. */
+  size: number;
+  addedAt: string;
+  /** Base64 file content. */
+  data: string;
+};
+
 export type VaultEntry = EntryFields & {
   id: string;
   createdAt: string;
@@ -49,6 +60,8 @@ export type VaultEntry = EntryFields & {
   pinned?: boolean;
   /** Password entries: when the password last changed. Falls back to `createdAt`. */
   passwordChangedAt?: string;
+  /** Omitted when the entry has none. */
+  attachments?: Attachment[];
   /** Password entries: replaced passwords, newest first, capped at `PASSWORD_HISTORY_LIMIT`. */
   passwordHistory?: PasswordHistoryItem[];
 };
