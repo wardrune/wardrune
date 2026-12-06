@@ -50,6 +50,7 @@ import {
   updateEntry,
 } from "./vault.js";
 import { parseWardruneExport } from "./importers/wardrune.js";
+import { VaultController } from "./vaultController.js";
 
 describe("vault crypto", () => {
   it("encrypts and decrypts a payload with the same password", async () => {
@@ -1073,5 +1074,129 @@ describe("terminal control characters in entry text", () => {
     const edited = updateEntry(added, id, { type: "note", name: "n\b", body: "b\u001b" });
     expect(JSON.stringify(added.payload.entries)).not.toContain("\\u001b");
     expect(edited.payload.entries[0]).toMatchObject({ name: "n\uFFFD", body: "b\uFFFD" });
+  });
+});
+
+describe("vault format v2", () => {
+  let home: string;
+  let previousHome: string | undefined;
+
+  beforeEach(async () => {
+    previousHome = process.env.WARDRUNE_HOME;
+    home = await mkdtemp(path.join(os.tmpdir(), "wardrune-"));
+    process.env.WARDRUNE_HOME = home;
+  });
+
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    if (previousHome === undefined) {
+      delete process.env.WARDRUNE_HOME;
+    } else {
+      process.env.WARDRUNE_HOME = previousHome;
+    }
+    await rm(home, { recursive: true, force: true });
+  });
+
+  /** A v1 file as older releases wrote it: N=2^15, no params, no AAD. */
+  function v1Envelope(password: string, payload: unknown) {
+    const salt = crypto.randomBytes(16);
+    const iv = crypto.randomBytes(12);
+    const key = crypto.scryptSync(password, salt, 32, {
+      N: 32_768,
+      r: 8,
+      p: 1,
+      maxmem: 128 * 1024 * 1024,
+    });
+    const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+    const data = Buffer.concat([cipher.update(JSON.stringify(payload), "utf8"), cipher.final()]);
+    return {
+      version: 1 as const,
+      kdf: "scrypt" as const,
+      salt: salt.toString("base64"),
+      iv: iv.toString("base64"),
+      authTag: cipher.getAuthTag().toString("base64"),
+      data: data.toString("base64"),
+    };
+  }
+
+  const entry = {
+    id: "1",
+    type: "note" as const,
+    name: "n",
+    body: "b",
+    createdAt: "2026-01-01T00:00:00.000Z",
+  };
+
+  it("opens a v1 vault and upgrades it to v2 with N=2^17 on unlock", async () => {
+    vi.stubEnv("WARDRUNE_TEST_SCRYPT_N", "");
+    const v1 = v1Envelope("pw", { entries: [entry] });
+    await writeFile(getVaultPath(), JSON.stringify(v1));
+
+    const vault = new VaultController();
+    await vault.unlock("pw");
+    expect(vault.getSession()?.payload.entries).toEqual([entry]);
+
+    const upgraded = JSON.parse(await readFile(getVaultPath(), "utf8"));
+    expect(upgraded).toMatchObject({ version: 2, N: 131_072, r: 8, p: 1, salt: v1.salt });
+
+    // Later saves keep v2, and the file still opens with the same password.
+    vi.unstubAllEnvs(); // back to the fast test N; one 2^17 derive is enough
+    await vault.add({ type: "note", name: "m", body: "c" });
+    expect(JSON.parse(await readFile(getVaultPath(), "utf8")).version).toBe(2);
+    expect((await loadVault("pw")).payload.entries).toHaveLength(2);
+    vault.lock();
+  });
+
+  it("re-seals a v1 inner envelope as v2 when it is opened", async () => {
+    const outer = await encryptPayload(
+      { entries: [], secret: v1Envelope("inner", { entries: [entry] }) },
+      "pw",
+    );
+    await writeFile(getVaultPath(), JSON.stringify(outer));
+    const vault = new VaultController();
+    await vault.unlock("pw");
+    await vault.openSecret("inner");
+    expect(vault.getSecret()?.entries).toEqual([entry]);
+    const saved = JSON.parse(await readFile(getVaultPath(), "utf8"));
+    expect(saved.version).toBe(2);
+    expect((await loadVault("pw")).payload.secret?.version).toBe(2);
+    vault.lock();
+  });
+
+  it("round-trips a v2 vault", async () => {
+    const envelope = await encryptPayload({ entries: [entry] }, "pw");
+    expect(envelope).toMatchObject({ version: 2, r: 8, p: 1 });
+    expect(await decryptPayload(envelope, "pw")).toEqual({ entries: [entry] });
+  });
+
+  it("fails to open when N or the salt is tampered with", async () => {
+    const envelope = await encryptPayload({ entries: [] }, "pw");
+    if (envelope.version !== 2) throw new Error("expected v2");
+    await expect(decryptPayload({ ...envelope, N: envelope.N * 2 }, "pw")).rejects.toBeInstanceOf(
+      InvalidMasterPasswordError,
+    );
+    const salt = Buffer.from(envelope.salt, "base64");
+    salt[0] ^= 1;
+    await expect(
+      decryptPayload({ ...envelope, salt: salt.toString("base64") }, "pw"),
+    ).rejects.toBeInstanceOf(InvalidMasterPasswordError);
+  });
+
+  it("rejects absurd scrypt params as corrupt before deriving a key", async () => {
+    const envelope = await encryptPayload({ entries: [] }, "pw");
+    const scrypt = vi.spyOn(crypto, "scrypt");
+    for (const bad of [
+      { N: 2 ** 30 },
+      { N: 2 ** 20, r: 16 },
+      { N: 100_000 },
+      { r: 1000 },
+      { p: 0 },
+      { N: "16384" },
+    ]) {
+      await writeFile(getVaultPath(), JSON.stringify({ ...envelope, ...bad }));
+      await expect(loadVault("pw")).rejects.toBeInstanceOf(VaultCorruptError);
+    }
+    expect(scrypt).not.toHaveBeenCalled();
+    scrypt.mockRestore();
   });
 });

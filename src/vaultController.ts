@@ -106,8 +106,9 @@ export class VaultController {
       if (!passphrase) throw new InvalidMasterPasswordError();
       let session = this.#require(context);
       const entries = await readSecret(session.payload, passphrase);
-      if (!session.payload.secret) {
-        session = { ...session, payload: await sealSecret(session.payload, [], passphrase) };
+      // Create it the first time; re-seal a v1 one so it moves to the current format.
+      if (session.payload.secret?.version !== 2) {
+        session = { ...session, payload: await sealSecret(session.payload, entries, passphrase) };
         await this.#save(session);
       }
       context.secret = { passphrase, entries };
@@ -165,7 +166,10 @@ export class VaultController {
 
   unlock(masterPassword: string): Promise<void> {
     return this.#enqueue(async () => {
-      this.#open(await loadVault(masterPassword));
+      const { legacy, ...session } = await loadVault(masterPassword);
+      this.#open(session);
+      // ponytail: a failed upgrade leaves the v1 file as-is; the next unlock retries.
+      if (legacy) await this.#save(session).catch(() => undefined);
     });
   }
 

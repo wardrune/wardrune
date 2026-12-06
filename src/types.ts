@@ -78,14 +78,18 @@ export type VaultPayload = {
   secret?: VaultEnvelope;
 };
 
-export type VaultEnvelope = {
-  version: 1;
+type EnvelopeBody = {
   kdf: "scrypt";
   salt: string;
   iv: string;
   authTag: string;
   data: string;
 };
+
+/** v1: fixed scrypt params, no AAD (read only). v2: params stored and bound as GCM AAD. */
+export type VaultEnvelope =
+  | ({ version: 1 } & EnvelopeBody)
+  | ({ version: 2; N: number; r: number; p: number } & EnvelopeBody);
 
 export type VaultSession = {
   masterPassword: string;

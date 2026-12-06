@@ -24,10 +24,26 @@ import type {
 import { isSiteKey, parseTemplate } from "./sites.js";
 import { parseTags } from "./tags.js";
 
-const SCRYPT_N = 32_768;
-const SCRYPT_R = 8;
-const SCRYPT_P = 1;
-const SCRYPT_MAXMEM = 128 * 1024 * 1024;
+type KdfParams = { N: number; r: number; p: number };
+/** v1 envelopes carry no params: they were always these. */
+const V1_KDF: KdfParams = { N: 2 ** 15, r: 8, p: 1 };
+/** New saves (OWASP baseline). */
+const CURRENT_KDF: KdfParams = { N: 2 ** 17, r: 8, p: 1 };
+
+/** Vitest only: WARDRUNE_TEST_SCRYPT_N lowers N so the suite stays fast. Ignored elsewhere. */
+function currentKdf(): KdfParams {
+  if (!process.env.VITEST || !process.env.WARDRUNE_TEST_SCRYPT_N) return CURRENT_KDF;
+  const kdf = { ...CURRENT_KDF, N: Number(process.env.WARDRUNE_TEST_SCRYPT_N) };
+  return validKdf(kdf) ? kdf : CURRENT_KDF;
+}
+/** Caps checked before running scrypt, so a tampered file can't ask for gigabytes. */
+const MIN_LOG_N = 14;
+const MAX_LOG_N = 20;
+const MAX_R = 16;
+const MAX_P = 4;
+/** scrypt uses ~128*N*r bytes; refuse anything over this (4x the current params). */
+const MAX_KDF_MEM = 512 * 1024 * 1024;
+const KDF_MAXMEM_FLOOR = 256 * 1024 * 1024;
 const KEY_LENGTH = 32;
 const SALT_LENGTH = 16;
 const IV_LENGTH = 12;
@@ -218,7 +234,7 @@ function parseEnvelope(raw: string): VaultEnvelope {
   }
   const envelope = parsed as VaultEnvelope;
   if (
-    envelope.version !== 1 ||
+    (envelope.version !== 1 && !(envelope.version === 2 && validKdf(envelope))) ||
     envelope.kdf !== "scrypt" ||
     typeof envelope.salt !== "string" ||
     typeof envelope.iv !== "string" ||
@@ -230,13 +246,39 @@ function parseEnvelope(raw: string): VaultEnvelope {
   return envelope;
 }
 
-function deriveKey(password: string, salt: Buffer): Promise<Buffer> {
+function validKdf({ N, r, p }: KdfParams): boolean {
+  return (
+    Number.isInteger(N) &&
+    N >= 2 ** MIN_LOG_N &&
+    N <= 2 ** MAX_LOG_N &&
+    (N & (N - 1)) === 0 &&
+    Number.isInteger(r) &&
+    r >= 1 &&
+    r <= MAX_R &&
+    Number.isInteger(p) &&
+    p >= 1 &&
+    p <= MAX_P &&
+    128 * N * r <= MAX_KDF_MEM
+  );
+}
+
+function kdfOf(envelope: VaultEnvelope): KdfParams {
+  return envelope.version === 1 ? V1_KDF : { N: envelope.N, r: envelope.r, p: envelope.p };
+}
+
+/** Bound into GCM so a changed param or salt fails authentication. */
+function headerAad({ N, r, p }: KdfParams, saltBase64: string): Buffer {
+  return Buffer.from(`wardrune|2|scrypt|${N}|${r}|${p}|${saltBase64}`, "utf8");
+}
+
+function deriveKey(password: string, salt: Buffer, { N, r, p }: KdfParams): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     crypto.scrypt(
       password,
       salt,
       KEY_LENGTH,
-      { N: SCRYPT_N, r: SCRYPT_R, p: SCRYPT_P, maxmem: SCRYPT_MAXMEM },
+      // scrypt needs ~128*N*r bytes; double it for headroom.
+      { N, r, p, maxmem: Math.max(KDF_MAXMEM_FLOOR, 256 * N * r) },
       (err, key) => {
         if (err) {
           reject(err);
@@ -255,15 +297,18 @@ export async function encryptPayload(
 ): Promise<VaultEnvelope> {
   const salt = saltBase64 ? Buffer.from(saltBase64, "base64") : crypto.randomBytes(SALT_LENGTH);
   const iv = crypto.randomBytes(IV_LENGTH);
-  const key = await deriveKey(password, salt);
+  const kdf = currentKdf();
+  const key = await deriveKey(password, salt, kdf);
   const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+  cipher.setAAD(headerAad(kdf, salt.toString("base64")));
   const plaintext = Buffer.from(JSON.stringify(payload), "utf8");
   const data = Buffer.concat([cipher.update(plaintext), cipher.final()]);
   const authTag = cipher.getAuthTag();
 
   return {
-    version: 1,
+    version: 2,
     kdf: "scrypt",
+    ...kdf,
     salt: salt.toString("base64"),
     iv: iv.toString("base64"),
     authTag: authTag.toString("base64"),
@@ -521,19 +566,24 @@ export async function decryptPayload(
   envelope: VaultEnvelope,
   password: string,
 ): Promise<VaultPayload> {
-  if (envelope.version !== 1 || envelope.kdf !== "scrypt") {
+  if (
+    envelope.kdf !== "scrypt" ||
+    (envelope.version !== 1 && !(envelope.version === 2 && validKdf(envelope)))
+  ) {
     throw new VaultCorruptError();
   }
 
+  const kdf = kdfOf(envelope);
   const salt = Buffer.from(envelope.salt, "base64");
   const iv = Buffer.from(envelope.iv, "base64");
   const authTag = Buffer.from(envelope.authTag, "base64");
   const data = Buffer.from(envelope.data, "base64");
-  const key = await deriveKey(password, salt);
+  const key = await deriveKey(password, salt, kdf);
 
   let plaintext: Buffer;
   try {
     const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
+    if (envelope.version === 2) decipher.setAAD(headerAad(kdf, envelope.salt));
     decipher.setAuthTag(authTag);
     plaintext = Buffer.concat([decipher.update(data), decipher.final()]);
   } catch {
@@ -594,7 +644,10 @@ export async function createVault(masterPassword: string): Promise<VaultSession>
   };
 }
 
-export async function loadVault(masterPassword: string): Promise<VaultSession> {
+/** `legacy` is true for a v1 file: save it once to move it to v2. */
+export async function loadVault(
+  masterPassword: string,
+): Promise<VaultSession & { legacy: boolean }> {
   let raw: string;
   try {
     raw = await readFile(getVaultPath(), "utf8");
@@ -615,6 +668,7 @@ export async function loadVault(masterPassword: string): Promise<VaultSession> {
     masterPassword,
     salt: envelope.salt,
     payload,
+    legacy: envelope.version === 1,
   };
 }
 

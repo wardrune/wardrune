@@ -7,6 +7,10 @@ import { defineConfig } from "vitest/config";
 // still in flight then lands in the real ~/.wardrune vault. A run-wide temp home prevents that.
 export default defineConfig({
   test: {
-    env: { WARDRUNE_HOME: mkdtempSync(path.join(os.tmpdir(), "wardrune-test-")) },
+    env: {
+      WARDRUNE_HOME: mkdtempSync(path.join(os.tmpdir(), "wardrune-test-")),
+      // Production saves use N=2^17; the minimum allowed keeps the suite fast.
+      WARDRUNE_TEST_SCRYPT_N: String(2 ** 14),
+    },
   },
 });
