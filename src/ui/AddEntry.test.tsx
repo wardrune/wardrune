@@ -149,7 +149,11 @@ describe("AddEntry", () => {
     cleanup = unmount;
     await tick();
 
-    await type(stdin, TAB, "m", TAB, TAB, "s", TAB, TAB, TAB, TAB, "n", "o", "!", CTRL_S);
+    await type(stdin, TAB, "m", TAB, TAB, "s", TAB, TAB, TAB);
+    expect(lastFrame()).not.toContain("authenticator app");
+    await type(stdin, TAB);
+    expect(lastFrame()).toContain("authenticator app on your phone");
+    await type(stdin, "n", "o", "!", CTRL_S);
     expect(onSave).not.toHaveBeenCalled();
     expect(lastFrame()).toContain("TOTP must be a base32 secret");
 

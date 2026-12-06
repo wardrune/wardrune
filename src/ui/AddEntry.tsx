@@ -34,6 +34,9 @@ const ENTRY_TYPES: EntryType[] = ["password", "apiKey", "note", "bookmark"];
  */
 const FORM_CHROME_ROWS = 9;
 
+const TOTP_WARNING =
+  "2FA codes here sit in the same vault as the password, so one leak gives away both. Use an authenticator app on your phone instead, especially for important accounts.";
+
 const TYPE_LABEL: Record<EntryType, string> = {
   password: "password",
   apiKey: "api key",
@@ -350,10 +353,13 @@ export function AddEntry({
 
   // The multiline field (body / links) scrolls inside whatever rows the rest of the form leaves.
   const { columns, rows } = useTerminalSize();
+  const width = columns ? columns - 2 : undefined;
+  const totpWarning = type === "password" && (field === "totp" || Boolean(values.totp));
   const multilineRows = fitRows(
     rows,
     FORM_CHROME_ROWS +
-      wrappedLines(footer, columns ? columns - 2 : undefined) +
+      wrappedLines(footer, width) +
+      (totpWarning ? 1 + wrappedLines(TOTP_WARNING, width) : 0) +
       (lockType ? 2 : 0) +
       (fields.length - 1) +
       (type === "password" || type === "bookmark" ? 2 : 0) +
@@ -430,6 +436,11 @@ export function AddEntry({
       {type === "password" ? (
         <Box marginTop={1} gap={2}>
           <Action label="Generate" onClick={fillGeneratedPassword} />
+        </Box>
+      ) : null}
+      {totpWarning ? (
+        <Box marginTop={1}>
+          <Text color={theme.accent}>{TOTP_WARNING}</Text>
         </Box>
       ) : null}
       {type === "bookmark" ? (
