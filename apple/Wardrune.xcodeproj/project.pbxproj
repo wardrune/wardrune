@@ -59,6 +59,7 @@
 		C0000000000000000000001E /* KeyClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "KeyClient.swift"; sourceTree = "<group>"; };
 		C00000000000000000000021 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Assets.xcassets"; sourceTree = "<group>"; };
 		C0000000000000000000004D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000021 /* Assets.xcassets */; };
+		C000000000000000000000F0 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000021 /* Assets.xcassets */; };
 		C00000000000000000000020 /* Wardrune QR Display.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Wardrune QR Display.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		C000000000000000000000A1 /* CredentialProviderViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CredentialProviderViewController.swift"; sourceTree = "<group>"; };
 		C000000000000000000000A2 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
@@ -114,7 +115,7 @@
 				C00000000000000000000052 /* QRCode.swift in Sources */,
 				C00000000000000000000053 /* QRDisplayApp.swift in Sources */,
 			); runOnlyForDeploymentPostprocessing = 0; };
-		C00000000000000000000012 /* Wardrune QR Display Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		C00000000000000000000012 /* Wardrune QR Display Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (C000000000000000000000F0 /* Assets.xcassets in Resources */); runOnlyForDeploymentPostprocessing = 0; };
 		C00000000000000000000078 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {
 				CLANG_ENABLE_MODULES = "YES";
 				DEBUG_INFORMATION_FORMAT = "dwarf";
@@ -162,6 +163,7 @@
 			}; name = Release; };
 		C0000000000000000000000D /* Build configurations */ = {isa = XCConfigurationList; buildConfigurations = (C00000000000000000000082, C00000000000000000000083); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		C0000000000000000000008C /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "AppIcon";
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = "Manual";
 				CURRENT_PROJECT_VERSION = "1";
@@ -174,6 +176,7 @@
 				SDKROOT = "macosx";
 			}; name = Debug; };
 		C0000000000000000000008D /* Release */ = {isa = XCBuildConfiguration; buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "AppIcon";
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = "Manual";
 				CURRENT_PROJECT_VERSION = "1";
