@@ -49,6 +49,14 @@ export type VaultEntry = EntryFields & {
   pinned?: boolean;
   /** Password entries: when the password last changed. Falls back to `createdAt`. */
   passwordChangedAt?: string;
+  /** Password entries: replaced passwords, newest first, capped at `PASSWORD_HISTORY_LIMIT`. */
+  passwordHistory?: PasswordHistoryItem[];
+};
+
+export type PasswordHistoryItem = {
+  password: string;
+  /** When this password was replaced. */
+  replacedAt: string;
 };
 
 export type VaultPayload = {

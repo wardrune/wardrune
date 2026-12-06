@@ -273,18 +273,44 @@ function preservePinned(entry: VaultEntry): Pick<VaultEntry, "pinned"> | Record<
   return entry.pinned === true ? { pinned: true } : {};
 }
 
-/** Stamp a changed password; keep the old stamp otherwise. */
+export const PASSWORD_HISTORY_LIMIT = 5;
+
+/** Stamp a changed password and keep the old one in history; keep both as-is otherwise. */
 function passwordChange(
   current: VaultEntry,
   fields: EntryFields,
-): Pick<VaultEntry, "passwordChangedAt"> {
+): Pick<VaultEntry, "passwordChangedAt" | "passwordHistory"> {
   if (fields.type !== "password") {
     return {};
   }
+  const history = current.passwordHistory ?? [];
   if (current.type !== "password" || current.password !== fields.password) {
-    return { passwordChangedAt: new Date().toISOString() };
+    const now = new Date().toISOString();
+    const next =
+      current.type === "password" && current.password
+        ? [{ password: current.password, replacedAt: now }, ...history]
+        : history;
+    return {
+      passwordChangedAt: now,
+      ...(next.length > 0 ? { passwordHistory: next.slice(0, PASSWORD_HISTORY_LIMIT) } : {}),
+    };
   }
-  return current.passwordChangedAt ? { passwordChangedAt: current.passwordChangedAt } : {};
+  return {
+    ...(current.passwordChangedAt ? { passwordChangedAt: current.passwordChangedAt } : {}),
+    ...(history.length > 0 ? { passwordHistory: history } : {}),
+  };
+}
+
+function historyFromRaw(raw: unknown): Pick<VaultEntry, "passwordHistory"> {
+  if (!Array.isArray(raw)) {
+    return {};
+  }
+  const items = raw.flatMap((item) =>
+    item && typeof item.password === "string" && typeof item.replacedAt === "string"
+      ? [{ password: item.password, replacedAt: item.replacedAt }]
+      : [],
+  );
+  return items.length > 0 ? { passwordHistory: items.slice(0, PASSWORD_HISTORY_LIMIT) } : {};
 }
 
 /** Normalize legacy password-only entries and coerce typed fields. */
@@ -313,6 +339,7 @@ export function normalizeEntry(raw: unknown): VaultEntry {
         ...(typeof entry.passwordChangedAt === "string" && entry.passwordChangedAt
           ? { passwordChangedAt: entry.passwordChangedAt }
           : {}),
+        ...historyFromRaw(entry.passwordHistory),
       },
       entry,
     );

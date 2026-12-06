@@ -275,6 +275,60 @@ describe("normalizeEntry", () => {
   });
 });
 
+describe("password history", () => {
+  const base: VaultEntry = {
+    id: "p1",
+    type: "password",
+    name: "mail",
+    username: "me",
+    password: "pw0",
+    url: "",
+    createdAt: "2026-01-01T00:00:00.000Z",
+  };
+  const fields = (password: string) => ({
+    type: "password" as const,
+    name: "mail",
+    username: "me",
+    password,
+    url: "",
+  });
+
+  it("keeps the last 5 replaced passwords, newest first", () => {
+    let session: VaultSession = { masterPassword: "m", salt: "s", payload: { entries: [base] } };
+    for (let i = 1; i <= 7; i++) session = updateEntry(session, "p1", fields(`pw${i}`));
+    const entry = session.payload.entries[0];
+    expect(entry.passwordHistory?.map((item) => item.password)).toEqual([
+      "pw6",
+      "pw5",
+      "pw4",
+      "pw3",
+      "pw2",
+    ]);
+    expect(entry.passwordHistory?.[0].replacedAt).toBe(entry.passwordChangedAt);
+    // An edit that keeps the password keeps the history as-is.
+    const same = updateEntry(session, "p1", { ...fields("pw7"), username: "you" });
+    expect(same.payload.entries[0].passwordHistory).toEqual(entry.passwordHistory);
+  });
+
+  it("drops history when the entry stops being a password", () => {
+    const session: VaultSession = { masterPassword: "m", salt: "s", payload: { entries: [base] } };
+    const changed = updateEntry(session, "p1", fields("pw1"));
+    const note = updateEntry(changed, "p1", { type: "note", name: "mail", body: "b" });
+    expect(note.payload.entries[0].passwordHistory).toBeUndefined();
+  });
+
+  it("loads old vaults without history and keeps valid history items", () => {
+    expect(normalizeEntry(base).passwordHistory).toBeUndefined();
+    const raw = {
+      ...base,
+      passwordHistory: [{ password: "old", replacedAt: "2026-02-01T00:00:00.000Z" }, { bad: 1 }],
+    };
+    expect(normalizeEntry(raw).passwordHistory).toEqual([
+      { password: "old", replacedAt: "2026-02-01T00:00:00.000Z" },
+    ]);
+  });
+});
+
 describe("vault files", () => {
   let home: string;
   let previousHome: string | undefined;
