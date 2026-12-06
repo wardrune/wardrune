@@ -24,7 +24,7 @@ Copying needs a clipboard tool: `wl-clipboard` on Wayland (2.3+ so copied secret
 sudo pacman -S --needed nodejs npm wl-clipboard
 ```
 
-Bookmarks open in a private window in Chrome, Chromium or Brave, else in your default browser (`xdg-open`). To launch Wardrune from a key on Hyprland, add a line like this to `~/.config/hypr/bindings.conf`:
+Bookmarks open in a private window in Chrome, Chromium or Brave, else in your default browser (`xdg-open`). [Browser fill](#browser-fill) works in the same three browsers. To launch Wardrune from a key on Hyprland, add a line like this to `~/.config/hypr/bindings.conf`:
 
 ```
 bind = SUPER SHIFT, P, exec, uwsm app -- $terminal -e wardrune
@@ -54,6 +54,8 @@ wardrune restore [--force] <path>
 wardrune export [--force] <path> # plaintext Wardrune JSON
 wardrune import <path>          # unlock, preview, then confirm
 wardrune kit                    # print an emergency kit (no secrets)
+wardrune browser install        # let the browser extension fill logins (see below)
+wardrune browser uninstall      # remove the browser fill host
 ```
 
 `wardrune kit` prints a recovery sheet for family or estate use: where the vault and auto-backups live, how to restore, and a blank line to hand-write the master password. It reads no secrets and makes no network calls; redirect it to a file (`wardrune kit > kit.txt`) to print.
@@ -71,6 +73,19 @@ ulimit -c 0
 ```
 
 Add that line to `~/.zshrc` (or `~/.bashrc`) to make it stick. macOS keeps core dumps off by default; many Linux distributions do too, but check `ulimit -c`.
+
+## Browser fill
+
+Fill a login in Chrome, Chromium or Brave from the running, unlocked TUI (macOS and Linux). Local only: no server, no network, no clipboard.
+
+```bash
+npm run build
+wardrune browser install
+```
+
+Then load the repo's `extension/` folder in `chrome://extensions` (Developer mode, **Load unpacked**) and restart Wardrune. On a login page, click the Wardrune toolbar button (or press Ctrl+Shift+L). Switch to the terminal, check the site and the entry, and press `y`. Every fill needs that keypress. The page must match the entry's URL exactly (same scheme, host and port; a leading `www.` is ignored), so subdomains and lookalike sites never match. A locked vault fills nothing.
+
+The toolbar badge says why nothing was filled: `OFF` means Wardrune isn't running, `LOCK` locked, `NONE` no matching entry, `NO` denied, `BUSY` another request open, `TIME` no answer in 30 s, `FORM` no visible password field. Setup details and the security model: [docs/browser-fill.md](docs/browser-fill.md).
 
 ## Import entries
 
@@ -93,7 +108,7 @@ Items need a name (browser exports without one use the site's host) and either a
 
 ## In the TUI
 
-After setup or unlock: browse, search, and pin entries (pinned rows stay at the top of the home list), add/edit/delete, copy secrets (clipboard clears after 30s, or right away when you lock or quit), generate passwords on add/edit (length and charset), see a red/yellow/green strength dot on passwords, run a **Health check** from the **Vault** menu (reused, weak, or unchanged for over a year; names only, checked offline), backup, change the master password, or lock without quitting.
+After setup or unlock: browse, search, and pin entries (pinned rows stay at the top of the home list), add/edit/delete, copy secrets (clipboard clears after 30s, or right away when you lock or quit), approve browser fill requests, generate passwords on add/edit (length and charset), see a red/yellow/green strength dot on passwords, run a **Health check** from the **Vault** menu (reused, weak, or unchanged for over a year; names only, checked offline), backup, change the master password, or lock without quitting.
 
 On macOS, open a password entry and press `s` to send it to Wardrune on iPhone. Enter the iPhone’s receive code, then scan one QR. The transfer uses local Wi-Fi without internet. See the [iPhone setup and transfer guide](docs/iphone.md).
 

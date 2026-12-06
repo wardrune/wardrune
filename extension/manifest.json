@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "Wardrune Fill",
+  "version": "1.0.0",
+  "description": "Fill a login from the running Wardrune TUI. Local only: no network.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnblZI4yAiSkdlKeC5uDkupZXIguhuxquxCXffqKgx35PCMddvoLx7rxDJarUq4f1BOW+ge7IgHBzzPl9Tfu702Dd69a76LHK7+txSLG7hoSQzxYTZC4pjhwbGJjj2HJh+5Y0U6fpL33dzfay/UVXDoeRSA4ap3x/2lV4m0IGJ9zu2FEut9zjzFaICCI0tUX23tpEGQstmMrQOMCsL/betOkxFKwHwYD8R1q03aSl7O/HIYNNwUR7v371Sd8q8/wevwMiWyoup5+My/aAkXMwBORX8TEjQ+LlhMxfY176WVx+DYYzVuCJpfsLMISyvU40gUIO7V9QGAsfjAHk7bNQpQIDAQAB",
+  "minimum_chrome_version": "116",
+  "permissions": ["activeTab", "scripting", "nativeMessaging"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Fill login from Wardrune",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+L"
+      }
+    }
+  }
+}

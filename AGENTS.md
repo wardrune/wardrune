@@ -26,6 +26,7 @@ Needs an interactive TTY. Vault file lives at `$WARDRUNE_HOME/vault.json`, or `~
 - `src/cli.ts` — argv parsing (`node:util` `parseArgs`); `src/index.ts` runs CLI commands or the TUI
 - `src/idleLock.ts` — idle timeout ms (`WARDRUNE_IDLE_LOCK_MS`)
 - `src/autoBackup.ts` — daily copy of the encrypted vault file to `WARDRUNE_BACKUP_DIR`, pruned to `WARDRUNE_BACKUP_KEEP`; run by `VaultController` after each save, never fails the save
+- `src/fillMatch.ts`, `src/fillSocket.ts`, `src/nativeHost.ts`, `extension/` — browser fill (TIM-131): exact-origin match, the TUI's Unix socket + `FillBroker` (user approves each fill in `ui/FillPrompt`), and the Chromium-family native messaging relay (Chrome, Chromium, Brave). See `docs/browser-fill.md`. Never widen what crosses the pipe beyond one approved username + password
 - `src/types.ts` — vault and entry types
 - `src/sites.ts` — bookmark site presets; `linkUrl` turns a handle or URL line into an http(s) link
 - `src/opener.ts` — open an http(s) URL in a Chrome incognito window, falling back to the system browser (`OpenerUnavailableError`, `UnsafeUrlError`)

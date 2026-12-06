@@ -54,6 +54,17 @@ describe("parseCommand", () => {
     });
   });
 
+  it("parses browser install and uninstall", () => {
+    expect(parseCommand(["browser", "install"])).toEqual({ kind: "browser", action: "install" });
+    expect(parseCommand(["browser", "uninstall"])).toEqual({
+      kind: "browser",
+      action: "uninstall",
+    });
+    expect(parseCommand(["browser"])).toBeNull();
+    expect(parseCommand(["browser", "fill"])).toBeNull();
+    expect(parseCommand(["browser", "install", "--force"])).toBeNull();
+  });
+
   it("parses kit with no args", () => {
     expect(parseCommand(["kit"])).toEqual({ kind: "kit" });
   });

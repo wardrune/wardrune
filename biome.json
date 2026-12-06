@@ -9,6 +9,7 @@
       "biome.json",
       "AGENTS.md",
       "docs/**",
+      "extension/**",
       "!**/dist",
       "!**/node_modules"
     ],

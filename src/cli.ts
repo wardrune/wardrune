@@ -1,7 +1,7 @@
 import { parseArgs } from "node:util";
 
 export const USAGE =
-  "Usage: wardrune | wardrune backup [path] | wardrune restore [--force] <path> | wardrune import <path> | wardrune export [--force] <path> | wardrune kit\n" +
+  "Usage: wardrune | wardrune backup [path] | wardrune restore [--force] <path> | wardrune import <path> | wardrune export [--force] <path> | wardrune kit | wardrune browser install|uninstall\n" +
   "import and export ask for the master password without echo; for scripts they read one line from stdin. Never put it on a command line (shell history).\n";
 
 export type Command =
@@ -10,7 +10,8 @@ export type Command =
   | { kind: "backup"; dest: string | undefined }
   | { kind: "restore"; src: string; force: boolean }
   | { kind: "export"; dest: string; force: boolean }
-  | { kind: "kit" };
+  | { kind: "kit" }
+  | { kind: "browser"; action: "install" | "uninstall" };
 
 function parse(argv: string[]) {
   return parseArgs({
@@ -51,6 +52,12 @@ export function parseCommand(argv: string[]): Command | null {
   }
   if (command === "kit") {
     return !force && rest.length === 0 ? { kind: "kit" } : null;
+  }
+  if (command === "browser") {
+    const [action] = rest;
+    return !force && rest.length === 1 && (action === "install" || action === "uninstall")
+      ? { kind: "browser", action }
+      : null;
   }
   return null;
 }

@@ -6,7 +6,14 @@ import { render } from "ink";
 import { type Command, USAGE, parseCommand } from "./cli.js";
 import { clearClipboardNow } from "./clipboard.js";
 import { emergencyKit } from "./emergencyKit.js";
+import { startFillServer } from "./fillSocket.js";
 import { acquireInstanceLock } from "./instanceLock.js";
+import {
+  browserFillInstalled,
+  extensionDir,
+  installBrowserFill,
+  uninstallBrowserFill,
+} from "./nativeHost.js";
 import { App } from "./ui/App.js";
 import { disableMouseTracking, installMouseStdin } from "./ui/mouse.js";
 import { VaultController } from "./vaultController.js";
@@ -55,6 +62,19 @@ async function runCommand(cmd: Exclude<Command, { kind: "tui" }>): Promise<void>
 
   if (cmd.kind === "kit") {
     process.stdout.write(emergencyKit());
+    return;
+  }
+
+  if (cmd.kind === "browser") {
+    if (cmd.action === "uninstall") {
+      uninstallBrowserFill();
+      process.stdout.write("Browser fill removed.\n");
+      return;
+    }
+    for (const manifest of installBrowserFill()) process.stdout.write(`Wrote ${manifest}\n`);
+    process.stdout.write(
+      `Load ${extensionDir()} in chrome://extensions (Developer mode, Load unpacked), then restart wardrune.\n`,
+    );
     return;
   }
 
@@ -229,6 +249,11 @@ async function launchTui(): Promise<void> {
   });
 
   const vault = new VaultController();
+  // Off until `wardrune browser install`; only the instance-lock holder gets here.
+  // A socket that can't start (path too long, odd permissions) only turns fill off.
+  const closeFill = browserFillInstalled()
+    ? await startFillServer(vault.fill).catch(() => async () => {})
+    : async () => {};
   const app = render(createElement(App, { controller: vault }), {
     stdin,
     alternateScreen: true,
@@ -246,6 +271,7 @@ async function launchTui(): Promise<void> {
   } catch (err) {
     crash = err ?? new Error("Wardrune exited with an error");
   }
+  await closeFill();
   // Let an in-flight save finish before the process goes away.
   await vault.idle();
   await clearClipboardNow().catch(() => undefined);

@@ -5,6 +5,7 @@ import { render } from "ink-testing-library";
 import { expect, it, vi } from "vitest";
 import { VaultController } from "../vaultController.js";
 import { App } from "./App.js";
+import { FILL_ARM_MS } from "./FillPrompt.js";
 
 vi.mock("./mouse.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./mouse.js")>()),
@@ -105,6 +106,51 @@ it("shows a skipped auto-backup on the home list", async () => {
     await vi.waitFor(() => expect(app.lastFrame()).toContain("Auto-backup skipped"));
   } finally {
     app.unmount();
+    vi.unstubAllEnvs();
+    await rm(home, { force: true, recursive: true });
+  }
+});
+
+it("asks before filling a browser login and locks away a pending request", async () => {
+  const home = await mkdtemp(join(tmpdir(), "wardrune-app-"));
+  vi.stubEnv("WARDRUNE_HOME", home);
+  const vault = new VaultController({ clearClipboard: async () => {} });
+  let view: ReturnType<typeof render> | undefined;
+  try {
+    await vault.create("test-only");
+    const login = { type: "password", username: "me", password: "pw", url: "github.com" } as const;
+    await vault.add({ ...login, name: "GitHub" });
+    await vault.add({ ...login, name: "GitHub work", username: "work", password: "pw2" });
+    const app = render(<App controller={vault} />);
+    view = app;
+    await tick();
+
+    const reply = vault.fill.request("https://github.com/login");
+    await vi.waitFor(() => expect(app.lastFrame()).toContain("https://github.com"));
+    expect(app.lastFrame()).toContain("GitHub work");
+    expect(app.lastFrame()).not.toContain("pw2");
+    app.stdin.write("\u001B[B");
+    await tick();
+    // A key typed for the screen the prompt replaced must not approve it.
+    app.stdin.write("y");
+    await vi.waitFor(() => expect(app.lastFrame()).toContain("Prompt just opened"));
+    expect(vault.fill.getPending()).not.toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, FILL_ARM_MS));
+    app.stdin.write("y");
+    expect(await reply).toEqual({ ok: true, username: "work", password: "pw2" });
+    await vi.waitFor(() => expect(app.lastFrame()).toContain("Entries"));
+
+    const locked = vault.fill.request("https://github.com/");
+    await vi.waitFor(() => expect(app.lastFrame()).toContain("Browser fill"));
+    app.stdin.write("l");
+    expect(await locked).toEqual({ ok: false, reason: "locked" });
+    await vi.waitFor(() => expect(app.lastFrame()).toContain("Enter unlock"));
+    expect(await vault.fill.request("https://github.com/")).toEqual({
+      ok: false,
+      reason: "locked",
+    });
+  } finally {
+    view?.unmount();
     vi.unstubAllEnvs();
     await rm(home, { force: true, recursive: true });
   }

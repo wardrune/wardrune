@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { Setup } from "./Setup.js";
 import { Unlock } from "./Unlock.js";
 import { Home } from "./Home.js";
@@ -10,6 +10,7 @@ import { Restore } from "./Restore.js";
 import { ChangeMasterPassword } from "./ChangeMasterPassword.js";
 import { MoveIn } from "./MoveIn.js";
 import { SecretGate } from "./SecretGate.js";
+import { FillPrompt } from "./FillPrompt.js";
 import { enableMouseTracking, disableMouseTracking } from "./mouse.js";
 import { useIdleLock } from "./useIdleLock.js";
 import { useVaultController } from "./useVaultController.js";
@@ -32,6 +33,7 @@ type Screen =
 /** Routes between screens; the controller owns the session and every vault write. */
 export function App({ controller }: { controller?: VaultController }) {
   const [vault, session, secret] = useVaultController(controller);
+  const fillPrompt = useSyncExternalStore(vault.fill.subscribe, vault.fill.getPending);
   const [route, setRoute] = useState<{ screen: Screen; saved?: boolean }>({ screen: "home" });
   const { screen } = route;
   const show = (next: Screen) => setRoute({ screen: next });
@@ -98,6 +100,11 @@ export function App({ controller }: { controller?: VaultController }) {
         onRestore={onRestore}
       />
     );
+  }
+
+  // ponytail: replaces the open screen, so a half-typed form is dropped; keep it mounted if that bites.
+  if (fillPrompt) {
+    return <FillPrompt key={fillPrompt.origin} prompt={fillPrompt} onLock={lock} />;
   }
 
   if (screen === "add") {

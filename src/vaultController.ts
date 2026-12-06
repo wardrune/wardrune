@@ -7,6 +7,7 @@ import {
 } from "./importers/import.js";
 import { autoBackupConfig, runAutoBackup } from "./autoBackup.js";
 import { clearClipboardNow } from "./clipboard.js";
+import { FillBroker } from "./fillSocket.js";
 import { lockSession } from "./session.js";
 import type { EntryFields, VaultEntry, VaultSession } from "./types.js";
 import {
@@ -76,6 +77,8 @@ export class VaultController {
   readonly #clearClipboard: () => Promise<unknown>;
   readonly #now: () => Date;
   #backupNotice: string | null = null;
+  /** Browser fill requests; answered `locked` while there is no session. */
+  readonly fill = new FillBroker(() => this.#context.session?.payload.entries ?? null);
 
   constructor(deps: VaultControllerDeps = {}) {
     this.#clearClipboard = deps.clearClipboard ?? (() => clearClipboardNow());
@@ -329,6 +332,7 @@ export class VaultController {
   /** Drop the session, clear any pending copied secret, and return the screen to show. */
   lock(): "unlock" {
     const next = lockSession();
+    this.fill.cancel();
     const key = this.#context.session?.key;
     const factor = this.#context.session?.factor?.bytes;
     this.#zeroSecretKeyWhenIdle(this.#context.secret);
