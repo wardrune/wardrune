@@ -12,6 +12,7 @@ import {
   clearClipboardNow,
   clipboardCommands,
   copyToClipboard,
+  type MacPasteboard,
   secretFor,
   writeClipboard,
   type SpawnLike,
@@ -375,5 +376,93 @@ describe("clearClipboardNow", () => {
     expect(onCleared).not.toHaveBeenCalled();
 
     await expect(clearClipboardNow()).resolves.toBe(false);
+  });
+});
+
+describe("macOS concealed copy", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    cancelScheduledClipboardClear();
+    vi.useRealTimers();
+  });
+
+  function fakePasteboard(start = 10) {
+    let count = start;
+    const copied: string[] = [];
+    const pasteboard: MacPasteboard = {
+      copyConcealed: vi.fn(async (text: string) => {
+        copied.push(text);
+        count += 1;
+        return count;
+      }),
+      changeCount: vi.fn(async () => count),
+    };
+    return { pasteboard, copied, userCopies: () => (count += 1) };
+  }
+
+  it("copies through the concealed pasteboard and clears when nothing else was copied", async () => {
+    const writes: string[] = [];
+    const calls: SpawnCall[] = [];
+    const { pasteboard, copied } = fakePasteboard();
+    const onCleared = vi.fn();
+    await copyToClipboard("super-secret", {
+      platform: "darwin",
+      spawn: mockSpawn({ writes, calls }),
+      pasteboard,
+      onCleared,
+    });
+    expect(copied).toEqual(["super-secret"]);
+    expect(calls).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(CLIPBOARD_CLEAR_DELAY_MS);
+    expect(writes).toEqual([""]);
+    expect(onCleared).toHaveBeenCalledOnce();
+  });
+
+  it("leaves the clipboard alone when the user copied something since", async () => {
+    const writes: string[] = [];
+    const calls: SpawnCall[] = [];
+    const { pasteboard, userCopies } = fakePasteboard();
+    await copyToClipboard("super-secret", {
+      platform: "darwin",
+      spawn: mockSpawn({ writes, calls }),
+      pasteboard,
+    });
+    userCopies();
+    await expect(clearClipboardNow()).resolves.toBe(false);
+    expect(writes).toEqual([]);
+  });
+
+  it("still clears when the changeCount can't be read", async () => {
+    const writes: string[] = [];
+    const calls: SpawnCall[] = [];
+    const { pasteboard } = fakePasteboard();
+    vi.mocked(pasteboard.changeCount).mockRejectedValue(new Error("no osascript"));
+    await copyToClipboard("super-secret", {
+      platform: "darwin",
+      spawn: mockSpawn({ writes, calls }),
+      pasteboard,
+    });
+    await expect(clearClipboardNow()).resolves.toBe(true);
+    expect(writes).toEqual([""]);
+  });
+
+  it("falls back to pbcopy when the concealed copy fails", async () => {
+    const writes: string[] = [];
+    const calls: SpawnCall[] = [];
+    const { pasteboard } = fakePasteboard();
+    vi.mocked(pasteboard.copyConcealed).mockRejectedValue(new Error("no osascript"));
+    await copyToClipboard("super-secret", {
+      platform: "darwin",
+      spawn: mockSpawn({ writes, calls }),
+      pasteboard,
+    });
+    expect(writes).toEqual(["super-secret"]);
+    expect(calls).toEqual([{ command: "pbcopy", args: [] }]);
+    await expect(clearClipboardNow()).resolves.toBe(true);
+    expect(writes).toEqual(["super-secret", ""]);
   });
 });

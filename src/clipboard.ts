@@ -102,10 +102,67 @@ function writeToProcess(
   });
 }
 
+/** macOS pasteboard access for secrets; `changeCount` bumps on every pasteboard write. */
+export type MacPasteboard = {
+  /** Copy as Concealed + Transient, this Mac only; resolves to the new changeCount. */
+  copyConcealed(text: string): Promise<number>;
+  changeCount(): Promise<number>;
+};
+
 export type ClipboardWriteOptions = {
   platform?: NodeJS.Platform;
   spawn?: SpawnLike;
+  /** Defaults to osascript on macOS; null turns it off. */
+  pasteboard?: MacPasteboard | null;
 };
+
+// Concealed/Transient are the nspasteboard.org markers clipboard managers (Maccy, Raycast,
+// Alfred, Paste) skip; CurrentHostOnly keeps the item off Universal Clipboard.
+const COPY_CONCEALED_JXA = `ObjC.import("AppKit");
+const data = $.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile;
+const text = $.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding);
+const pb = $.NSPasteboard.generalPasteboard;
+pb.prepareForNewContentsWithOptions($.NSPasteboardContentsCurrentHostOnly);
+if (!pb.setStringForType(text, $.NSPasteboardTypeString)) throw new Error("copy failed");
+pb.setStringForType($(""), $("org.nspasteboard.ConcealedType"));
+pb.setStringForType($(""), $("org.nspasteboard.TransientType"));
+String(pb.changeCount);`;
+
+const CHANGE_COUNT_JXA = `ObjC.import("AppKit"); String($.NSPasteboard.generalPasteboard.changeCount);`;
+
+/** Run a JXA script with `input` on stdin (secrets never go in argv); resolve to its integer output. */
+function runJxa(script: string, input: string): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const child = spawn("osascript", ["-l", "JavaScript", "-e", script], {
+      stdio: ["pipe", "pipe", "ignore"],
+    });
+    let out = "";
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+      out += chunk;
+    });
+    child.once("error", reject);
+    child.stdin.once("error", reject);
+    child.once("close", (code) => {
+      const count = Number.parseInt(out.trim(), 10);
+      if (code === 0 && Number.isSafeInteger(count)) resolve(count);
+      else reject(new ClipboardUnavailableError());
+    });
+    child.stdin.end(input);
+  });
+}
+
+const osascriptPasteboard: MacPasteboard = {
+  copyConcealed: (text) => runJxa(COPY_CONCEALED_JXA, text),
+  changeCount: () => runJxa(CHANGE_COUNT_JXA, ""),
+};
+
+function macPasteboard(options: ClipboardWriteOptions): MacPasteboard | null {
+  if (options.pasteboard !== undefined) return options.pasteboard;
+  // ponytail: an injected spawn means a fake clipboard (tests); Linux/Windows get no markers yet.
+  if (options.spawn || (options.platform ?? process.platform) !== "darwin") return null;
+  return osascriptPasteboard;
+}
 
 export type ClipboardCopyOptions = ClipboardWriteOptions & {
   delayMs?: number;
@@ -118,6 +175,8 @@ export const CLIPBOARD_CLEAR_DELAY_MS = 30_000;
 
 let pendingClear: ReturnType<typeof setTimeout> | null = null;
 let pendingWriteOptions: ClipboardWriteOptions = {};
+/** macOS changeCount right after our secret copy; null when unknown. */
+let pendingChangeCount: number | null = null;
 let clearSeq = 0;
 
 export function cancelScheduledClipboardClear(): void {
@@ -131,13 +190,14 @@ export function scheduleClipboardClear(options: ClipboardCopyOptions = {}): void
   cancelScheduledClipboardClear();
   const seq = ++clearSeq;
   const delayMs = options.delayMs ?? CLIPBOARD_CLEAR_DELAY_MS;
-  pendingWriteOptions = { platform: options.platform, spawn: options.spawn };
+  pendingWriteOptions = {
+    platform: options.platform,
+    spawn: options.spawn,
+    pasteboard: options.pasteboard,
+  };
   pendingClear = setTimeout(() => {
     pendingClear = null;
-    void writeClipboard("", {
-      platform: options.platform,
-      spawn: options.spawn,
-    }).then(
+    void clearIfStillOurs(pendingWriteOptions).then(
       () => {
         if (seq === clearSeq) {
           options.onCleared?.();
@@ -165,7 +225,22 @@ export async function clearClipboardNow(options?: ClipboardWriteOptions): Promis
   cancelScheduledClipboardClear();
   // Invalidate the scheduled clear's callbacks; nobody should hear about it.
   clearSeq += 1;
-  await writeClipboard("", writeOptions);
+  return clearIfStillOurs(writeOptions);
+}
+
+/**
+ * Overwrite the clipboard unless macOS says it changed since our copy (the user copied
+ * something else, so our secret is already gone). An unreadable changeCount still clears.
+ */
+async function clearIfStillOurs(options: ClipboardWriteOptions): Promise<boolean> {
+  const expected = pendingChangeCount;
+  pendingChangeCount = null;
+  const mac = macPasteboard(options);
+  if (mac && expected !== null) {
+    const current = await mac.changeCount().catch(() => null);
+    if (current !== null && current !== expected) return false;
+  }
+  await writeClipboard("", options);
   return true;
 }
 
@@ -196,15 +271,22 @@ export async function writeClipboard(
   throw new ClipboardUnavailableError();
 }
 
-/** Write a secret, then overwrite the clipboard after a short delay. */
+/**
+ * Write a secret (on macOS: concealed from clipboard history and Universal Clipboard,
+ * falling back to pbcopy), then overwrite the clipboard after a short delay.
+ */
 export async function copyToClipboard(
   text: string,
   options: ClipboardCopyOptions = {},
 ): Promise<void> {
   cancelScheduledClipboardClear();
-  await writeClipboard(text, {
-    platform: options.platform,
-    spawn: options.spawn,
-  });
+  pendingChangeCount = null;
+  const mac = macPasteboard(options);
+  try {
+    if (!mac) throw new ClipboardUnavailableError();
+    pendingChangeCount = await mac.copyConcealed(text);
+  } catch {
+    await writeClipboard(text, { platform: options.platform, spawn: options.spawn });
+  }
   scheduleClipboardClear(options);
 }
