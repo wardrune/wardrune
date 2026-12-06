@@ -260,6 +260,20 @@ describe("Home", () => {
     expect(onChangeMaster).toHaveBeenCalledOnce();
   });
 
+  it("opens the health check from the Vault menu and edits a flagged entry", async () => {
+    const { stdin, frame, unmount } = renderHome();
+    cleanup = unmount;
+    await tick();
+    await type(stdin, TAB, ENTER, DOWN, DOWN, DOWN, DOWN, DOWN, ENTER);
+    expect(frame()).toContain("Health check");
+    expect(frame()).toContain("› github weak");
+    expect(frame()).not.toContain("hunter2");
+    await type(stdin, ENTER);
+    expect(frame()).toContain("Edit entry");
+    await type(stdin, ESC);
+    expect(frame()).toContain("› github weak");
+  });
+
   it("keeps every character when keys arrive before a re-render", async () => {
     const { stdin, frame, unmount } = renderHome();
     cleanup = unmount;

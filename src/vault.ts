@@ -273,6 +273,20 @@ function preservePinned(entry: VaultEntry): Pick<VaultEntry, "pinned"> | Record<
   return entry.pinned === true ? { pinned: true } : {};
 }
 
+/** Stamp a changed password; keep the old stamp otherwise. */
+function passwordChange(
+  current: VaultEntry,
+  fields: EntryFields,
+): Pick<VaultEntry, "passwordChangedAt"> {
+  if (fields.type !== "password") {
+    return {};
+  }
+  if (current.type !== "password" || current.password !== fields.password) {
+    return { passwordChangedAt: new Date().toISOString() };
+  }
+  return current.passwordChangedAt ? { passwordChangedAt: current.passwordChangedAt } : {};
+}
+
 /** Normalize legacy password-only entries and coerce typed fields. */
 export function normalizeEntry(raw: unknown): VaultEntry {
   if (!raw || typeof raw !== "object") {
@@ -296,6 +310,9 @@ export function normalizeEntry(raw: unknown): VaultEntry {
         url: asString(entry.url),
         ...(typeof entry.totp === "string" && entry.totp ? { totp: entry.totp } : {}),
         createdAt,
+        ...(typeof entry.passwordChangedAt === "string" && entry.passwordChangedAt
+          ? { passwordChangedAt: entry.passwordChangedAt }
+          : {}),
       },
       entry,
     );
@@ -644,6 +661,7 @@ export function updateEntry(session: VaultSession, id: string, fields: EntryFiel
     id: current.id,
     createdAt: current.createdAt,
     ...preservePinned(current),
+    ...passwordChange(current, fields),
   };
   return {
     ...session,

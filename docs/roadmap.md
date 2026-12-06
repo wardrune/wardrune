@@ -26,6 +26,7 @@ Setup, unlock, typed entries, edit/delete on Home, search, scroll, masked secret
 - [x] Auto-lock after idle — an unlocked TUI still holds the session until quit.
 - [x] Short README — user-facing usage at repo root (`README.md`); contributor notes stay in `AGENTS.md`.
 - [x] TOTP on password entries (TIM-46).
+- [x] Password health check — reused, weak, and old passwords from the Vault menu, offline (TIM-129).
 - [ ] Tags or folders — three entry types exist; there is no grouping once search is not enough.
 - [x] Import from files — Wardrune JSON and generic CSV, with preview in the TUI and CLI. Manager-specific formats can follow.
 

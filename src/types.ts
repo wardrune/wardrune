@@ -47,6 +47,8 @@ export type VaultEntry = EntryFields & {
   createdAt: string;
   /** When true, Home sorts this row above unpinned entries. */
   pinned?: boolean;
+  /** Password entries: when the password last changed. Falls back to `createdAt`. */
+  passwordChangedAt?: string;
 };
 
 export type VaultPayload = {

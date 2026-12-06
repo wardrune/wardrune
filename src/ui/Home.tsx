@@ -5,14 +5,16 @@ import type { MenuItem } from "./ActionMenu.js";
 import { AddEntry } from "./AddEntry.js";
 import { ConfirmDelete } from "./ConfirmDelete.js";
 import { EntryDetail } from "./EntryDetail.js";
+import { HealthCheck } from "./HealthCheck.js";
 import { HomeList, type ListFocus } from "./HomeList.js";
 import { SendToIPhone } from "./SendToIPhone.js";
 import { listedEntries } from "./list.js";
 
 type View =
   | { kind: "list" }
+  | { kind: "health" }
   | { kind: "detail"; id: string }
-  | { kind: "edit"; id: string }
+  | { kind: "edit"; id: string; from?: "health" }
   | { kind: "send"; id: string }
   | { kind: "convert"; id: string }
   | { kind: "confirm-delete"; id: string };
@@ -78,7 +80,9 @@ export function Home({
   const [notice, setNotice] = useState<string | null>(null);
 
   const focused =
-    view.kind === "list" ? null : (entries.find((entry) => entry.id === view.id) ?? null);
+    view.kind === "list" || view.kind === "health"
+      ? null
+      : (entries.find((entry) => entry.id === view.id) ?? null);
 
   const filtered = useMemo(() => listedEntries(entries, filter), [entries, filter]);
   const indexOf = (current: Selection | null) => {
@@ -121,11 +125,28 @@ export function Home({
         title={converting ? "Convert to bookmarks." : "Edit entry."}
         initial={converting ? bookmarkFromNote(focused) : focused}
         templates={customTemplates(entries)}
-        onCancel={() => show({ kind: "detail", id: focused.id })}
+        onCancel={() =>
+          show(
+            view.kind === "edit" && view.from
+              ? { kind: view.from }
+              : { kind: "detail", id: focused.id },
+          )
+        }
         onSave={async (fields) => {
           await onUpdate(focused.id, fields);
-          show({ kind: "list" });
+          show(view.kind === "edit" && view.from ? { kind: view.from } : { kind: "list" });
         }}
+      />
+    );
+  }
+
+  if (view.kind === "health") {
+    return (
+      <HealthCheck
+        entries={entries}
+        onEdit={(id) => show({ kind: "edit", id, from: "health" })}
+        onBack={() => show({ kind: "list" })}
+        onLock={onLock}
       />
     );
   }
@@ -204,6 +225,7 @@ export function Home({
       onImport={onImport}
       onRestore={onRestore}
       onChangeMaster={onChangeMaster}
+      onHealth={() => show({ kind: "health" })}
       onLock={onLock}
       onSecret={onSecret}
       menuItems={menuItems}

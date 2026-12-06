@@ -41,6 +41,7 @@ export function HomeList({
   onImport,
   onRestore,
   onChangeMaster,
+  onHealth,
   onLock,
   onSecret,
   menuItems,
@@ -66,6 +67,7 @@ export function HomeList({
   onImport: () => void;
   onRestore: () => void;
   onChangeMaster: () => void;
+  onHealth: () => void;
   onLock: () => void;
   onSecret?: () => void;
   /** Replaces the Vault menu's items. */
@@ -202,6 +204,7 @@ export function HomeList({
             { label: "Import entries", run: onImport },
             { label: "Export plaintext", run: onExport },
             { label: "Change master password", run: onChangeMaster },
+            { label: "Health check", run: onHealth },
           ]
         }
         onClose={() => setMenuOpen(false)}
