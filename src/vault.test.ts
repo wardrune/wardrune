@@ -18,6 +18,15 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     },
   };
 });
+vi.mock("./yubikey.js", async () => {
+  const { createHmac } = await import("node:crypto");
+  return {
+    challengeResponse: vi.fn(async (challenge: Buffer) =>
+      createHmac("sha1", "test-yubikey-secret").update(challenge).digest(),
+    ),
+  };
+});
+import { challengeResponse } from "./yubikey.js";
 import { generatePassword } from "./password.js";
 import type { VaultEntry, VaultSession } from "./types.js";
 import {
@@ -28,6 +37,7 @@ import {
   ExportReadError,
   ExportTargetError,
   InvalidMasterPasswordError,
+  KeyfileReadError,
   VaultAccessError,
   VaultCorruptError,
   VaultExistsError,
@@ -48,6 +58,7 @@ import {
   saveVault,
   setEntryPinned,
   updateEntry,
+  vaultFactors,
 } from "./vault.js";
 import { parseWardruneExport } from "./importers/wardrune.js";
 import { VaultController } from "./vaultController.js";
@@ -1218,5 +1229,104 @@ describe("vault format v2", () => {
     }
     expect(scrypt).not.toHaveBeenCalled();
     scrypt.mockRestore();
+  });
+});
+
+describe("second unlock factor", () => {
+  let home: string;
+  let keyfile: string;
+  let previousHome: string | undefined;
+
+  beforeEach(async () => {
+    previousHome = process.env.WARDRUNE_HOME;
+    home = await mkdtemp(path.join(os.tmpdir(), "wardrune-factor-"));
+    process.env.WARDRUNE_HOME = home;
+    keyfile = path.join(home, "usb.key");
+    await writeFile(keyfile, crypto.randomBytes(64));
+    vi.mocked(challengeResponse).mockClear();
+  });
+
+  afterEach(async () => {
+    if (previousHome === undefined) delete process.env.WARDRUNE_HOME;
+    else process.env.WARDRUNE_HOME = previousHome;
+    await rm(home, { recursive: true, force: true });
+  });
+
+  const envelope = async () => JSON.parse(await readFile(getVaultPath(), "utf8"));
+
+  it("keeps password-only vaults on v2 and ignores a keyfile they don't need", async () => {
+    await createVault("master");
+    expect((await envelope()).version).toBe(2);
+    expect(vaultFactors()).toEqual([]);
+    const loaded = await loadVault("master", { keyfile });
+    expect(loaded.factor).toBeUndefined();
+  });
+
+  it("adds a keyfile (v3), needs it to unlock, and drops it back to v2", async () => {
+    const created = await createVault("master");
+    const withKey = await changeMasterPassword(created, "master", "master", { keyfile });
+    const sealed = await envelope();
+    expect(sealed).toMatchObject({ version: 3, factors: ["keyfile"] });
+    expect(vaultFactors()).toEqual(["keyfile"]);
+
+    await expect(loadVault("master")).rejects.toBeInstanceOf(KeyfileReadError);
+    const other = path.join(home, "other.key");
+    await writeFile(other, "not the key");
+    await expect(loadVault("master", { keyfile: other })).rejects.toBeInstanceOf(
+      InvalidMasterPasswordError,
+    );
+    await expect(
+      loadVault("master", { keyfile: path.join(home, "missing.key") }),
+    ).rejects.toBeInstanceOf(KeyfileReadError);
+
+    // Saves keep the factor; password re-checks work without the keyfile.
+    await saveVault(addEntry(withKey, { type: "note", name: "n", body: "b" }));
+    expect((await envelope()).version).toBe(3);
+    const loaded = await loadVault("master", { keyfile });
+    expect(loaded.payload.entries).toHaveLength(1);
+    await expect(changeMasterPassword(loaded, "wrong", "x")).rejects.toBeInstanceOf(
+      InvalidMasterPasswordError,
+    );
+
+    await changeMasterPassword(loaded, "master", "master");
+    expect((await envelope()).version).toBe(2);
+    expect((await loadVault("master")).payload.entries).toHaveLength(1);
+  });
+
+  it("mixes in a YubiKey response for the salt, touched only on unlock and change", async () => {
+    const created = await createVault("master");
+    const both = await changeMasterPassword(created, "master", "master", {
+      keyfile,
+      yubikey: true,
+    });
+    expect(await envelope()).toMatchObject({ version: 3, factors: ["keyfile", "yubikey"] });
+    expect(challengeResponse).toHaveBeenCalledWith(Buffer.from(both.salt, "base64"));
+
+    await saveVault(addEntry(both, { type: "note", name: "n", body: "b" }));
+    expect(challengeResponse).toHaveBeenCalledTimes(1);
+
+    const loaded = await loadVault("master", { keyfile });
+    expect(loaded.factor?.names).toEqual(["keyfile", "yubikey"]);
+    expect(challengeResponse).toHaveBeenCalledTimes(2);
+
+    vi.mocked(challengeResponse).mockResolvedValueOnce(Buffer.alloc(20));
+    await expect(loadVault("master", { keyfile })).rejects.toBeInstanceOf(
+      InvalidMasterPasswordError,
+    );
+  });
+
+  it("fails authentication when the factor list is edited, and rejects odd lists", async () => {
+    const created = await createVault("master");
+    await changeMasterPassword(created, "master", "master", { keyfile, yubikey: true });
+    const sealed = await envelope();
+
+    await writeFile(getVaultPath(), JSON.stringify({ ...sealed, factors: ["keyfile"] }));
+    await expect(loadVault("master", { keyfile })).rejects.toBeInstanceOf(
+      InvalidMasterPasswordError,
+    );
+    for (const factors of [[], ["yubikey", "keyfile"], ["keyfile", "keyfile"], ["sms"]]) {
+      await writeFile(getVaultPath(), JSON.stringify({ ...sealed, factors }));
+      await expect(loadVault("master", { keyfile })).rejects.toBeInstanceOf(VaultCorruptError);
+    }
   });
 });

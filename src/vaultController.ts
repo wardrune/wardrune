@@ -20,6 +20,7 @@ import {
   createVault,
   deleteEntry,
   exportVault,
+  type FactorInput,
   loadVault,
   openSecret as readSecret,
   readAttachment,
@@ -176,9 +177,10 @@ export class VaultController {
     });
   }
 
-  unlock(masterPassword: string): Promise<void> {
+  /** `keyfile` is only read when the vault file says it needs one. */
+  unlock(masterPassword: string, options: { keyfile?: string } = {}): Promise<void> {
     return this.#enqueue(async () => {
-      const { legacy, ...session } = await loadVault(masterPassword);
+      const { legacy, ...session } = await loadVault(masterPassword, options);
       this.#open(session);
       // ponytail: a failed upgrade leaves the v1 file as-is; the next unlock retries.
       if (legacy) await this.#save(session).catch(() => undefined);
@@ -281,15 +283,21 @@ export class VaultController {
     });
   }
 
-  changeMaster(currentPassword: string, newPassword: string): Promise<void> {
+  /** `factors` is the full new set of second factors; empty means password only. */
+  changeMaster(
+    currentPassword: string,
+    newPassword: string,
+    factors: FactorInput = {},
+  ): Promise<void> {
     const context = this.#context;
     return this.#enqueue(async () => {
       const previous = this.#require(context);
-      const next = await changeMasterPassword(previous, currentPassword, newPassword);
+      const next = await changeMasterPassword(previous, currentPassword, newPassword, factors);
       await this.#autoBackup();
       this.#update(context, next);
       // Later tasks read the session when they run, so the old key has no users left.
       previous.key.fill(0);
+      previous.factor?.bytes.fill(0);
     });
   }
 
@@ -322,10 +330,12 @@ export class VaultController {
   lock(): "unlock" {
     const next = lockSession();
     const key = this.#context.session?.key;
+    const factor = this.#context.session?.factor?.bytes;
     this.#zeroSecretKeyWhenIdle(this.#context.secret);
     this.#context = { session: next.session, secret: null };
     // Writes queued before lock still save with this key, so zero it once they finish.
     if (key) void this.#queue.then(() => key.fill(0));
+    if (factor) void this.#queue.then(() => factor.fill(0));
     this.#notify();
     void this.#clearClipboard().catch(() => undefined);
     return next.screen;

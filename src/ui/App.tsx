@@ -14,7 +14,7 @@ import { enableMouseTracking, disableMouseTracking } from "./mouse.js";
 import { useIdleLock } from "./useIdleLock.js";
 import { useVaultController } from "./useVaultController.js";
 import { customTemplates } from "../sites.js";
-import { defaultBackupPath, defaultExportPath, vaultExists } from "../vault.js";
+import { defaultBackupPath, defaultExportPath, vaultExists, vaultFactors } from "../vault.js";
 import type { VaultController } from "../vaultController.js";
 
 type Screen =
@@ -82,8 +82,9 @@ export function App({ controller }: { controller?: VaultController }) {
     const onRestore = () => show("locked-restore");
     return vaultExists() ? (
       <Unlock
-        onUnlock={async (password) => {
-          await vault.unlock(password);
+        factors={vaultFactors()}
+        onUnlock={async (password, keyfile) => {
+          await vault.unlock(password, { keyfile: keyfile.trim() || undefined });
           returnHome();
         }}
         onRestore={onRestore}
@@ -154,9 +155,10 @@ export function App({ controller }: { controller?: VaultController }) {
   if (screen === "change-master") {
     return (
       <ChangeMasterPassword
+        factors={session.factor?.names}
         onCancel={cancel}
-        onSave={async (currentPassword, newPassword) => {
-          await vault.changeMaster(currentPassword, newPassword);
+        onSave={async (currentPassword, newPassword, factors) => {
+          await vault.changeMaster(currentPassword, newPassword, factors);
           returnHome();
         }}
       />

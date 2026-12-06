@@ -11,6 +11,7 @@ import { ExportExistsError, InvalidMasterPasswordError, backupVault, loadVault }
 import { SessionLockedError, VaultController } from "./vaultController.js";
 
 vi.mock("node:fs/promises", { spy: true });
+vi.mock("./yubikey.js", () => ({ challengeResponse: async () => Buffer.alloc(20, 7) }));
 
 const github: EntryFields = {
   type: "password",
@@ -64,6 +65,28 @@ describe("VaultController", () => {
     expect(vault.getSecret()).toBeNull();
 
     await vault.changeMaster("master", "master2");
+    await vault.openSecret("inner");
+    expect(vault.getSecret()?.entries.map((entry) => entry.name)).toEqual(["recovery"]);
+  });
+
+  it("unlocks with a keyfile and YubiKey, keeps the inner vault, zeroes factors on lock", async () => {
+    const keyfile = path.join(home, "usb.key");
+    await writeFile(keyfile, "keyfile bytes");
+    await vault.create("master");
+    await vault.openSecret("inner");
+    await vault.secretAdd(note);
+    await vault.changeMaster("master", "master", { keyfile, yubikey: true });
+    const factor = vault.getSession()?.factor;
+    expect(factor?.names).toEqual(["keyfile", "yubikey"]);
+
+    // Export re-checks the password with the held factor material: no keyfile needed.
+    await vault.exportEntries("master", path.join(home, "export.json"));
+
+    vault.lock();
+    await vault.idle();
+    expect(factor?.bytes.every((byte) => byte === 0)).toBe(true);
+    await expect(vault.unlock("master")).rejects.toBeInstanceOf(vaultIO.KeyfileReadError);
+    await vault.unlock("master", { keyfile });
     await vault.openSecret("inner");
     expect(vault.getSecret()?.entries.map((entry) => entry.name)).toEqual(["recovery"]);
   });

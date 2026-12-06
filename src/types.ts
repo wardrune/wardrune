@@ -86,10 +86,19 @@ type EnvelopeBody = {
   data: string;
 };
 
-/** v1: fixed scrypt params, no AAD (read only). v2: params stored and bound as GCM AAD. */
+/**
+ * v1: fixed scrypt params, no AAD (read only). v2: params stored and bound as GCM AAD.
+ * v3: v2 plus the second factors mixed into the key, also bound as AAD.
+ */
 export type VaultEnvelope =
   | ({ version: 1 } & EnvelopeBody)
-  | ({ version: 2; N: number; r: number; p: number } & EnvelopeBody);
+  | ({ version: 2; N: number; r: number; p: number } & EnvelopeBody)
+  | ({ version: 3; N: number; r: number; p: number; factors: Factor[] } & EnvelopeBody);
+
+export type Factor = "keyfile" | "yubikey";
+
+/** Second-factor material for the current salt (keyfile hash ‖ YubiKey response). Zeroed on lock. */
+export type SessionFactor = { names: Factor[]; bytes: Buffer };
 
 export type VaultSession = {
   /** scrypt-derived AES key for `salt` + `kdf`. Never the master password; zeroed on lock. */
@@ -97,4 +106,6 @@ export type VaultSession = {
   kdf: { N: number; r: number; p: number };
   salt: string;
   payload: VaultPayload;
+  /** Set while a second factor is on; lets password re-checks work without the keyfile or a tap. */
+  factor?: SessionFactor;
 };

@@ -39,7 +39,54 @@ it("ChangeMasterPassword refuses an 11-character new password and accepts 12", a
     expect(onSave).not.toHaveBeenCalled();
 
     await type(view, ["l", "\t", "l", "\r"]);
-    await vi.waitFor(() => expect(onSave).toHaveBeenCalledExactlyOnceWith("old", "abcdefghijkl"));
+    await vi.waitFor(() =>
+      expect(onSave).toHaveBeenCalledExactlyOnceWith("old", "abcdefghijkl", {
+        keyfile: undefined,
+        yubikey: false,
+      }),
+    );
+  } finally {
+    view.unmount();
+  }
+});
+
+it("ChangeMasterPassword passes a keyfile and YubiKey choice", async () => {
+  const onSave = vi.fn();
+  const view = render(<ChangeMasterPassword onCancel={vi.fn()} onSave={onSave} />);
+  try {
+    await tick();
+    const pass = "abcdefghijkl";
+    await type(view, ["old", "\t", pass, "\t", pass, "\t", "/usb/key", "\t", "y", "\r"]);
+    await vi.waitFor(() =>
+      expect(onSave).toHaveBeenCalledExactlyOnceWith("old", pass, {
+        keyfile: "/usb/key",
+        yubikey: true,
+      }),
+    );
+  } finally {
+    view.unmount();
+  }
+});
+
+it("ChangeMasterPassword won't drop a keyfile on a blank field; none removes it", async () => {
+  const onSave = vi.fn();
+  const view = render(
+    <ChangeMasterPassword onCancel={vi.fn()} onSave={onSave} factors={["keyfile"]} />,
+  );
+  try {
+    await tick();
+    const pass = "abcdefghijkl";
+    await type(view, ["old", "\t", pass, "\t", pass, "\r"]);
+    expect(view.lastFrame()).toContain("Enter the keyfile path");
+    expect(onSave).not.toHaveBeenCalled();
+
+    await type(view, ["none", "\r"]);
+    await vi.waitFor(() =>
+      expect(onSave).toHaveBeenCalledExactlyOnceWith("old", pass, {
+        keyfile: undefined,
+        yubikey: false,
+      }),
+    );
   } finally {
     view.unmount();
   }

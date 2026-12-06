@@ -9,13 +9,15 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import type {
   Attachment,
   EntryFields,
+  Factor,
+  SessionFactor,
   VaultEntry,
   VaultEnvelope,
   VaultPayload,
@@ -23,6 +25,7 @@ import type {
 } from "./types.js";
 import { isSiteKey, parseTemplate } from "./sites.js";
 import { parseTags } from "./tags.js";
+import { challengeResponse } from "./yubikey.js";
 
 type KdfParams = { N: number; r: number; p: number };
 /** v1 envelopes carry no params: they were always these. */
@@ -66,6 +69,13 @@ export class EntryNotFoundError extends Error {
   constructor() {
     super("Entry not found");
     this.name = "EntryNotFoundError";
+  }
+}
+
+export class KeyfileReadError extends Error {
+  constructor(message = "Could not read keyfile") {
+    super(message);
+    this.name = "KeyfileReadError";
   }
 }
 
@@ -234,7 +244,7 @@ function parseEnvelope(raw: string): VaultEnvelope {
   }
   const envelope = parsed as VaultEnvelope;
   if (
-    (envelope.version !== 1 && !(envelope.version === 2 && validKdf(envelope))) ||
+    !validVersion(envelope) ||
     envelope.kdf !== "scrypt" ||
     typeof envelope.salt !== "string" ||
     typeof envelope.iv !== "string" ||
@@ -244,6 +254,24 @@ function parseEnvelope(raw: string): VaultEnvelope {
     throw new VaultCorruptError();
   }
   return envelope;
+}
+
+/** v1, v2 (params bound), or v3 (v2 + second factors, written only while one is on). */
+function validVersion(envelope: VaultEnvelope): boolean {
+  if (envelope.version === 1) return true;
+  if (envelope.version === 2) return validKdf(envelope);
+  return envelope.version === 3 && validKdf(envelope) && validFactors(envelope.factors);
+}
+
+const FACTORS: Factor[] = ["keyfile", "yubikey"];
+
+/** Non-empty, known names, canonical order: one spelling per set, so the AAD is unique. */
+function validFactors(factors: unknown): boolean {
+  return (
+    Array.isArray(factors) &&
+    factors.length > 0 &&
+    JSON.stringify(factors) === JSON.stringify(FACTORS.filter((f) => factors.includes(f)))
+  );
 }
 
 function validKdf({ N, r, p }: KdfParams): boolean {
@@ -266,12 +294,87 @@ function kdfOf(envelope: VaultEnvelope): KdfParams {
   return envelope.version === 1 ? V1_KDF : { N: envelope.N, r: envelope.r, p: envelope.p };
 }
 
-/** Bound into GCM so a changed param or salt fails authentication. */
-function headerAad({ N, r, p }: KdfParams, saltBase64: string): Buffer {
-  return Buffer.from(`wardrune|2|scrypt|${N}|${r}|${p}|${saltBase64}`, "utf8");
+/** Bound into GCM so a changed param, salt or factor list fails authentication. */
+function headerAad({ N, r, p }: KdfParams, saltBase64: string, factors?: Factor[]): Buffer {
+  const head = `scrypt|${N}|${r}|${p}|${saltBase64}`;
+  return Buffer.from(
+    factors?.length ? `wardrune|3|${head}|${factors.join(",")}` : `wardrune|2|${head}`,
+    "utf8",
+  );
 }
 
-function deriveKey(password: string, salt: Buffer, { N, r, p }: KdfParams): Promise<Buffer> {
+/**
+ * Second factors, KeePassXC style: scrypt input becomes
+ * SHA-256(password) ‖ SHA-256(keyfile) ‖ HMAC-SHA1(salt) from the YubiKey.
+ * The YubiKey challenge is the salt, so it changes only on change-master.
+ */
+export type FactorInput = { keyfile?: string; yubikey?: boolean };
+
+async function resolveFactor(input: FactorInput, salt: Buffer): Promise<SessionFactor | undefined> {
+  const names: Factor[] = [];
+  const parts: Buffer[] = [];
+  if (input.keyfile) {
+    names.push("keyfile");
+    parts.push(
+      crypto
+        .createHash("sha256")
+        .update(await readKeyfile(input.keyfile))
+        .digest(),
+    );
+  }
+  if (input.yubikey) {
+    names.push("yubikey");
+    parts.push(await challengeResponse(salt));
+  }
+  return names.length ? { names, bytes: Buffer.concat(parts) } : undefined;
+}
+
+/** ponytail: raw bytes hashed; KeePassXC's XML/hex keyfile formats aren't parsed. */
+async function readKeyfile(keyfilePath: string): Promise<Buffer> {
+  let bytes: Buffer;
+  try {
+    bytes = await readFile(expandHomePath(keyfilePath));
+  } catch {
+    throw new KeyfileReadError();
+  }
+  if (bytes.length === 0) throw new KeyfileReadError("Keyfile is empty");
+  return bytes;
+}
+
+/** Second factors a vault file needs before it can open; [] when none or unreadable. */
+export function vaultFactors(): Factor[] {
+  try {
+    const envelope = parseEnvelope(readFileSync(getVaultPath(), "utf8"));
+    return envelope.version === 3 ? envelope.factors : [];
+  } catch {
+    return [];
+  }
+}
+
+/** scrypt over the password alone, or over the composite when a factor is on. */
+async function deriveMaster(
+  password: string,
+  factor: SessionFactor | undefined,
+  salt: Buffer,
+  kdf: KdfParams,
+): Promise<Buffer> {
+  if (!factor) return deriveKey(password, salt, kdf);
+  const input = Buffer.concat([
+    crypto.createHash("sha256").update(password, "utf8").digest(),
+    factor.bytes,
+  ]);
+  try {
+    return await deriveKey(input, salt, kdf);
+  } finally {
+    input.fill(0);
+  }
+}
+
+function deriveKey(
+  password: string | Buffer,
+  salt: Buffer,
+  { N, r, p }: KdfParams,
+): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     crypto.scrypt(
       password,
@@ -311,23 +414,24 @@ function sealWithKey(
   key: Buffer,
   kdf: KdfParams,
   salt: Buffer,
+  factors?: Factor[],
 ): VaultEnvelope {
   const iv = crypto.randomBytes(IV_LENGTH);
   const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
-  cipher.setAAD(headerAad(kdf, salt.toString("base64")));
+  cipher.setAAD(headerAad(kdf, salt.toString("base64"), factors));
   const plaintext = Buffer.from(JSON.stringify(payload), "utf8");
   const data = Buffer.concat([cipher.update(plaintext), cipher.final()]);
   const authTag = cipher.getAuthTag();
 
-  return {
-    version: 2,
-    kdf: "scrypt",
+  const body = {
+    kdf: "scrypt" as const,
     ...kdf,
     salt: salt.toString("base64"),
     iv: iv.toString("base64"),
     authTag: authTag.toString("base64"),
     data: data.toString("base64"),
   };
+  return factors?.length ? { version: 3, factors, ...body } : { version: 2, ...body };
 }
 
 /**
@@ -604,11 +708,9 @@ export async function decryptPayload(
 async function openEnvelope(
   envelope: VaultEnvelope,
   password: string,
+  factor?: SessionFactor,
 ): Promise<{ payload: VaultPayload; key: Buffer; kdf: KdfParams }> {
-  if (
-    envelope.kdf !== "scrypt" ||
-    (envelope.version !== 1 && !(envelope.version === 2 && validKdf(envelope)))
-  ) {
+  if (envelope.kdf !== "scrypt" || !validVersion(envelope)) {
     throw new VaultCorruptError();
   }
 
@@ -617,12 +719,15 @@ async function openEnvelope(
   const iv = Buffer.from(envelope.iv, "base64");
   const authTag = Buffer.from(envelope.authTag, "base64");
   const data = Buffer.from(envelope.data, "base64");
-  const key = await deriveKey(password, salt, kdf);
+  const key = await deriveMaster(password, factor, salt, kdf);
 
   let plaintext: Buffer;
   try {
     const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
-    if (envelope.version === 2) decipher.setAAD(headerAad(kdf, envelope.salt));
+    if (envelope.version !== 1) {
+      const factors = envelope.version === 3 ? envelope.factors : undefined;
+      decipher.setAAD(headerAad(kdf, envelope.salt, factors));
+    }
     decipher.setAuthTag(authTag);
     plaintext = Buffer.concat([decipher.update(data), decipher.final()]);
   } catch {
@@ -684,10 +789,13 @@ async function writeEnvelope(envelope: VaultEnvelope): Promise<void> {
  */
 async function newSessionKey(
   password: string,
-): Promise<Pick<VaultSession, "key" | "kdf" | "salt">> {
+  input: FactorInput = {},
+): Promise<Omit<VaultSession, "payload">> {
   const salt = crypto.randomBytes(SALT_LENGTH);
   const kdf = currentKdf();
-  return { key: await deriveKey(password, salt, kdf), kdf, salt: salt.toString("base64") };
+  const factor = await resolveFactor(input, salt);
+  const key = await deriveMaster(password, factor, salt, kdf);
+  return { key, kdf, salt: salt.toString("base64"), ...(factor ? { factor } : {}) };
 }
 
 export async function createVault(masterPassword: string): Promise<VaultSession> {
@@ -702,6 +810,7 @@ export async function createVault(masterPassword: string): Promise<VaultSession>
 /** `legacy` is true when the file's format or KDF params are older than current: save it once to upgrade. */
 export async function loadVault(
   masterPassword: string,
+  options: { keyfile?: string } = {},
 ): Promise<VaultSession & { legacy: boolean }> {
   let raw: string;
   try {
@@ -718,25 +827,48 @@ export async function loadVault(
   }
 
   const envelope = parseEnvelope(raw);
-  const opened = await openEnvelope(envelope, masterPassword);
+  const salt = Buffer.from(envelope.salt, "base64");
+  const needs = envelope.version === 3 ? envelope.factors : [];
+  if (needs.includes("keyfile") && !options.keyfile) {
+    throw new KeyfileReadError("This vault needs its keyfile");
+  }
+  const factor = await resolveFactor(
+    {
+      keyfile: needs.includes("keyfile") ? options.keyfile : undefined,
+      yubikey: needs.includes("yubikey"),
+    },
+    salt,
+  );
+  const withFactor = factor ? { factor } : {};
+  let opened: Awaited<ReturnType<typeof openEnvelope>>;
+  try {
+    opened = await openEnvelope(envelope, masterPassword, factor);
+  } catch (err) {
+    factor?.bytes.fill(0);
+    throw err;
+  }
   const kdf = currentKdf();
-  if (envelope.version === 2 && sameKdf(opened.kdf, kdf)) {
-    return { key: opened.key, kdf, salt: envelope.salt, payload: opened.payload, legacy: false };
+  if (envelope.version !== 1 && sameKdf(opened.kdf, kdf)) {
+    const { key, payload } = opened;
+    return { key, kdf, salt: envelope.salt, payload, ...withFactor, legacy: false };
   }
   // Older file: keep the salt, re-derive under current params for every later save.
   opened.key.fill(0);
-  const key = await deriveKey(masterPassword, Buffer.from(envelope.salt, "base64"), kdf);
-  return { key, kdf, salt: envelope.salt, payload: opened.payload, legacy: true };
+  const key = await deriveMaster(masterPassword, factor, salt, kdf);
+  return { key, kdf, salt: envelope.salt, payload: opened.payload, ...withFactor, legacy: true };
 }
 
 export async function saveVault(session: VaultSession): Promise<void> {
   const salt = Buffer.from(session.salt, "base64");
-  await writeEnvelope(sealWithKey(session.payload, session.key, session.kdf, salt));
+  await writeEnvelope(
+    sealWithKey(session.payload, session.key, session.kdf, salt, session.factor?.names),
+  );
 }
 
 /** Re-derive from what the user typed and compare keys in constant time. */
 async function assertCurrentPassword(session: VaultSession, password: string): Promise<void> {
-  const candidate = await deriveKey(password, Buffer.from(session.salt, "base64"), session.kdf);
+  const salt = Buffer.from(session.salt, "base64");
+  const candidate = await deriveMaster(password, session.factor, salt, session.kdf);
   try {
     if (!crypto.timingSafeEqual(candidate, session.key)) throw new InvalidMasterPasswordError();
   } finally {
@@ -744,22 +876,30 @@ async function assertCurrentPassword(session: VaultSession, password: string): P
   }
 }
 
-/** Re-seal the vault under a new master password (new salt; same envelope format). */
+/**
+ * Re-seal under a new master password and new salt. `factors` is the full new set:
+ * adding one writes v3, leaving it empty writes v2 (password only).
+ */
 export async function changeMasterPassword(
   session: VaultSession,
   currentPassword: string,
   newPassword: string,
+  factors: FactorInput = {},
 ): Promise<VaultSession> {
   if (!newPassword) {
     throw new Error("Master password cannot be empty");
   }
   await assertCurrentPassword(session, currentPassword);
 
-  const next: VaultSession = { ...(await newSessionKey(newPassword)), payload: session.payload };
+  const next: VaultSession = {
+    ...(await newSessionKey(newPassword, factors)),
+    payload: session.payload,
+  };
   try {
     await saveVault(next);
   } catch (err) {
     next.key.fill(0);
+    next.factor?.bytes.fill(0);
     throw err;
   }
   return next;

@@ -83,7 +83,7 @@ async function runImport(src: string): Promise<void> {
   const release = acquireInstanceLock();
   const vault = new VaultController();
   try {
-    await vault.unlock(await readMasterPassword());
+    await vault.unlock(await readMasterPassword(), { keyfile: process.env.WARDRUNE_KEYFILE });
     const preview = await vault.previewImport(src);
     process.stdout.write(`${importSummary(preview).join("\n")}\n`);
     if (!preview.total) return;
@@ -111,9 +111,12 @@ async function runExport(cmd: { dest: string; force: boolean }): Promise<void> {
   const release = acquireInstanceLock();
   try {
     const password = await readMasterPassword();
-    const session = await loadVault(password);
+    const session = await loadVault(password, { keyfile: process.env.WARDRUNE_KEYFILE });
     const written = await exportVault(session, password, cmd.dest, { force: cmd.force }).finally(
-      () => session.key.fill(0),
+      () => {
+        session.key.fill(0);
+        session.factor?.bytes.fill(0);
+      },
     );
     process.stdout.write(`Wrote plaintext export to ${written}\n`);
     process.stdout.write("This file contains every secret in plain text.\n");

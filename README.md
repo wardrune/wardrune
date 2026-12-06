@@ -27,6 +27,8 @@ Idle auto-lock defaults to 5 minutes; override with `WARDRUNE_IDLE_LOCK_MS` (mil
 
 Automatic backups: set `WARDRUNE_BACKUP_DIR` to a folder (for example a USB drive). After a save, at most once a day, Wardrune copies the encrypted vault there as `wardrune-auto-YYYY-MM-DD.json` (0600) and keeps the newest `WARDRUNE_BACKUP_KEEP` copies (default 7); other files in the folder are never touched. If the folder is missing, the save still succeeds and the home screen shows "Auto-backup skipped". Restore one with the Restore screen like any manual backup. No network.
 
+Second unlock factor (optional): on Change master password, give a keyfile path (for example on a USB stick) and/or type `y` to also need a YubiKey (HMAC-SHA1 challenge-response, slot 2, via [`ykman`](https://developers.yubico.com/yubikey-manager/)). Both are mixed into key derivation, KeePassXC style, so the vault can't be opened without them. To go back to password only, type `none` for the keyfile and clear the YubiKey field. Unlock asks for the keyfile path; `WARDRUNE_KEYFILE` prefills it and is used by the CLI commands. Lose the keyfile or YubiKey and the vault is gone: keep a copy. Offline only.
+
 ## CLI
 
 ```bash
