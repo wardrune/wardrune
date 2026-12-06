@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import * as fsIO from "node:fs/promises";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -162,7 +163,7 @@ describe("VaultController", () => {
     await expect(vault.changeMaster("nope", "next")).rejects.toBeInstanceOf(
       InvalidMasterPasswordError,
     );
-    expect(vault.getSession()?.masterPassword).toBe("master");
+    expect(vault.getSession()).not.toBeNull();
 
     await vault.changeMaster("master", "next");
     await expect(loadVault("master")).rejects.toBeInstanceOf(InvalidMasterPasswordError);
@@ -175,6 +176,41 @@ describe("VaultController", () => {
     expect(vault.getSession()).toBeNull();
     expect(clearClipboard).toHaveBeenCalledTimes(1);
     await expect(vault.add(github)).rejects.toBeInstanceOf(SessionLockedError);
+  });
+
+  it("keeps a derived key, not the master password, and saves without scrypt", async () => {
+    await vault.create("master");
+    const session = vault.getSession();
+    expect(session && "masterPassword" in session).toBe(false);
+    expect(JSON.stringify(session)).not.toContain('master"');
+    const scrypt = vi.spyOn(crypto, "scrypt");
+    try {
+      await vault.add(github);
+      expect(scrypt).not.toHaveBeenCalled();
+    } finally {
+      scrypt.mockRestore();
+    }
+    expect((await loadVault("master")).payload.entries).toHaveLength(1);
+  });
+
+  it("zeroes the key on lock only after a queued write has saved with it", async () => {
+    await vault.create("master");
+    const key = vault.getSession()?.key;
+    const pending = vault.add(github);
+    vault.lock();
+    await pending;
+    await vault.idle();
+    expect(key?.every((byte) => byte === 0)).toBe(true);
+    expect((await loadVault("master")).payload.entries.map((e) => e.name)).toEqual(["github"]);
+  });
+
+  it("zeroes the old key after change-master", async () => {
+    await vault.create("master");
+    const oldKey = vault.getSession()?.key;
+    await vault.changeMaster("master", "next-master");
+    expect(oldKey?.every((byte) => byte === 0)).toBe(true);
+    await vault.add(github);
+    expect((await loadVault("next-master")).payload.entries).toHaveLength(1);
   });
 
   it("a write that finishes after lock does not re-open the session", async () => {
@@ -194,7 +230,7 @@ describe("VaultController", () => {
       InvalidMasterPasswordError,
     );
     await expect(readFile(dest, "utf8")).rejects.toThrow();
-    expect(vault.getSession()?.masterPassword).toBe("master");
+    expect(vault.getSession()).not.toBeNull();
 
     const written = await vault.exportEntries("master", dest);
     expect(parseWardruneExport(await readFile(written, "utf8"))).toEqual(entries());

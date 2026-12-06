@@ -296,9 +296,23 @@ export async function encryptPayload(
   saltBase64?: string,
 ): Promise<VaultEnvelope> {
   const salt = saltBase64 ? Buffer.from(saltBase64, "base64") : crypto.randomBytes(SALT_LENGTH);
-  const iv = crypto.randomBytes(IV_LENGTH);
   const kdf = currentKdf();
   const key = await deriveKey(password, salt, kdf);
+  try {
+    return sealWithKey(payload, key, kdf, salt);
+  } finally {
+    key.fill(0);
+  }
+}
+
+/** Encrypt with an already-derived key: no scrypt, so saves stay fast. */
+function sealWithKey(
+  payload: VaultPayload,
+  key: Buffer,
+  kdf: KdfParams,
+  salt: Buffer,
+): VaultEnvelope {
+  const iv = crypto.randomBytes(IV_LENGTH);
   const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
   cipher.setAAD(headerAad(kdf, salt.toString("base64")));
   const plaintext = Buffer.from(JSON.stringify(payload), "utf8");
@@ -566,6 +580,16 @@ export async function decryptPayload(
   envelope: VaultEnvelope,
   password: string,
 ): Promise<VaultPayload> {
+  const { payload, key } = await openEnvelope(envelope, password);
+  key.fill(0);
+  return payload;
+}
+
+/** Decrypt and hand back the derived key; the caller owns (and zeroes) it. */
+async function openEnvelope(
+  envelope: VaultEnvelope,
+  password: string,
+): Promise<{ payload: VaultPayload; key: Buffer; kdf: KdfParams }> {
   if (
     envelope.kdf !== "scrypt" ||
     (envelope.version !== 1 && !(envelope.version === 2 && validKdf(envelope)))
@@ -587,17 +611,23 @@ export async function decryptPayload(
     decipher.setAuthTag(authTag);
     plaintext = Buffer.concat([decipher.update(data), decipher.final()]);
   } catch {
+    key.fill(0);
     throw new InvalidMasterPasswordError();
   }
 
   // Authenticated, so the password was right: anything wrong past here is damage.
-  let payload: unknown;
   try {
-    payload = JSON.parse(plaintext.toString("utf8"));
+    return { payload: normalizePayload(JSON.parse(plaintext.toString("utf8"))), key, kdf };
   } catch {
+    key.fill(0);
     throw new VaultCorruptError();
+  } finally {
+    plaintext.fill(0);
   }
-  return normalizePayload(payload);
+}
+
+function sameKdf(a: KdfParams, b: KdfParams): boolean {
+  return a.N === b.N && a.r === b.r && a.p === b.p;
 }
 
 /**
@@ -633,18 +663,28 @@ async function writeEnvelope(envelope: VaultEnvelope): Promise<void> {
   }
 }
 
-export async function createVault(masterPassword: string): Promise<VaultSession> {
-  const payload: VaultPayload = { entries: [] };
-  const envelope = await encryptPayload(payload, masterPassword);
-  await writeEnvelope(envelope);
-  return {
-    masterPassword,
-    salt: envelope.salt,
-    payload,
-  };
+/**
+ * Derive a session key for `password` under fresh salt and current params.
+ * ponytail: the typed password string itself can't be zeroed in JS; only the key can.
+ */
+async function newSessionKey(
+  password: string,
+): Promise<Pick<VaultSession, "key" | "kdf" | "salt">> {
+  const salt = crypto.randomBytes(SALT_LENGTH);
+  const kdf = currentKdf();
+  return { key: await deriveKey(password, salt, kdf), kdf, salt: salt.toString("base64") };
 }
 
-/** `legacy` is true for a v1 file: save it once to move it to v2. */
+export async function createVault(masterPassword: string): Promise<VaultSession> {
+  const session: VaultSession = {
+    ...(await newSessionKey(masterPassword)),
+    payload: { entries: [] },
+  };
+  await saveVault(session);
+  return session;
+}
+
+/** `legacy` is true when the file's format or KDF params are older than current: save it once to upgrade. */
 export async function loadVault(
   masterPassword: string,
 ): Promise<VaultSession & { legacy: boolean }> {
@@ -663,25 +703,29 @@ export async function loadVault(
   }
 
   const envelope = parseEnvelope(raw);
-  const payload = await decryptPayload(envelope, masterPassword);
-  return {
-    masterPassword,
-    salt: envelope.salt,
-    payload,
-    legacy: envelope.version === 1,
-  };
+  const opened = await openEnvelope(envelope, masterPassword);
+  const kdf = currentKdf();
+  if (envelope.version === 2 && sameKdf(opened.kdf, kdf)) {
+    return { key: opened.key, kdf, salt: envelope.salt, payload: opened.payload, legacy: false };
+  }
+  // Older file: keep the salt, re-derive under current params for every later save.
+  opened.key.fill(0);
+  const key = await deriveKey(masterPassword, Buffer.from(envelope.salt, "base64"), kdf);
+  return { key, kdf, salt: envelope.salt, payload: opened.payload, legacy: true };
 }
 
 export async function saveVault(session: VaultSession): Promise<void> {
-  const envelope = await encryptPayload(session.payload, session.masterPassword, session.salt);
-  await writeEnvelope(envelope);
+  const salt = Buffer.from(session.salt, "base64");
+  await writeEnvelope(sealWithKey(session.payload, session.key, session.kdf, salt));
 }
 
-function assertCurrentPassword(session: VaultSession, password: string): void {
-  const current = Buffer.from(password);
-  const expected = Buffer.from(session.masterPassword);
-  if (current.length !== expected.length || !crypto.timingSafeEqual(current, expected)) {
-    throw new InvalidMasterPasswordError();
+/** Re-derive from what the user typed and compare keys in constant time. */
+async function assertCurrentPassword(session: VaultSession, password: string): Promise<void> {
+  const candidate = await deriveKey(password, Buffer.from(session.salt, "base64"), session.kdf);
+  try {
+    if (!crypto.timingSafeEqual(candidate, session.key)) throw new InvalidMasterPasswordError();
+  } finally {
+    candidate.fill(0);
   }
 }
 
@@ -694,15 +738,16 @@ export async function changeMasterPassword(
   if (!newPassword) {
     throw new Error("Master password cannot be empty");
   }
-  assertCurrentPassword(session, currentPassword);
+  await assertCurrentPassword(session, currentPassword);
 
-  const envelope = await encryptPayload(session.payload, newPassword);
-  await writeEnvelope(envelope);
-  return {
-    masterPassword: newPassword,
-    salt: envelope.salt,
-    payload: session.payload,
-  };
+  const next: VaultSession = { ...(await newSessionKey(newPassword)), payload: session.payload };
+  try {
+    await saveVault(next);
+  } catch (err) {
+    next.key.fill(0);
+    throw err;
+  }
+  return next;
 }
 
 export async function backupVault(destPath: string): Promise<string> {
@@ -727,7 +772,7 @@ export async function exportVault(
   destPath: string,
   options: { force?: boolean } = {},
 ): Promise<string> {
-  assertCurrentPassword(session, masterPassword);
+  await assertCurrentPassword(session, masterPassword);
   if (!destPath.trim()) {
     throw new ExportWriteError();
   }

@@ -272,9 +272,12 @@ export class VaultController {
   changeMaster(currentPassword: string, newPassword: string): Promise<void> {
     const context = this.#context;
     return this.#enqueue(async () => {
-      const next = await changeMasterPassword(this.#require(context), currentPassword, newPassword);
+      const previous = this.#require(context);
+      const next = await changeMasterPassword(previous, currentPassword, newPassword);
       await this.#autoBackup();
       this.#update(context, next);
+      // Later tasks read the session when they run, so the old key has no users left.
+      previous.key.fill(0);
     });
   }
 
@@ -306,7 +309,10 @@ export class VaultController {
   /** Drop the session, clear any pending copied secret, and return the screen to show. */
   lock(): "unlock" {
     const next = lockSession();
+    const key = this.#context.session?.key;
     this.#context = { session: next.session, secret: null };
+    // Writes queued before lock still save with this key, so zero it once they finish.
+    if (key) void this.#queue.then(() => key.fill(0));
     this.#notify();
     void this.#clearClipboard().catch(() => undefined);
     return next.screen;

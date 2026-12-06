@@ -112,7 +112,9 @@ async function runExport(cmd: { dest: string; force: boolean }): Promise<void> {
   try {
     const password = await readMasterPassword();
     const session = await loadVault(password);
-    const written = await exportVault(session, password, cmd.dest, { force: cmd.force });
+    const written = await exportVault(session, password, cmd.dest, { force: cmd.force }).finally(
+      () => session.key.fill(0),
+    );
     process.stdout.write(`Wrote plaintext export to ${written}\n`);
     process.stdout.write("This file contains every secret in plain text.\n");
   } finally {

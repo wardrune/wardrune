@@ -256,7 +256,12 @@ describe("normalizeEntry", () => {
       createdAt: "2026-01-01T00:00:00.000Z",
       pinned: true,
     };
-    const session: VaultSession = { masterPassword: "m", salt: "s", payload: { entries: [note] } };
+    const session: VaultSession = {
+      key: Buffer.alloc(32),
+      kdf: { N: 16_384, r: 8, p: 1 },
+      salt: "s",
+      payload: { entries: [note] },
+    };
     const next = updateEntry(session, "n1", {
       type: "bookmark",
       name: "TikTok",
@@ -296,7 +301,12 @@ describe("password history", () => {
   });
 
   it("keeps the last 5 replaced passwords, newest first", () => {
-    let session: VaultSession = { masterPassword: "m", salt: "s", payload: { entries: [base] } };
+    let session: VaultSession = {
+      key: Buffer.alloc(32),
+      kdf: { N: 16_384, r: 8, p: 1 },
+      salt: "s",
+      payload: { entries: [base] },
+    };
     for (let i = 1; i <= 7; i++) session = updateEntry(session, "p1", fields(`pw${i}`));
     const entry = session.payload.entries[0];
     expect(entry.passwordHistory?.map((item) => item.password)).toEqual([
@@ -313,7 +323,12 @@ describe("password history", () => {
   });
 
   it("drops history when the entry stops being a password", () => {
-    const session: VaultSession = { masterPassword: "m", salt: "s", payload: { entries: [base] } };
+    const session: VaultSession = {
+      key: Buffer.alloc(32),
+      kdf: { N: 16_384, r: 8, p: 1 },
+      salt: "s",
+      payload: { entries: [base] },
+    };
     const changed = updateEntry(session, "p1", fields("pw1"));
     const note = updateEntry(changed, "p1", { type: "note", name: "mail", body: "b" });
     expect(note.payload.entries[0].passwordHistory).toBeUndefined();
@@ -455,7 +470,7 @@ describe("vault files", () => {
     const oldSalt = withEntry.salt;
 
     const changed = await changeMasterPassword(withEntry, "old-master", "new-master");
-    expect(changed.masterPassword).toBe("new-master");
+    expect(changed.key.equals(withEntry.key)).toBe(false);
     expect(changed.salt).not.toBe(oldSalt);
     expect(changed.payload.entries).toHaveLength(1);
     expect(changed.payload.entries[0]).toMatchObject({
@@ -1041,7 +1056,12 @@ describe("atomic vault writes", () => {
 
 describe("terminal control characters in entry text", () => {
   const link = "\u001b]8;;https://evil.example\u0007bank\u001b]8;;\u0007";
-  const session: VaultSession = { masterPassword: "m", salt: "s", payload: { entries: [] } };
+  const session: VaultSession = {
+    key: Buffer.alloc(32),
+    kdf: { N: 16_384, r: 8, p: 1 },
+    salt: "s",
+    payload: { entries: [] },
+  };
 
   it("plainText keeps tab and newline and replaces the rest", () => {
     expect(plainText("a\tb\nc")).toBe("a\tb\nc");

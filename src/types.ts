@@ -92,7 +92,9 @@ export type VaultEnvelope =
   | ({ version: 2; N: number; r: number; p: number } & EnvelopeBody);
 
 export type VaultSession = {
-  masterPassword: string;
+  /** scrypt-derived AES key for `salt` + `kdf`. Never the master password; zeroed on lock. */
+  key: Buffer;
+  kdf: { N: number; r: number; p: number };
   salt: string;
   payload: VaultPayload;
 };

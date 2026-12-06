@@ -73,7 +73,12 @@ describe("passwordHealth", () => {
 });
 
 describe("passwordChangedAt", () => {
-  const session = { masterPassword: "", salt: "", payload: { entries: [] } };
+  const session = {
+    key: Buffer.alloc(32),
+    kdf: { N: 16_384, r: 8, p: 1 },
+    salt: "",
+    payload: { entries: [] },
+  };
   const fields = { type: "password" as const, name: "x", username: "u", password: "one", url: "" };
 
   it("is stamped only when the password changes and survives a reload", () => {
