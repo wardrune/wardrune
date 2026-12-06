@@ -226,6 +226,7 @@ export function App({ controller }: { controller?: VaultController }) {
     <Home
       key="main"
       onSecret={() => show("secret-gate")}
+      backupNotice={vault.getBackupNotice()}
       entries={session.payload.entries}
       onAdd={() => show("add")}
       onBackup={() => show("backup")}

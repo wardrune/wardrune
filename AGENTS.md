@@ -13,7 +13,7 @@ Local encrypted password manager TUI (Ink + React). Node 22+. ESM (`"type": "mod
 - `npm run dev` — run the TUI
 - `npm start` — run the compiled binary
 
-Needs an interactive TTY. Vault file lives at `$WARDRUNE_HOME/vault.json`, or `~/.wardrune/vault.json` if unset. Tests should set `WARDRUNE_HOME` to a temp dir. Idle auto-lock defaults to 5 minutes; override with `WARDRUNE_IDLE_LOCK_MS`.
+Needs an interactive TTY. Vault file lives at `$WARDRUNE_HOME/vault.json`, or `~/.wardrune/vault.json` if unset. Tests should set `WARDRUNE_HOME` to a temp dir. Idle auto-lock defaults to 5 minutes; override with `WARDRUNE_IDLE_LOCK_MS`. Auto-backup: `WARDRUNE_BACKUP_DIR` (off when unset) and `WARDRUNE_BACKUP_KEEP` (default 7).
 
 ## Layout
 
@@ -24,6 +24,7 @@ Needs an interactive TTY. Vault file lives at `$WARDRUNE_HOME/vault.json`, or `~
 - `src/instanceLock.ts` — `wardrune.lock` in the vault dir; one process per vault
 - `src/cli.ts` — argv parsing (`node:util` `parseArgs`); `src/index.ts` runs CLI commands or the TUI
 - `src/idleLock.ts` — idle timeout ms (`WARDRUNE_IDLE_LOCK_MS`)
+- `src/autoBackup.ts` — daily copy of the encrypted vault file to `WARDRUNE_BACKUP_DIR`, pruned to `WARDRUNE_BACKUP_KEEP`; run by `VaultController` after each save, never fails the save
 - `src/types.ts` — vault and entry types
 - `src/sites.ts` — bookmark site presets; `linkUrl` turns a handle or URL line into an http(s) link
 - `src/opener.ts` — open an http(s) URL in a Chrome incognito window, falling back to the system browser (`OpenerUnavailableError`, `UnsafeUrlError`)

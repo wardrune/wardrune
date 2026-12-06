@@ -25,6 +25,8 @@ Only one wardrune process can open a vault at a time (`wardrune.lock` next to `v
 
 Idle auto-lock defaults to 5 minutes; override with `WARDRUNE_IDLE_LOCK_MS` (milliseconds).
 
+Automatic backups: set `WARDRUNE_BACKUP_DIR` to a folder (for example a USB drive). After a save, at most once a day, Wardrune copies the encrypted vault there as `wardrune-auto-YYYY-MM-DD.json` (0600) and keeps the newest `WARDRUNE_BACKUP_KEEP` copies (default 7); other files in the folder are never touched. If the folder is missing, the save still succeeds and the home screen shows "Auto-backup skipped". Restore one with the Restore screen like any manual backup. No network.
+
 ## CLI
 
 ```bash
