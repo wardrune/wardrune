@@ -26,6 +26,19 @@ struct PasswordPayload: Codable, Equatable, Sendable {
     }
 }
 
+/// A saved website as a URL Safari may open, like `asWebUrl` in src/sites.ts:
+/// http(s) only, and a bare domain gets `https://`. Any other scheme is nil and stays plain text.
+func websiteURL(_ text: String) -> URL? {
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    // ponytail: any `:` before the first `/` counts as a scheme, so a bare `host:8080` stays text; type `https://` for ports.
+    let hasScheme = trimmed.range(of: "^[^/]*:", options: .regularExpression) != nil
+    guard !trimmed.isEmpty, let url = URL(string: hasScheme ? trimmed : "https://" + trimmed),
+          ["http", "https"].contains(url.scheme?.lowercased()), url.host?.isEmpty == false else {
+        return nil
+    }
+    return url
+}
+
 extension PasswordPayload {
     /// Bookmarks carry no username, password or URL; those decode as empty.
     init(from decoder: Decoder) throws {

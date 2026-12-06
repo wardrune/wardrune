@@ -389,13 +389,19 @@ struct AccountFields: View {
     let username: String
     let url: String
     let tags: [String]
+    /// False on the receive preview: leaving the app locks it and drops the unsaved entry.
+    var opensWebsite = true
 
     var body: some View {
         if !username.isEmpty {
             FieldRow("Username", text: username)
             Hairline()
         }
-        if !url.isEmpty {
+        if opensWebsite, let link = websiteURL(url) {
+            Link(destination: link) { FieldRow("Website", text: url) }
+                .accessibilityHint("Opens in browser")
+            Hairline()
+        } else if !url.isEmpty {
             FieldRow("Website", text: url)
             Hairline()
         }

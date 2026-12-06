@@ -171,7 +171,7 @@ struct ReceiveView: View {
                     AccountFields(username: "", url: "", tags: preview.tags)
                     BookmarkLinks(links: links)
                 } else {
-                    AccountFields(username: preview.username, url: preview.url, tags: preview.tags)
+                    AccountFields(username: preview.username, url: preview.url, tags: preview.tags, opensWebsite: false)
                     HiddenPasswordRow()
                 }
             }
