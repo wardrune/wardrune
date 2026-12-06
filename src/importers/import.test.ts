@@ -122,6 +122,7 @@ describe("import parsing and preview", () => {
           password: "p",
           url: "",
           notes: "n",
+          totp: "JBSWY3DP",
           tags: ["work"],
           pinned: true,
         },
@@ -130,6 +131,7 @@ describe("import parsing and preview", () => {
         { type: "bookmark", name: "Link", site: "other", links: ["https://example.test"] },
         null,
         { type: "password", name: "Invalid", password: 42 },
+        { type: "password", name: "Bad TOTP", username: "", password: "p", url: "", totp: "nope!" },
       ]),
     );
     expect(parsed.items.map((item) => item.fields.type)).toEqual([
@@ -138,8 +140,11 @@ describe("import parsing and preview", () => {
       "note",
       "bookmark",
     ]);
-    expect(parsed.items[0]).toMatchObject({ pinned: true, fields: { notes: "n", tags: ["work"] } });
-    expect(parsed.skipped.map((item) => item.row)).toEqual([5, 6]);
+    expect(parsed.items[0]).toMatchObject({
+      pinned: true,
+      fields: { notes: "n", totp: "JBSWY3DP", tags: ["work"] },
+    });
+    expect(parsed.skipped.map((item) => item.row)).toEqual([5, 6, 7]);
   });
 
   it("flags existing and within-file duplicates while emitting only safe summary text", () => {
