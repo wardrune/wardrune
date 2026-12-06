@@ -10,6 +10,8 @@ struct ImportPreview: Equatable {
     let tags: [String]
     /// True when this login replaces a saved entry with the same name and username.
     let replaces: Bool
+    /// Bookmarks only; nil for a password.
+    var links: [URL]? = nil
 }
 
 /// How long the unlocked app may sit untouched in the foreground; matches the TUI's `src/idleLock.ts`.
@@ -51,7 +53,8 @@ final class MobileVault {
         session?.pending.map {
             ImportPreview(
                 name: $0.name, username: $0.username, url: $0.url, tags: $0.tags,
-                replaces: match(for: $0) != nil
+                replaces: match(for: $0) != nil,
+                links: $0.isBookmark ? $0.webLinks : nil
             )
         }
     }
@@ -61,6 +64,7 @@ final class MobileVault {
         vault?.entries.firstIndex {
             $0.fields.name == fields.name && $0.fields.username == fields.username
                 && ($0.fields.secret == true) == (fields.secret == true)
+                && $0.fields.isBookmark == fields.isBookmark
         }
     }
 

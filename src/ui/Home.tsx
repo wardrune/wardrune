@@ -177,7 +177,7 @@ export function Home({
     );
   }
 
-  if (view.kind === "send" && focused?.type === "password") {
+  if (view.kind === "send" && (focused?.type === "password" || focused?.type === "bookmark")) {
     return (
       <SendToIPhone
         entry={focused}
@@ -200,7 +200,8 @@ export function Home({
         onDelete={() => show({ kind: "confirm-delete", id: focused.id })}
         onTogglePin={() => togglePin(focused)}
         onSend={
-          process.platform === "darwin" && focused.type === "password"
+          process.platform === "darwin" &&
+          (focused.type === "password" || focused.type === "bookmark")
             ? () => show({ kind: "send", id: focused.id })
             : undefined
         }

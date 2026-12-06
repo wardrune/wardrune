@@ -1,16 +1,15 @@
 import { Text, useApp, useInput } from "ink";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { sendToIPhone } from "../qrHelper.js";
 import type { KeyReleaseResult } from "../qrListener.js";
-import { QrTransferError } from "../qrTransfer.js";
-import type { VaultEntry } from "../types.js";
+import { encodeEntry, QrTransferError, type SendableEntry } from "../qrTransfer.js";
 import { Action } from "./Action.js";
 import { Frame } from "./Frame.js";
 import { Field, TextInput } from "./TextInput.js";
 import { theme } from "./theme.js";
 
 const results: Record<KeyReleaseResult, string> = {
-  received: "iPhone read the QR. Tap Add on the phone to save the password.",
+  received: "iPhone read the QR. Tap Add on the phone to save it.",
   expired: "Transfer expired. Start a new receive session on iPhone.",
   "too-many-attempts": "Too many incorrect codes. Start a new receive session on iPhone.",
   closed: "The Mac QR window closed.",
@@ -22,7 +21,7 @@ export function SendToIPhone({
   onBack,
   onLock,
 }: {
-  entry: Extract<VaultEntry, { type: "password" }>;
+  entry: SendableEntry;
   secret?: boolean;
   onBack: () => void;
   onLock: () => void;
@@ -32,10 +31,20 @@ export function SendToIPhone({
   const [submittedCode, setSubmittedCode] = useState<string | null>(null);
   const [showingQR, setShowingQR] = useState(false);
   const [result, setResult] = useState<KeyReleaseResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setError] = useState<string | null>(null);
+  // Size check up front, so a bookmark with too many links fails before the code is typed.
+  const tooLarge = useMemo(() => {
+    try {
+      encodeEntry(entry, secret).fill(0);
+      return null;
+    } catch (err) {
+      return err instanceof QrTransferError ? err.message : "Could not prepare this entry.";
+    }
+  }, [entry, secret]);
+  const error = tooLarge ?? failure;
 
   const submit = () => {
-    if (submittedCode || code.length !== 8) return;
+    if (error || submittedCode || code.length !== 8) return;
     setSubmittedCode(code);
     setCode("");
   };
@@ -72,13 +81,11 @@ export function SendToIPhone({
         <Text>{results[result]}</Text>
       ) : submittedCode ? (
         <Text>
-          {showingQR
-            ? "On iPhone, tap Scan password and scan the Mac window."
-            : "Preparing the QR…"}
+          {showingQR ? "On iPhone, tap Scan QR and scan the Mac window." : "Preparing the QR…"}
         </Text>
       ) : (
         <>
-          <Text>Open Receive password on iPhone and enter its eight-digit code.</Text>
+          <Text>Open Receive on iPhone and enter its eight-digit code.</Text>
           <Field label="code" active>
             <TextInput
               value={code}

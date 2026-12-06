@@ -58,7 +58,7 @@ it("starts the transfer with a masked screen and cancels it on unmount", async (
     await vi.waitFor(() => expect(app.frame()).toContain("[ Show QR ]"));
     expect(app.frame()).not.toContain("01234567");
     app.stdin.write("\r");
-    await vi.waitFor(() => expect(app.frame()).toContain("tap Scan password"));
+    await vi.waitFor(() => expect(app.frame()).toContain("tap Scan QR"));
     expect(app.frame()).not.toContain(entry.password);
     expect(app.frame()).not.toContain(entry.username);
   } finally {
@@ -69,4 +69,33 @@ it("starts the transfer with a masked screen and cancels it on unmount", async (
   expect(sent).toBe(entry);
   expect(code).toBe("01234567");
   expect(signal.aborted).toBe(true);
+});
+
+it("rejects a bookmark with too many links before asking for the code", async () => {
+  const bookmark = {
+    id: "b",
+    createdAt: "",
+    type: "bookmark" as const,
+    name: "many",
+    site: "github" as const,
+    links: Array.from({ length: 30 }, (_, i) => `user${i}`),
+  };
+  const app = renderInTerminal(
+    <SendToIPhone entry={bookmark} onBack={vi.fn()} onLock={vi.fn()} />,
+    100,
+    30,
+  );
+  try {
+    await vi.waitFor(() => expect(app.frame()).toContain("too many links"));
+    expect(app.frame()).not.toContain("eight-digit code");
+    expect(sendToIPhone).not.toHaveBeenCalledWith(
+      bookmark,
+      expect.anything(),
+      expect.anything(),
+      expect.anything(),
+      expect.anything(),
+    );
+  } finally {
+    app.unmount();
+  }
 });

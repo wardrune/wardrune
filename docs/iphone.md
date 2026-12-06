@@ -1,6 +1,6 @@
 # Wardrune on iPhone
 
-Wardrune for iPhone receives one password at a time from the Mac TUI. Type the iPhone’s eight-digit receive code on the Mac, then scan a single QR with the iPhone. Both devices use the same local Wi-Fi network. The exchange runs directly between your devices, with no internet or backend service needed.
+Wardrune for iPhone receives one password or bookmark at a time from the Mac TUI. Type the iPhone’s eight-digit receive code on the Mac, then scan a single QR with the iPhone. Both devices use the same local Wi-Fi network. The exchange runs directly between your devices, with no internet or backend service needed.
 
 ## Install the companion apps
 
@@ -12,14 +12,18 @@ You'll need a Mac with macOS 14 or later, an iPhone with iOS 17 or later and a d
 
 ## Transfer a password
 
-1. On iPhone, unlock Wardrune and tap **Receive password**. An eight-digit code appears and the two-minute timer starts.
-2. In the unlocked Mac TUI, open the password and press `s` or select **Send to iPhone**. Type the eight digits and press Enter to show the password QR.
-3. On iPhone, tap **Scan password** and point the camera at that Mac window. The first transfer may request Camera and Local Network permissions. Review the login and tap **Add** before the timer expires.
+1. On iPhone, unlock Wardrune and tap **Receive from Mac**. An eight-digit code appears and the two-minute timer starts.
+2. In the unlocked Mac TUI, open the password or bookmark and press `s` or select **Send to iPhone**. Type the eight digits and press Enter to show the QR.
+3. On iPhone, tap **Scan QR** and point the camera at that Mac window. The first transfer may request Camera and Local Network permissions. Review the login and tap **Add** before the timer expires.
 4. Open the saved login on iPhone and tap **Copy password**. The clipboard item stays on the iPhone and expires after 30 seconds. You can also copy the username.
 
 Scan the QR directly from your Mac. The QR contains the encrypted login and the fingerprint of the Mac’s temporary TLS certificate. The Mac checks the eight-digit code inside that pinned TLS connection and releases the random decryption key once. Closing the Mac window or locking Wardrune ends that transfer. If the phone reports a connection error, check that both devices are on the same Wi-Fi network and that Wardrune has Local Network access in Settings.
 
 Wardrune preserves the name, username, password, URL, and tags. A transfer adds a new entry, and the total JSON size of those fields must fit within 512 UTF-8 bytes. Removing the iPhone passcode deletes the device-only vault key, so passwords saved to the iPhone vault become inaccessible.
+
+## Transfer a bookmark
+
+Bookmarks are links, not secrets, so they travel the same way and show unmasked in their own **Bookmarks** section on iPhone. The Mac resolves every handle to its http(s) URL before sending; tap a link on iPhone to open it in the browser. Bookmarks can't be edited on iPhone. One transfer holds 512 bytes, which caps the number of links: the Mac says so before asking for the code, so split a large bookmark to send it.
 
 ## Verify on a Mac and iPhone
 

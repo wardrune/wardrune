@@ -218,6 +218,40 @@ final class TransferTests: XCTestCase {
         XCTAssertEqual(saved.filter { $0.fields.secret != true }.map(\.fields), [changed, other, otherUser])
     }
 
+    @MainActor
+    func testBookmarkArrivesWithEveryLinkAndKeepsHTTPOnly() async throws {
+        var saved: [MobileEntry] = []
+        let model = MobileVault(load: emptyVault, fetchKey: { _, _ in sampleKey }) { entries, _ in
+            saved = entries
+        }
+        // The shape `encodeBookmark` in src/qrTransfer.ts sends.
+        let bookmark = Data(#"""
+        {"kind":"bookmark","name":"Friends","links":["https://github.com/octo","https://x.com/a?b=1","javascript:alert(1)"],"tags":["fun"]}
+        """#.utf8)
+        await model.unlock()
+        XCTAssertTrue(model.startReceive())
+        await model.scan(try makeOffer(bookmark))
+        let preview = try XCTUnwrap(model.preview)
+        XCTAssertEqual(preview.links?.map(\.absoluteString), ["https://github.com/octo", "https://x.com/a?b=1"])
+        XCTAssertTrue(model.save())
+        let fields = try XCTUnwrap(saved.first?.fields)
+        XCTAssertTrue(fields.isBookmark)
+        XCTAssertEqual(fields.password, "")
+        XCTAssertEqual(fields.webLinks.count, 2)
+
+        // A password with the same name and no username is not the bookmark's match.
+        let login = PasswordPayload(name: "Friends", username: "", password: "p", url: "", tags: [])
+        XCTAssertTrue(model.startReceive())
+        await model.scan(try makeOffer(login))
+        XCTAssertNil(try XCTUnwrap(model.preview).links)
+        XCTAssertEqual(model.preview?.replaces, false)
+
+        let unknown = Data(#"{"kind":"card","name":"n","tags":[]}"#.utf8)
+        XCTAssertTrue(model.startReceive())
+        await model.scan(try makeOffer(unknown))
+        XCTAssertNil(model.preview)
+    }
+
     func testEncryptedVaultRoundTripAndWrongKey() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -243,13 +277,17 @@ private let emptyVault: @Sendable () throws -> UnlockedVault = {
 }
 
 private func makeOffer(_ fields: PasswordPayload = sampleFields) throws -> String {
+    try makeOffer(JSONEncoder().encode(fields))
+}
+
+private func makeOffer(_ payload: Data) throws -> String {
     let expiry = TransferWire.milliseconds(.now) + 120_000
     let token = TransferWire.encode(Data(repeating: 2, count: 16))
     let hosts = TransferWire.encode(Data([192, 168, 0, 10]))
     let fingerprint = TransferWire.encode(Data(repeating: 3, count: 32))
     let header = "WRQR2.\(token).\(expiry).12345.\(hosts).\(fingerprint)"
     let packet = try XCTUnwrap(AES.GCM.seal(
-        JSONEncoder().encode(fields), using: SymmetricKey(data: sampleKey),
+        payload, using: SymmetricKey(data: sampleKey),
         authenticating: Data(header.utf8)
     ).combined)
     return "\(header).\(TransferWire.encode(packet))"

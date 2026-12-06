@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { connect } from "node:tls";
 import { afterEach, describe, expect, it } from "vitest";
 import { openKeyRelease } from "./qrListener.js";
-import { encodePassword, sealPassword } from "./qrTransfer.js";
+import { BOOKMARK_TOO_LARGE, encodeBookmark, encodePassword, sealPassword } from "./qrTransfer.js";
 import type { PasswordFields } from "./types.js";
 
 const fixture = JSON.parse(
@@ -80,6 +80,26 @@ describe("one-scan password QR", () => {
     };
     expect(JSON.parse(encodePassword(fields).toString())).not.toHaveProperty("secret");
     expect(JSON.parse(encodePassword(fields, { secret: true }).toString()).secret).toBe(true);
+  });
+
+  it("sends a bookmark as resolved http(s) links, dropping lines with nothing to open", () => {
+    const bookmark = {
+      type: "bookmark" as const,
+      name: "Friends",
+      site: "github" as const,
+      links: ["@octo", "https://x.com/a?b=1", " "],
+      tags: ["fun"],
+    };
+    expect(JSON.parse(encodeBookmark(bookmark).toString())).toEqual({
+      kind: "bookmark",
+      name: "Friends",
+      links: ["https://github.com/octo", "https://x.com/a?b=1"],
+      tags: ["fun"],
+    });
+    expect(JSON.parse(encodeBookmark(bookmark, { secret: true }).toString()).secret).toBe(true);
+    expect(() =>
+      encodeBookmark({ ...bookmark, links: Array.from({ length: 30 }, (_, i) => `user${i}`) }),
+    ).toThrow(BOOKMARK_TOO_LARGE);
   });
 
   it("counts UTF-8 bytes and accepts the exact payload limit", () => {

@@ -140,7 +140,7 @@ struct WardruneApp: App {
                             .frame(width: 44, height: 44)
                             .background(Theme.accent, in: .rect(cornerRadius: 12))
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Receive password")
+                            Text("Receive from Mac")
                                 .font(.headline)
                                 .foregroundStyle(.primary)
                             Text("Scan it from Wardrune on your Mac")
@@ -159,7 +159,7 @@ struct WardruneApp: App {
                 }
             }
             Section {
-                if vault.entries.isEmpty {
+                if passwordEntries.isEmpty {
                     VStack(spacing: 10) {
                         RuneMark(size: 28, color: Theme.label.opacity(0.5))
                         Text("Passwords you receive from your Mac appear here.")
@@ -171,41 +171,58 @@ struct WardruneApp: App {
                     .padding(.vertical, 24)
                     .listRowBackground(Theme.surface)
                 }
-                ForEach(vault.entries.reversed()) { entry in
-                    NavigationLink(value: entry.id) {
-                        HStack(spacing: 12) {
-                            Monogram(name: entry.fields.name)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(entry.fields.name)
-                                    .font(.body.weight(.medium))
-                                    .lineLimit(1)
-                                if !entry.fields.username.isEmpty {
-                                    Text(entry.fields.username)
-                                        .font(.subheadline)
-                                        .foregroundStyle(Theme.label)
-                                        .lineLimit(1)
-                                }
-                            }
-                        }
-                        .padding(.vertical, 2)
-                    }
-                    .swipeActions {
-                        Button("Remove", systemImage: "trash", role: .destructive) {
-                            vault.remove(entry.id)
-                        }
-                    }
-                }
-                .listRowBackground(Theme.surface)
-                .listRowSeparatorTint(Theme.hairline)
+                ForEach(passwordEntries, content: entryRow)
+                    .listRowBackground(Theme.surface)
+                    .listRowSeparatorTint(Theme.hairline)
             } header: {
                 SectionLabel(
                     title: "Passwords",
-                    trailing: vault.entries.isEmpty ? nil : String(vault.entries.count)
+                    trailing: passwordEntries.isEmpty ? nil : String(passwordEntries.count)
                 )
+            }
+            if !bookmarkEntries.isEmpty {
+                Section {
+                    ForEach(bookmarkEntries, content: entryRow)
+                        .listRowBackground(Theme.surface)
+                        .listRowSeparatorTint(Theme.hairline)
+                } header: {
+                    SectionLabel(title: "Bookmarks", trailing: String(bookmarkEntries.count))
+                }
             }
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
+    }
+
+    private var passwordEntries: [MobileEntry] { vault.entries.reversed().filter { !$0.fields.isBookmark } }
+    private var bookmarkEntries: [MobileEntry] { vault.entries.reversed().filter(\.fields.isBookmark) }
+
+    private func entryRow(_ entry: MobileEntry) -> some View {
+        NavigationLink(value: entry.id) {
+            HStack(spacing: 12) {
+                Monogram(name: entry.fields.name)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.fields.name)
+                        .font(.body.weight(.medium))
+                        .lineLimit(1)
+                    let detail = entry.fields.isBookmark
+                        ? entry.fields.webLinks.count == 1 ? "1 link" : "\(entry.fields.webLinks.count) links"
+                        : entry.fields.username
+                    if !detail.isEmpty {
+                        Text(detail)
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.label)
+                            .lineLimit(1)
+                    }
+                }
+            }
+            .padding(.vertical, 2)
+        }
+        .swipeActions {
+            Button("Remove", systemImage: "trash", role: .destructive) {
+                vault.remove(entry.id)
+            }
+        }
     }
 
     /// Tap locks. Holding it for 3 s switches to or from the hidden list (see `MobileVault`).
@@ -298,20 +315,26 @@ private struct PasswordDetail: View {
 
                 VStack(spacing: 0) {
                     AccountFields(username: fields.username, url: fields.url, tags: fields.tags)
-                    HiddenPasswordRow()
+                    if fields.isBookmark {
+                        BookmarkLinks(links: fields.webLinks)
+                    } else {
+                        HiddenPasswordRow()
+                    }
                 }
                 .card(padding: 0)
 
-                VStack(spacing: 10) {
-                    Button("Copy password", systemImage: "doc.on.doc") {
-                        copy(fields.password, label: "Password copied · clears in 30s")
-                    }
-                    .buttonStyle(AccentButtonStyle())
-                    if !fields.username.isEmpty {
-                        Button("Copy username", systemImage: "person") {
-                            copy(fields.username, label: "Username copied · clears in 30s")
+                if !fields.isBookmark {
+                    VStack(spacing: 10) {
+                        Button("Copy password", systemImage: "doc.on.doc") {
+                            copy(fields.password, label: "Password copied · clears in 30s")
                         }
-                        .buttonStyle(SecondaryButtonStyle())
+                        .buttonStyle(AccentButtonStyle())
+                        if !fields.username.isEmpty {
+                            Button("Copy username", systemImage: "person") {
+                                copy(fields.username, label: "Username copied · clears in 30s")
+                            }
+                            .buttonStyle(SecondaryButtonStyle())
+                        }
                     }
                 }
 
@@ -407,6 +430,38 @@ struct HiddenPasswordRow: View {
                 .foregroundStyle(Theme.label)
                 .accessibilityLabel("Hidden")
         }
+    }
+}
+
+/// A bookmark's links, unmasked. Each opens in the browser; only http(s) URLs get here.
+struct BookmarkLinks: View {
+    let links: [URL]
+
+    var body: some View {
+        // Not a FieldRow: that combines its children, and each link needs to stay its own button.
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Links")
+                .font(.caption2.weight(.semibold))
+                .textCase(.uppercase)
+                .tracking(1.2)
+                .foregroundStyle(Theme.label)
+            if links.isEmpty {
+                Text("No links").foregroundStyle(Theme.label)
+            }
+            ForEach(links, id: \.self) { url in
+                Link(destination: url) {
+                    Text(url.absoluteString.replacingOccurrences(
+                        of: "^https?://", with: "", options: .regularExpression
+                    ))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
     }
 }
 

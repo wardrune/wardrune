@@ -1,6 +1,7 @@
 import { createCipheriv, randomBytes } from "node:crypto";
 import { networkInterfaces } from "node:os";
-import type { PasswordFields } from "./types.js";
+import { linkUrl } from "./sites.js";
+import type { BookmarkFields, PasswordFields, VaultEntry } from "./types.js";
 
 export const RECEIVE_WINDOW_MS = 120_000;
 export const PAYLOAD_LIMIT = 512;
@@ -13,20 +14,54 @@ export class QrTransferError extends Error {
   }
 }
 
-/** `secret` marks a password for the iPhone's hidden list; it is sealed with the rest. */
+const TOO_LARGE = `This entry is too large for a QR transfer (${PAYLOAD_LIMIT} bytes).`;
+export const BOOKMARK_TOO_LARGE = `This bookmark has too many links for one QR transfer (${PAYLOAD_LIMIT} bytes). Split it into smaller bookmarks to send it.`;
+
+function encode(value: object, tooLarge = TOO_LARGE): Buffer {
+  const payload = Buffer.from(JSON.stringify(value), "utf8");
+  if (payload.length > PAYLOAD_LIMIT) throw new QrTransferError(tooLarge);
+  return payload;
+}
+
+/** `secret` marks an entry for the iPhone's hidden list; it is sealed with the rest. */
 export function encodePassword(
   fields: PasswordFields & { tags?: string[] },
   { secret = false }: { secret?: boolean } = {},
 ): Buffer {
   const { name, username, password, url, tags = [] } = fields;
-  const payload = Buffer.from(
-    JSON.stringify({ name, username, password, url, tags, ...(secret ? { secret: true } : {}) }),
-    "utf8",
+  return encode({
+    name,
+    username,
+    password,
+    url,
+    tags,
+    ...(secret ? { secret: true } : {}),
+  });
+}
+
+/**
+ * Bookmarks travel as `kind: "bookmark"` with every line resolved to an
+ * http(s) URL; lines with nothing to open are dropped. No `kind` means a password.
+ * ponytail: one QR only; the 512-byte limit caps the links, split across QRs if that bites.
+ */
+export function encodeBookmark(
+  fields: BookmarkFields & { tags?: string[] },
+  { secret = false }: { secret?: boolean } = {},
+): Buffer {
+  const { name, site, template, tags = [] } = fields;
+  const links = fields.links.flatMap((line) => linkUrl(site, line, template) ?? []);
+  return encode(
+    { kind: "bookmark", name, links, tags, ...(secret ? { secret: true } : {}) },
+    BOOKMARK_TOO_LARGE,
   );
-  if (payload.length > PAYLOAD_LIMIT) {
-    throw new QrTransferError("This password entry is too large for a QR transfer (512 bytes).");
-  }
-  return payload;
+}
+
+export type SendableEntry = Extract<VaultEntry, { type: "password" | "bookmark" }>;
+
+export function encodeEntry(entry: SendableEntry, secret = false): Buffer {
+  return entry.type === "bookmark"
+    ? encodeBookmark(entry, { secret })
+    : encodePassword(entry, { secret });
 }
 
 export function isPrivateIPv4(address: string): boolean {
@@ -59,9 +94,7 @@ export function sealPassword(
     fingerprint: Buffer;
   },
 ): string {
-  if (payload.length > PAYLOAD_LIMIT) {
-    throw new QrTransferError("This password entry is too large for a QR transfer (512 bytes).");
-  }
+  if (payload.length > PAYLOAD_LIMIT) throw new QrTransferError(TOO_LARGE);
   const addresses = Buffer.from(
     transfer.addresses.flatMap((address) => address.split(".").map(Number)),
   );

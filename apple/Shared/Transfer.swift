@@ -9,6 +9,39 @@ struct PasswordPayload: Codable, Equatable, Sendable {
     let tags: [String]
     /// Sent from the TUI's hidden vault; such passwords live only in the hidden list.
     var secret: Bool? = nil
+    /// "bookmark" for a bookmark; nil (every older payload) is a password.
+    var kind: String? = nil
+    /// Bookmarks only: http(s) URLs, already resolved on the Mac.
+    var links: [String]? = nil
+
+    var isBookmark: Bool { kind == "bookmark" }
+    /// The bookmark's links that open in a browser; anything not http(s) is dropped.
+    var webLinks: [URL] {
+        (links ?? []).compactMap { link in
+            guard let url = URL(string: link), ["http", "https"].contains(url.scheme?.lowercased()) else {
+                return nil
+            }
+            return url
+        }
+    }
+}
+
+extension PasswordPayload {
+    /// Bookmarks carry no username, password or URL; those decode as empty.
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        name = try values.decode(String.self, forKey: .name)
+        username = try values.decodeIfPresent(String.self, forKey: .username) ?? ""
+        password = try values.decodeIfPresent(String.self, forKey: .password) ?? ""
+        url = try values.decodeIfPresent(String.self, forKey: .url) ?? ""
+        tags = try values.decode([String].self, forKey: .tags)
+        secret = try values.decodeIfPresent(Bool.self, forKey: .secret)
+        kind = try values.decodeIfPresent(String.self, forKey: .kind)
+        links = try values.decodeIfPresent([String].self, forKey: .links)
+        guard kind == nil || isBookmark else {
+            throw DecodingError.dataCorruptedError(forKey: .kind, in: values, debugDescription: "Unknown kind")
+        }
+    }
 }
 
 enum TransferError: Error {

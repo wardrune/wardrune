@@ -40,7 +40,7 @@ struct ReceiveView: View {
                 }
                 .padding(20)
             }
-            .navigationTitle("Receive password")
+            .navigationTitle("Receive from Mac")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -88,7 +88,7 @@ struct ReceiveView: View {
                 .accessibilityLabel("Receive code \(code)")
             }
             VStack(alignment: .leading, spacing: 14) {
-                Step(number: 1, text: "On your Mac, open the password and choose Send to iPhone.")
+                Step(number: 1, text: "On your Mac, open the password or bookmark and choose Send to iPhone.")
                 Step(number: 2, text: "Type this code and press Enter to show the QR.")
                 Step(number: 3, text: "Scan the QR before the timer runs out.")
             }
@@ -96,7 +96,7 @@ struct ReceiveView: View {
             Text("Both devices need to be on the same Wi-Fi network.")
                 .font(.footnote)
                 .foregroundStyle(Theme.label)
-            Button("Scan password", systemImage: "qrcode.viewfinder") {
+            Button("Scan QR", systemImage: "qrcode.viewfinder") {
                 scanning = true
             }
             .buttonStyle(AccentButtonStyle())
@@ -167,12 +167,19 @@ struct ReceiveView: View {
                 }
             }
             VStack(spacing: 0) {
-                AccountFields(username: preview.username, url: preview.url, tags: preview.tags)
-                HiddenPasswordRow()
+                if let links = preview.links {
+                    AccountFields(username: "", url: "", tags: preview.tags)
+                    BookmarkLinks(links: links)
+                } else {
+                    AccountFields(username: preview.username, url: preview.url, tags: preview.tags)
+                    HiddenPasswordRow()
+                }
             }
             .card(padding: 0)
             if preview.replaces {
-                Text("Replaces the saved \(preview.name) login for \(preview.username).")
+                Text(preview.links == nil
+                    ? "Replaces the saved \(preview.name) login for \(preview.username)."
+                    : "Replaces the saved \(preview.name) bookmark.")
                     .font(.footnote)
                     .foregroundStyle(Theme.label)
             }

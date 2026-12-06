@@ -3,13 +3,18 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { openKeyRelease, type KeyReleaseResult } from "./qrListener.js";
-import { encodePassword, localAddresses, QrTransferError, sealPassword } from "./qrTransfer.js";
-import type { VaultEntry } from "./types.js";
+import {
+  encodeEntry,
+  localAddresses,
+  QrTransferError,
+  type SendableEntry,
+  sealPassword,
+} from "./qrTransfer.js";
 
 const HELPER = "Wardrune QR Display";
 
 export async function sendToIPhone(
-  entry: Extract<VaultEntry, { type: "password" }>,
+  entry: SendableEntry,
   code: string,
   signal: AbortSignal,
   onDisplay: () => void,
@@ -18,14 +23,13 @@ export async function sendToIPhone(
   const app = [join(homedir(), "Applications"), "/Applications"]
     .map((path) => join(path, `${HELPER}.app`))
     .find((path) => existsSync(join(path, "Contents", "MacOS", HELPER)));
-  if (!app)
-    throw new QrTransferError("Install Wardrune QR Display.app to send passwords to iPhone.");
+  if (!app) throw new QrTransferError("Install Wardrune QR Display.app to send entries to iPhone.");
   const addresses = localAddresses();
   if (!addresses.length) {
     throw new QrTransferError("Connect the Mac to the same Wi-Fi network as your iPhone.");
   }
 
-  const payload = encodePassword(entry, { secret });
+  const payload = encodeEntry(entry, secret);
   try {
     const release = await openKeyRelease(code, signal);
     try {
