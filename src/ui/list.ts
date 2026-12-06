@@ -1,4 +1,4 @@
-import { SITES } from "../sites.js";
+import { siteLabel } from "../sites.js";
 import type { EntryType, VaultEntry } from "../types.js";
 
 export const TYPE_LABEL: Record<EntryType, string> = {
@@ -48,7 +48,7 @@ function searchableText(entry: VaultEntry): string {
   } else if (entry.type === "note") {
     parts.push(entry.body);
   } else {
-    parts.push(SITES[entry.site].label, ...entry.links);
+    parts.push(siteLabel(entry.site, entry.template), ...entry.links);
   }
   return parts.join("\n").toLowerCase();
 }

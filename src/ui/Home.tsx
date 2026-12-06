@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { guessSite, linesToLinks } from "../sites.js";
+import { customTemplates, guessSite, linesToLinks } from "../sites.js";
 import type { EntryFields, VaultEntry } from "../types.js";
 import type { MenuItem } from "./ActionMenu.js";
 import { AddEntry } from "./AddEntry.js";
@@ -120,6 +120,7 @@ export function Home({
         key={view.kind}
         title={converting ? "Convert to bookmarks." : "Edit entry."}
         initial={converting ? bookmarkFromNote(focused) : focused}
+        templates={customTemplates(entries)}
         onCancel={() => show({ kind: "detail", id: focused.id })}
         onSave={async (fields) => {
           await onUpdate(focused.id, fields);

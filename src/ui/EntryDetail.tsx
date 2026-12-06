@@ -9,7 +9,7 @@ import {
 } from "../clipboard.js";
 import { openUrl } from "../opener.js";
 import { detailFields } from "../secrets.js";
-import { SITES, handleOf, linkUrl } from "../sites.js";
+import { handleOf, linkUrl, siteLabel } from "../sites.js";
 import { Action } from "./Action.js";
 import { ActionMenu } from "./ActionMenu.js";
 import { Frame } from "./Frame.js";
@@ -53,7 +53,7 @@ function BookmarkLinks({
     <Box flexDirection="column">
       {entry.links.slice(start, end).map((line, offset) => {
         const index = start + offset;
-        const url = linkUrl(entry.site, line);
+        const url = linkUrl(entry.site, line, entry.template);
         const active = index === selected;
         return (
           <Clickable key={index} onClick={() => onOpen(index)}>
@@ -128,7 +128,7 @@ export function EntryDetail({
 
   const selectedUrl = (index: number): string | null =>
     entry.type === "bookmark" && entry.links[index] !== undefined
-      ? linkUrl(entry.site, entry.links[index])
+      ? linkUrl(entry.site, entry.links[index], entry.template)
       : null;
 
   const openLink = async (index: number) => {
@@ -307,7 +307,7 @@ export function EntryDetail({
       </Box>
       <Text dimColor>
         {TYPE_LABEL[entry.type]}
-        {entry.type === "bookmark" ? ` · ${SITES[entry.site].label}` : ""}
+        {entry.type === "bookmark" ? ` · ${siteLabel(entry.site, entry.template)}` : ""}
         {pinned ? " · pinned" : ""}
       </Text>
       <Box

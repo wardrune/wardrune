@@ -1,7 +1,48 @@
 import { describe, expect, it } from "vitest";
-import { asWebUrl, cycleSite, guessSite, handleOf, linesToLinks, linkUrl } from "./sites.js";
+import {
+  asWebUrl,
+  customTemplates,
+  cycleSite,
+  cycleSiteChoice,
+  guessSite,
+  handleOf,
+  linesToLinks,
+  linkUrl,
+  parseTemplate,
+  siteLabel,
+} from "./sites.js";
 
 describe("sites", () => {
+  it("fills a custom template on other, and only on other", () => {
+    const t = "https://mastodon.social/@{u}";
+    expect(linkUrl("other", "@me", t)).toBe("https://mastodon.social/@me");
+    expect(linkUrl("other", "a/b", t)).toBe("https://mastodon.social/@a%2Fb");
+    expect(linkUrl("x", "me", t)).toBe("https://x.com/me");
+    expect(siteLabel("other", "https://www.ex.com/{u}")).toBe("ex.com");
+    expect(siteLabel("other")).toBe("Other");
+  });
+
+  it("accepts only http(s) templates with exactly one {u}", () => {
+    expect(parseTemplate(" https://ex.com/{u} ")).toBe("https://ex.com/{u}");
+    expect(parseTemplate("https://ex.com/")).toBeNull();
+    expect(parseTemplate("https://ex.com/{u}/{u}")).toBeNull();
+    expect(parseTemplate("javascript:{u}")).toBeNull();
+  });
+
+  it("cycles presets, then vault templates, then plain other", () => {
+    const t = "https://ex.com/{u}";
+    expect(cycleSiteChoice({ site: "bluesky" }, [t], 1)).toEqual({ site: "other", template: t });
+    expect(cycleSiteChoice({ site: "other", template: t }, [t], 1)).toEqual({ site: "other" });
+    expect(cycleSiteChoice({ site: "other" }, [t], 1)).toEqual({ site: "tiktok" });
+    expect(
+      customTemplates([
+        { type: "bookmark", name: "a", site: "other", template: t, links: [] },
+        { type: "bookmark", name: "b", site: "other", template: t, links: [] },
+        { type: "note", name: "n", body: "" },
+      ]),
+    ).toEqual([t]);
+  });
+
   it("fills the site template from a handle, stripping a leading @", () => {
     expect(linkUrl("tiktok", "@someone")).toBe("https://www.tiktok.com/@someone");
     expect(linkUrl("tiktok", "someone")).toBe("https://www.tiktok.com/@someone");

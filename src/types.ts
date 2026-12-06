@@ -29,6 +29,8 @@ export type BookmarkFields = {
   type: "bookmark";
   name: string;
   site: SiteKey;
+  /** Custom site URL with `{u}` for the handle; only when `site` is `other`. */
+  template?: string;
   /** One handle or full URL per item. */
   links: string[];
 };

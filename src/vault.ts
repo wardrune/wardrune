@@ -10,7 +10,7 @@ import type {
   VaultPayload,
   VaultSession,
 } from "./types.js";
-import { isSiteKey } from "./sites.js";
+import { isSiteKey, parseTemplate } from "./sites.js";
 import { parseTags } from "./tags.js";
 
 const SCRYPT_N = 32_768;
@@ -334,6 +334,11 @@ export function normalizeEntry(raw: unknown): VaultEntry {
         id,
         name,
         site: isSiteKey(entry.site) ? entry.site : "other",
+        ...(entry.site === "other" &&
+        typeof entry.template === "string" &&
+        parseTemplate(entry.template)
+          ? { template: entry.template.trim() }
+          : {}),
         links: entry.links.filter((link): link is string => typeof link === "string"),
         createdAt,
       },

@@ -194,6 +194,16 @@ describe("normalizeEntry", () => {
     });
   });
 
+  it("keeps a valid custom site template on other and drops a bad one", () => {
+    const bookmark = (site: string, template: unknown) =>
+      normalizeEntry({ id: "c", type: "bookmark", name: "m", site, template, links: ["a"] });
+    expect(bookmark("other", "https://ex.com/{u}")).toMatchObject({
+      template: "https://ex.com/{u}",
+    });
+    expect(bookmark("other", "file:///{u}")).not.toHaveProperty("template");
+    expect(bookmark("x", "https://ex.com/{u}")).not.toHaveProperty("template");
+  });
+
   it("normalizes tags and ignores anything that is not a list of strings", () => {
     expect(
       normalizeEntry({

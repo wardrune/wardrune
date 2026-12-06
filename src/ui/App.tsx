@@ -13,6 +13,7 @@ import { SecretGate } from "./SecretGate.js";
 import { enableMouseTracking, disableMouseTracking } from "./mouse.js";
 import { useIdleLock } from "./useIdleLock.js";
 import { useVaultController } from "./useVaultController.js";
+import { customTemplates } from "../sites.js";
 import { defaultBackupPath, defaultExportPath, vaultExists } from "../vault.js";
 import type { VaultController } from "../vaultController.js";
 
@@ -101,6 +102,7 @@ export function App({ controller }: { controller?: VaultController }) {
   if (screen === "add") {
     return (
       <AddEntry
+        templates={customTemplates((secret ?? session.payload).entries)}
         onCancel={cancel}
         onSave={async (fields) => {
           await (secret ? vault.secretAdd(fields) : vault.add(fields));
