@@ -35,24 +35,26 @@ export function openerCommand(
   return { command: "xdg-open", args: [url] };
 }
 
-/** Chrome in an incognito window. Tried before the default-browser opener. */
-export function incognitoCommand(
+/** Chrome-family incognito windows, tried in order before the default-browser opener. */
+export function incognitoCommands(
   url: string,
   platform: NodeJS.Platform = process.platform,
-): { command: string; args: string[] } {
+): { command: string; args: string[] }[] {
   if (platform === "darwin") {
-    return { command: "open", args: ["-na", "Google Chrome", "--args", "--incognito", url] };
+    return [{ command: "open", args: ["-na", "Google Chrome", "--args", "--incognito", url] }];
   }
   if (platform === "win32") {
     // ponytail: system-wide Chrome install only; per-user installs fall back to a normal window.
     const root = process.env.PROGRAMFILES ?? "C:\\Program Files";
-    return {
-      command: `${root}\\Google\\Chrome\\Application\\chrome.exe`,
-      args: ["--incognito", url],
-    };
+    return [
+      { command: `${root}\\Google\\Chrome\\Application\\chrome.exe`, args: ["--incognito", url] },
+    ];
   }
-  // ponytail: google-chrome only; Chromium/Firefox users get a normal window via xdg-open.
-  return { command: "google-chrome", args: ["--incognito", url] };
+  // ponytail: Chromium family only; Firefox users get a normal window via xdg-open.
+  return ["google-chrome", "google-chrome-stable", "chromium", "brave"].map((command) => ({
+    command,
+    args: ["--incognito", url],
+  }));
 }
 
 export type OpenUrlOptions = {
@@ -95,8 +97,8 @@ export async function openUrl(url: string, options: OpenUrlOptions = {}): Promis
   const spawnFn: OpenSpawnLike = options.spawn ?? (spawn as OpenSpawnLike);
   const platform = options.platform ?? process.platform;
   // macOS `open` always starts; only its exit code says whether Chrome exists.
-  if (await launch(spawnFn, incognitoCommand(safe, platform), platform === "darwin")) {
-    return;
+  for (const command of incognitoCommands(safe, platform)) {
+    if (await launch(spawnFn, command, platform === "darwin")) return;
   }
   if (!(await launch(spawnFn, openerCommand(safe, platform), false))) {
     throw new OpenerUnavailableError();

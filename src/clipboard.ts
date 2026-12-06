@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
+import { createHash } from "node:crypto";
 import type { VaultEntry } from "./types.js";
 
 export class ClipboardUnavailableError extends Error {
@@ -49,16 +50,8 @@ export function clipboardCommands(
   return [
     { command: "wl-copy", args: [] },
     { command: "xclip", args: ["-selection", "clipboard"] },
+    { command: "xsel", args: ["--clipboard", "--input"] },
   ];
-}
-
-function isNotFound(err: unknown): boolean {
-  return (
-    typeof err === "object" &&
-    err !== null &&
-    "code" in err &&
-    (err as { code: unknown }).code === "ENOENT"
-  );
 }
 
 function writeToProcess(
@@ -114,7 +107,48 @@ export type ClipboardWriteOptions = {
   spawn?: SpawnLike;
   /** Defaults to osascript on macOS; null turns it off. */
   pasteboard?: MacPasteboard | null;
+  /** Reads the clipboard text before an auto-clear. Defaults to wl-paste/xclip/xsel on Linux; null turns it off. */
+  readClipboard?: (() => Promise<string>) | null;
 };
+
+const LINUX_READERS: ClipboardCommand[] = [
+  { command: "wl-paste", args: ["--no-newline"] },
+  { command: "xclip", args: ["-selection", "clipboard", "-o"] },
+  { command: "xsel", args: ["--clipboard", "--output"] },
+];
+
+function readFromProcess({ command, args }: ClipboardCommand): Promise<string> {
+  return new Promise((resolve, reject) => {
+    // A stuck reader (xclip waits on an unresponsive owner) must not hold up lock or quit.
+    const child = spawn(command, args, { stdio: ["ignore", "pipe", "ignore"], timeout: 1000 });
+    let out = "";
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+      out += chunk;
+    });
+    child.once("error", reject);
+    child.once("close", (code) =>
+      code === 0 ? resolve(out) : reject(new ClipboardUnavailableError()),
+    );
+  });
+}
+
+async function readLinuxClipboard(): Promise<string> {
+  for (const reader of LINUX_READERS) {
+    try {
+      return await readFromProcess(reader);
+    } catch {}
+  }
+  throw new ClipboardUnavailableError();
+}
+
+function clipboardReader(options: ClipboardWriteOptions): (() => Promise<string>) | null {
+  if (options.readClipboard !== undefined) return options.readClipboard;
+  if (options.spawn || (options.platform ?? process.platform) !== "linux") return null;
+  return readLinuxClipboard;
+}
+
+const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 
 // Concealed/Transient are the nspasteboard.org markers clipboard managers (Maccy, Raycast,
 // Alfred, Paste) skip; CurrentHostOnly keeps the item off Universal Clipboard.
@@ -159,7 +193,7 @@ const osascriptPasteboard: MacPasteboard = {
 
 function macPasteboard(options: ClipboardWriteOptions): MacPasteboard | null {
   if (options.pasteboard !== undefined) return options.pasteboard;
-  // ponytail: an injected spawn means a fake clipboard (tests); Linux/Windows get no markers yet.
+  // ponytail: an injected spawn means a fake clipboard (tests); Windows gets no markers yet.
   if (options.spawn || (options.platform ?? process.platform) !== "darwin") return null;
   return osascriptPasteboard;
 }
@@ -177,6 +211,8 @@ let pendingClear: ReturnType<typeof setTimeout> | null = null;
 let pendingWriteOptions: ClipboardWriteOptions = {};
 /** macOS changeCount right after our secret copy; null when unknown. */
 let pendingChangeCount: number | null = null;
+/** Hash (never the secret) of what we copied, to tell on Linux whether it is still there. */
+let pendingSecretHash: string | null = null;
 let clearSeq = 0;
 
 export function cancelScheduledClipboardClear(): void {
@@ -194,6 +230,7 @@ export function scheduleClipboardClear(options: ClipboardCopyOptions = {}): void
     platform: options.platform,
     spawn: options.spawn,
     pasteboard: options.pasteboard,
+    readClipboard: options.readClipboard,
   };
   pendingClear = setTimeout(() => {
     pendingClear = null;
@@ -234,11 +271,18 @@ export async function clearClipboardNow(options?: ClipboardWriteOptions): Promis
  */
 async function clearIfStillOurs(options: ClipboardWriteOptions): Promise<boolean> {
   const expected = pendingChangeCount;
+  const hash = pendingSecretHash;
   pendingChangeCount = null;
+  pendingSecretHash = null;
   const mac = macPasteboard(options);
   if (mac && expected !== null) {
     const current = await mac.changeCount().catch(() => null);
     if (current !== null && current !== expected) return false;
+  }
+  const read = clipboardReader(options);
+  if (read && hash !== null) {
+    const current = await read().catch(() => null);
+    if (current !== null && sha256(current) !== hash) return false;
   }
   await writeClipboard("", options);
   return true;
@@ -257,11 +301,8 @@ export async function writeClipboard(
       await writeToProcess(command, args, text, spawnFn);
       return;
     } catch (err) {
+      // Missing or failing (e.g. wl-copy installed but no Wayland session): try the next tool.
       lastError = err;
-      if (isNotFound(err) && candidates.length > 1) {
-        continue;
-      }
-      break;
     }
   }
 
@@ -281,12 +322,24 @@ export async function copyToClipboard(
 ): Promise<void> {
   cancelScheduledClipboardClear();
   pendingChangeCount = null;
+  pendingSecretHash = null;
   const mac = macPasteboard(options);
+  const platform = options.platform ?? process.platform;
+  const spawnFn: SpawnLike = options.spawn ?? (spawn as SpawnLike);
   try {
-    if (!mac) throw new ClipboardUnavailableError();
-    pendingChangeCount = await mac.copyConcealed(text);
+    if (mac) {
+      pendingChangeCount = await mac.copyConcealed(text);
+    } else if (platform === "linux") {
+      // --sensitive (wl-clipboard 2.3+) adds x-kde-passwordManagerHint=secret, which
+      // `wl-paste --watch` clipboard histories see as CLIPBOARD_STATE=sensitive and skip.
+      await writeToProcess("wl-copy", ["--sensitive"], text, spawnFn);
+    } else {
+      throw new ClipboardUnavailableError();
+    }
   } catch {
+    // Older wl-copy, X11, or no concealed pasteboard: plain copy (history may keep it).
     await writeClipboard(text, { platform: options.platform, spawn: options.spawn });
   }
+  if (platform === "linux") pendingSecretHash = sha256(text);
   scheduleClipboardClear(options);
 }

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   OpenerUnavailableError,
   UnsafeUrlError,
-  incognitoCommand,
+  incognitoCommands,
   openUrl,
   openerCommand,
   type OpenSpawnLike,
@@ -46,15 +46,16 @@ describe("opener", () => {
   });
 
   it("builds a Chrome incognito command per platform", () => {
-    expect(incognitoCommand("https://a.b/", "darwin")).toEqual({
-      command: "open",
-      args: ["-na", "Google Chrome", "--args", "--incognito", "https://a.b/"],
-    });
-    expect(incognitoCommand("https://a.b/", "linux")).toEqual({
-      command: "google-chrome",
-      args: ["--incognito", "https://a.b/"],
-    });
-    const win = incognitoCommand("https://a.b/", "win32");
+    expect(incognitoCommands("https://a.b/", "darwin")).toEqual([
+      { command: "open", args: ["-na", "Google Chrome", "--args", "--incognito", "https://a.b/"] },
+    ]);
+    expect(incognitoCommands("https://a.b/", "linux").map((c) => c.command)).toEqual([
+      "google-chrome",
+      "google-chrome-stable",
+      "chromium",
+      "brave",
+    ]);
+    const [win] = incognitoCommands("https://a.b/", "win32");
     expect(win.command).toMatch(/Google\\Chrome\\Application\\chrome\.exe$/);
     expect(win.args).toEqual(["--incognito", "https://a.b/"]);
   });
@@ -68,10 +69,25 @@ describe("opener", () => {
     expect(fake.unref).toHaveBeenCalled();
   });
 
-  it("falls back to the system opener when Chrome is missing", async () => {
-    const fake = fakeSpawn((c) => (c === "google-chrome" ? "error" : "spawn"));
+  it("uses Chromium incognito when Chrome is missing", async () => {
+    const fake = fakeSpawn((c) => (c.startsWith("google-chrome") ? "error" : "spawn"));
     await openUrl("https://a.b/", { platform: "linux", spawn: fake.spawn });
-    expect(fake.calls.map((c) => c.command)).toEqual(["google-chrome", "xdg-open"]);
+    expect(fake.calls.at(-1)).toEqual({
+      command: "chromium",
+      args: ["--incognito", "https://a.b/"],
+    });
+  });
+
+  it("falls back to the system opener when no Chromium-family browser exists", async () => {
+    const fake = fakeSpawn((c) => (c === "xdg-open" ? "spawn" : "error"));
+    await openUrl("https://a.b/", { platform: "linux", spawn: fake.spawn });
+    expect(fake.calls.map((c) => c.command)).toEqual([
+      "google-chrome",
+      "google-chrome-stable",
+      "chromium",
+      "brave",
+      "xdg-open",
+    ]);
   });
 
   it("on macOS waits for open's exit code before falling back", async () => {

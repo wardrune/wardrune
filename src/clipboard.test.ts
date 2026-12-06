@@ -120,10 +120,11 @@ describe("clipboardCommands", () => {
     expect(clipboardCommands("win32")).toEqual([{ command: "clip", args: [] }]);
   });
 
-  it("prefers wl-copy then xclip on Linux", () => {
+  it("prefers wl-copy then xclip then xsel on Linux", () => {
     expect(clipboardCommands("linux")).toEqual([
       { command: "wl-copy", args: [] },
       { command: "xclip", args: ["-selection", "clipboard"] },
+      { command: "xsel", args: ["--clipboard", "--input"] },
     ]);
   });
 });
@@ -172,6 +173,17 @@ describe("writeClipboard", () => {
     expect(calls.map((call) => call.command)).toEqual(["wl-copy", "xclip"]);
     expect(calls[1]?.args).toEqual(["-selection", "clipboard"]);
     expect(writes.join("")).toBe("token");
+  });
+
+  it("falls back from wl-copy to xclip when wl-copy fails outside Wayland", async () => {
+    const writes: string[] = [];
+    const calls: SpawnCall[] = [];
+    await writeClipboard("token", {
+      platform: "linux",
+      spawn: mockSpawn({ writes, calls, failCommands: { "wl-copy": 1 } }),
+    });
+    expect(calls.map((call) => call.command)).toEqual(["wl-copy", "xclip"]);
+    expect(writes.at(-1)).toBe("token");
   });
 
   it("throws ClipboardUnavailableError when no clipboard command works", async () => {
@@ -462,6 +474,73 @@ describe("macOS concealed copy", () => {
     });
     expect(writes).toEqual(["super-secret"]);
     expect(calls).toEqual([{ command: "pbcopy", args: [] }]);
+    await expect(clearClipboardNow()).resolves.toBe(true);
+    expect(writes).toEqual(["super-secret", ""]);
+  });
+});
+
+describe("Linux secret copy", () => {
+  afterEach(() => {
+    cancelScheduledClipboardClear();
+  });
+
+  it("copies with wl-copy --sensitive so clipboard history skips it", async () => {
+    const writes: string[] = [];
+    const calls: SpawnCall[] = [];
+    await copyToClipboard("super-secret", {
+      platform: "linux",
+      spawn: mockSpawn({ writes, calls }),
+      readClipboard: null,
+    });
+    expect(calls).toEqual([{ command: "wl-copy", args: ["--sensitive"] }]);
+    expect(writes).toEqual(["super-secret"]);
+  });
+
+  it("falls back to a plain copy when wl-copy lacks --sensitive", async () => {
+    const writes: string[] = [];
+    const calls: SpawnCall[] = [];
+    const plain = mockSpawn({ writes, calls });
+    const oldWlCopy = mockSpawn({ writes: [], calls, failCommands: { "wl-copy": 1 } });
+    await copyToClipboard("super-secret", {
+      platform: "linux",
+      spawn: (command, args, opts) =>
+        args.includes("--sensitive") ? oldWlCopy(command, args, opts) : plain(command, args, opts),
+      readClipboard: null,
+    });
+    expect(calls).toEqual([
+      { command: "wl-copy", args: ["--sensitive"] },
+      { command: "wl-copy", args: [] },
+    ]);
+    expect(writes).toEqual(["super-secret"]);
+  });
+
+  it("clears only while the clipboard still holds the secret", async () => {
+    const writes: string[] = [];
+    const calls: SpawnCall[] = [];
+    let clipboard = "super-secret";
+    const options = {
+      platform: "linux" as const,
+      spawn: mockSpawn({ writes, calls }),
+      readClipboard: async () => clipboard,
+    };
+
+    await copyToClipboard("super-secret", options);
+    await expect(clearClipboardNow()).resolves.toBe(true);
+    expect(writes).toEqual(["super-secret", ""]);
+
+    await copyToClipboard("super-secret", options);
+    clipboard = "something the user copied";
+    await expect(clearClipboardNow()).resolves.toBe(false);
+    expect(writes).toEqual(["super-secret", "", "super-secret"]);
+  });
+
+  it("still clears when the clipboard can't be read", async () => {
+    const writes: string[] = [];
+    await copyToClipboard("super-secret", {
+      platform: "linux",
+      spawn: mockSpawn({ writes, calls: [] }),
+      readClipboard: () => Promise.reject(new Error("no wl-paste")),
+    });
     await expect(clearClipboardNow()).resolves.toBe(true);
     expect(writes).toEqual(["super-secret", ""]);
   });

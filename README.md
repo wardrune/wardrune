@@ -16,6 +16,22 @@ npm start          # or: npm run dev
 
 The binary is `wardrune` after build (`dist/index.js`). Needs an interactive TTY.
 
+### Linux (Hyprland and other Wayland or X11 desktops)
+
+Copying needs a clipboard tool: `wl-clipboard` on Wayland (2.3+ so copied secrets are marked sensitive and kept out of clipboard history), or `xclip`/`xsel` on X11. On Arch:
+
+```bash
+sudo pacman -S --needed nodejs npm wl-clipboard
+```
+
+Bookmarks open in a private window in Chrome, Chromium or Brave, else in your default browser (`xdg-open`). To launch Wardrune from a key on Hyprland, add a line like this to `~/.config/hypr/bindings.conf`:
+
+```
+bind = SUPER SHIFT, P, exec, uwsm app -- $terminal -e wardrune
+```
+
+Sending entries to iPhone is macOS-only.
+
 ## Vault location
 
 - `$WARDRUNE_HOME/vault.json` when set
