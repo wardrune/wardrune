@@ -5,6 +5,7 @@ import type { VaultEntry } from "../types.js";
 import { Action } from "./Action.js";
 import { ActionMenu, type MenuItem } from "./ActionMenu.js";
 import { Frame } from "./Frame.js";
+import { RatingDot } from "./HealthCheck.js";
 import { Clickable } from "./mouse.js";
 import { Field, TextInput } from "./TextInput.js";
 import { theme } from "./theme.js";
@@ -41,6 +42,7 @@ export function HomeList({
   onImport,
   onRestore,
   onChangeMaster,
+  onHealth,
   onLock,
   onSecret,
   menuItems,
@@ -66,6 +68,7 @@ export function HomeList({
   onImport: () => void;
   onRestore: () => void;
   onChangeMaster: () => void;
+  onHealth: () => void;
   onLock: () => void;
   onSecret?: () => void;
   /** Replaces the Vault menu's items. */
@@ -202,6 +205,7 @@ export function HomeList({
             { label: "Import entries", run: onImport },
             { label: "Export plaintext", run: onExport },
             { label: "Change master password", run: onChangeMaster },
+            { label: "Health check", run: onHealth },
           ]
         }
         onClose={() => setMenuOpen(false)}
@@ -253,6 +257,7 @@ export function HomeList({
                     >
                       {pinned ? "* " : "  "}
                     </Text>
+                    <RatingDot entry={entry} />
                     <Clickable
                       onClick={() => {
                         onSelect(index);

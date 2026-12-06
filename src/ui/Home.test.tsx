@@ -178,8 +178,8 @@ describe("Home", () => {
 
     rerender(<Home {...props} entries={[entries[0], { ...entries[1], pinned: true }]} />);
     finishPin();
-    await vi.waitFor(() => expect(frame()).toContain("*   note recovery codes"));
-    expect(frame()).toContain("› pass github");
+    await vi.waitFor(() => expect(frame()).toContain("*     note recovery codes"));
+    expect(frame()).toContain("● › pass github");
   });
 
   it("routes vault actions through the menu and restores trigger focus on Escape", async () => {
@@ -258,6 +258,20 @@ describe("Home", () => {
     expect(view.frame()).toContain("Esc close");
     await type(view.stdin, ENTER);
     expect(onChangeMaster).toHaveBeenCalledOnce();
+  });
+
+  it("opens the health check from the Vault menu and edits a flagged entry", async () => {
+    const { stdin, frame, unmount } = renderHome();
+    cleanup = unmount;
+    await tick();
+    await type(stdin, TAB, ENTER, DOWN, DOWN, DOWN, DOWN, DOWN, ENTER);
+    expect(frame()).toContain("Health check");
+    expect(frame()).toContain("› github weak");
+    expect(frame()).not.toContain("hunter2");
+    await type(stdin, ENTER);
+    expect(frame()).toContain("Edit entry");
+    await type(stdin, ESC);
+    expect(frame()).toContain("› github weak");
   });
 
   it("keeps every character when keys arrive before a re-render", async () => {
