@@ -5,3 +5,7 @@ dist/
 apple/.build/
 apple/.swiftpm/
 xcuserdata/
+
+# Vault backups: keep out of git
+backups/
+wardrune-vault-*.json
