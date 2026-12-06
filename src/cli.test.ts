@@ -54,6 +54,10 @@ describe("parseCommand", () => {
     });
   });
 
+  it("parses kit with no args", () => {
+    expect(parseCommand(["kit"])).toEqual({ kind: "kit" });
+  });
+
   it.each([
     [["restore"]],
     [["restore", "a", "b"]],
@@ -64,6 +68,8 @@ describe("parseCommand", () => {
     [["export", "a", "b"]],
     [["--force"]],
     [["unlock"]],
+    [["kit", "out.txt"]],
+    [["kit", "--force"]],
   ])("rejects %j", (argv) => {
     expect(parseCommand(argv)).toBeNull();
   });
