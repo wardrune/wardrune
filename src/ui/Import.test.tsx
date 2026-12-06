@@ -5,6 +5,8 @@ import { renderInTerminal } from "./fakeTerminal.js";
 import { Import } from "./Import.js";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 50));
+// Ink attaches a newly active input's listener in a passive effect, after the frame shows.
+// After an async state change, let effects flush before typing or the key is dropped.
 const preview: ImportPreview = {
   total: 2,
   counts: { password: 1, apiKey: 0, note: 1, bookmark: 0 },
@@ -64,9 +66,11 @@ describe("Import screen", () => {
     await review(view);
     expect(view.frame()).toContain("Could not read import");
     expect(view.frame()).not.toContain("SOURCE_SECRET");
+    await tick();
     view.stdin.write("\r");
     await vi.waitFor(() => expect(view.frame()).toContain("Import preview"));
     view.props.onImport.mockRejectedValueOnce(new Error("SOURCE_SECRET"));
+    await tick();
     view.stdin.write("y");
     await vi.waitFor(() => expect(view.frame()).toContain("Could not save import"));
     expect(view.frame()).not.toContain("SOURCE_SECRET");

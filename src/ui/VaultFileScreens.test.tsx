@@ -4,6 +4,8 @@ import { Export } from "./Export.js";
 import { Restore } from "./Restore.js";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 45));
+// Ink attaches a newly active input's listener in a passive effect, after the frame shows.
+// After an async state change, let effects flush before typing or the key is dropped.
 
 it("restores over an existing vault only after confirmation", async () => {
   const onRestore = vi.fn();
@@ -59,6 +61,7 @@ it("requires export confirmation and clears the master password on failure", asy
     await vi.waitFor(() => expect(view.lastFrame()).toContain("Invalid master password"));
     expect(onExport).toHaveBeenCalledExactlyOnceWith("export.json", "test-only", { force: true });
 
+    await tick();
     view.stdin.write("\r");
     await vi.waitFor(() => expect(view.lastFrame()).toContain("Enter your master password"));
   } finally {
