@@ -23,6 +23,17 @@ export function passwordBits(password: string): number {
   return pool === 0 ? 0 : password.length * Math.log2(pool);
 }
 
+/** Below this estimate a password rates "okay" rather than "great". */
+export const GREAT_PASSWORD_BITS = 90;
+
+export type PasswordRating = "bad" | "okay" | "great";
+
+/** Three-step strength label for the colored dot; "bad" is the same cut as the health check's weak. */
+export function passwordRating(password: string): PasswordRating {
+  const bits = passwordBits(password);
+  return bits < WEAK_PASSWORD_BITS ? "bad" : bits < GREAT_PASSWORD_BITS ? "okay" : "great";
+}
+
 /** One flagged password entry. Names and reasons only — never the password. */
 export type HealthIssue = {
   id: string;
@@ -53,7 +64,7 @@ export function passwordHealth(
     const reusedWith = (byPassword.get(entry.password) ?? [])
       .filter((other) => other !== entry)
       .map((other) => other.name);
-    const weak = passwordBits(entry.password) < WEAK_PASSWORD_BITS;
+    const weak = passwordRating(entry.password) === "bad";
     const changed = Date.parse(entry.passwordChangedAt ?? entry.createdAt);
     const days = Number.isNaN(changed) ? 0 : Math.floor((now - changed) / DAY_MS);
     const old = days > maxAgeDays;

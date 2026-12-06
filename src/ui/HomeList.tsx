@@ -5,6 +5,7 @@ import type { VaultEntry } from "../types.js";
 import { Action } from "./Action.js";
 import { ActionMenu, type MenuItem } from "./ActionMenu.js";
 import { Frame } from "./Frame.js";
+import { RatingDot } from "./HealthCheck.js";
 import { Clickable } from "./mouse.js";
 import { Field, TextInput } from "./TextInput.js";
 import { theme } from "./theme.js";
@@ -256,6 +257,7 @@ export function HomeList({
                     >
                       {pinned ? "* " : "  "}
                     </Text>
+                    <RatingDot entry={entry} />
                     <Clickable
                       onClick={() => {
                         onSelect(index);

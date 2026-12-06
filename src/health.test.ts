@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { passwordBits, passwordHealth } from "./health.js";
+import { passwordBits, passwordHealth, passwordRating } from "./health.js";
 import type { VaultEntry } from "./types.js";
 import { addEntry, normalizeEntry, updateEntry } from "./vault.js";
 
@@ -16,6 +16,14 @@ describe("passwordBits", () => {
     expect(passwordBits("")).toBe(0);
     expect(passwordBits("password123")).toBeLessThan(60);
     expect(passwordBits(STRONG)).toBeGreaterThan(90);
+  });
+});
+
+describe("passwordRating", () => {
+  it("rates bad, okay and great", () => {
+    expect(passwordRating("hunter2")).toBe("bad");
+    expect(passwordRating("Abcdefgh1234")).toBe("okay");
+    expect(passwordRating(STRONG)).toBe("great");
   });
 });
 

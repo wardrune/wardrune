@@ -1,12 +1,33 @@
 import { Box, Text, useInput } from "ink";
 import { useMemo, useState } from "react";
-import { type HealthIssue, MAX_PASSWORD_AGE_DAYS, passwordHealth } from "../health.js";
+import {
+  type HealthIssue,
+  MAX_PASSWORD_AGE_DAYS,
+  type PasswordRating,
+  passwordHealth,
+  passwordRating,
+} from "../health.js";
 import type { VaultEntry } from "../types.js";
 import { Frame } from "./Frame.js";
 import { fitRows, listStatus, visibleWindow, wrappedLines } from "./list.js";
 import { Clickable } from "./mouse.js";
 import { theme } from "./theme.js";
 import { useTerminalSize } from "./useTerminalSize.js";
+
+const RATING_COLOR: Record<PasswordRating, string> = {
+  bad: theme.danger,
+  okay: theme.accent,
+  great: theme.success,
+};
+
+/** Colored strength dot for a password entry; two blank columns for anything else, to keep rows aligned. */
+export function RatingDot({ entry, label }: { entry: VaultEntry; label?: boolean }) {
+  if (entry.type !== "password" || !entry.password) {
+    return label ? null : <Text>{"  "}</Text>;
+  }
+  const rating = passwordRating(entry.password);
+  return <Text color={RATING_COLOR[rating]}>{label ? `  ● ${rating}` : "● "}</Text>;
+}
 
 function reasons(issue: HealthIssue): string {
   return [

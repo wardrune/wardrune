@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Box, type DOMElement, Text, useApp, useBoxMetrics, useInput } from "ink";
 import type { VaultEntry } from "../types.js";
 import {
@@ -16,16 +16,18 @@ import { ActionMenu } from "./ActionMenu.js";
 import { Frame } from "./Frame.js";
 import { Clickable, disableMouseTracking, enableMouseTracking } from "./mouse.js";
 import { TYPE_LABEL, isPinned, listStatus, visibleWindow } from "./list.js";
+import { RatingDot } from "./HealthCheck.js";
 import { theme } from "./theme.js";
 import { useTerminalSize } from "./useTerminalSize.js";
 
-function DetailRow({ label, value }: { label: string; value: string }) {
+function DetailRow({ label, value, after }: { label: string; value: string; after?: ReactNode }) {
   return (
     <Box>
       <Box width={12}>
         <Text dimColor>{label}</Text>
       </Box>
       <Text>{value}</Text>
+      {after}
     </Box>
   );
 }
@@ -373,7 +375,12 @@ export function EntryDetail({
         ) : (
           <>
             {detailFields(entry, revealed).map((row) => (
-              <DetailRow key={row.label} label={row.label} value={row.value} />
+              <DetailRow
+                key={row.label}
+                label={row.label}
+                value={row.value}
+                after={row.label === "password" ? <RatingDot entry={entry} label /> : null}
+              />
             ))}
             {totp ? <TotpRow code={totpCode(totp)} /> : null}
           </>
