@@ -9,6 +9,8 @@ export type PasswordFields = {
   password: string;
   notes?: string;
   url: string;
+  /** Base32 secret or `otpauth://totp/...` URI; see `src/totp.ts`. */
+  totp?: string;
 };
 
 export type ApiKeyFields = {

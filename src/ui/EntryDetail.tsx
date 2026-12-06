@@ -10,6 +10,7 @@ import {
 import { openUrl } from "../opener.js";
 import { detailFields } from "../secrets.js";
 import { handleOf, linkUrl, siteLabel } from "../sites.js";
+import { parseTotp, totpCode } from "../totp.js";
 import { Action } from "./Action.js";
 import { ActionMenu } from "./ActionMenu.js";
 import { Frame } from "./Frame.js";
@@ -25,6 +26,18 @@ function DetailRow({ label, value }: { label: string; value: string }) {
         <Text dimColor>{label}</Text>
       </Box>
       <Text>{value}</Text>
+    </Box>
+  );
+}
+
+function TotpRow({ code }: { code: { code: string; secondsLeft: number } }) {
+  return (
+    <Box>
+      <Box width={12}>
+        <Text dimColor>code</Text>
+      </Box>
+      <Text color={theme.accent}>{code.code}</Text>
+      <Text dimColor> · {code.secondsLeft}s</Text>
     </Box>
   );
 }
@@ -109,6 +122,15 @@ export function EntryDetail({
   const [copyFailed, setCopyFailed] = useState(false);
   const [linkIndex, setLinkIndex] = useState(0);
   const isBookmark = entry.type === "bookmark";
+  // ponytail: re-parsed each render; cheap next to the once-a-second tick.
+  const totp = entry.type === "password" && entry.totp ? parseTotp(entry.totp) : null;
+  const hasTotp = totp !== null;
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!hasTotp) return;
+    const timer = setInterval(() => setTick((tick) => tick + 1), 1000);
+    return () => clearInterval(timer);
+  }, [hasTotp]);
 
   // Select mode turns terminal mouse tracking off so the terminal's native
   // text selection works on a note body. Cleanup always restores tracking.
@@ -167,6 +189,14 @@ export function EntryDetail({
       return;
     }
     const { label, value } = secretFor(entry);
+    await copyValue(label, value);
+  };
+
+  const copyCode = async () => {
+    if (totp) await copyValue("code", totpCode(totp).code);
+  };
+
+  const copyValue = async (label: string, value: string) => {
     try {
       await copyToClipboard(value, {
         onCleared: () => {
@@ -224,6 +254,10 @@ export function EntryDetail({
         void copySecret();
         return;
       }
+      if (input === "t" && totp) {
+        void copyCode();
+        return;
+      }
       if (isBookmark && entry.type === "bookmark") {
         const count = entry.links.length;
         if (count > 0 && (key.upArrow || key.downArrow)) {
@@ -260,7 +294,7 @@ export function EntryDetail({
     ? "Esc end selection  l lock  q quit"
     : isBookmark
       ? `↑↓ select  Enter open  c copy link  ${tail}`
-      : `c copy (${CLIPBOARD_CLEAR_DELAY_MS / 1000}s)  r ${revealLabel.toLowerCase()}  ${tail}`;
+      : `c copy (${CLIPBOARD_CLEAR_DELAY_MS / 1000}s)  ${totp ? "t copy code  " : ""}r ${revealLabel.toLowerCase()}  ${tail}`;
 
   if (menuOpen) {
     const items = [{ label: pinned ? "Unpin" : "Pin", run: onTogglePin }];
@@ -297,6 +331,14 @@ export function EntryDetail({
             void copySecret();
           }}
         />
+        {totp ? (
+          <Action
+            label="Copy code"
+            onClick={() => {
+              void copyCode();
+            }}
+          />
+        ) : null}
         {isBookmark ? null : (
           <Action label={revealLabel} onClick={() => setRevealed((value) => !value)} />
         )}
@@ -329,9 +371,12 @@ export function EntryDetail({
             }}
           />
         ) : (
-          detailFields(entry, revealed).map((row) => (
-            <DetailRow key={row.label} label={row.label} value={row.value} />
-          ))
+          <>
+            {detailFields(entry, revealed).map((row) => (
+              <DetailRow key={row.label} label={row.label} value={row.value} />
+            ))}
+            {totp ? <TotpRow code={totpCode(totp)} /> : null}
+          </>
         )}
       </Box>
       {selecting ? (

@@ -1,9 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { VaultEntry } from "../types.js";
+import { copyToClipboard } from "../clipboard.js";
 import { EntryDetail } from "./EntryDetail.js";
 import { type FakeStdin, renderInTerminal } from "./fakeTerminal.js";
 
 vi.mock("../opener.js", () => ({ openUrl: vi.fn(() => Promise.resolve()) }));
+vi.mock("../clipboard.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../clipboard.js")>()),
+  copyToClipboard: vi.fn(() => Promise.resolve()),
+}));
 
 const DOWN = "\u001b[B";
 const UP = "\u001b[A";
@@ -85,5 +90,42 @@ describe("EntryDetail bookmark links", () => {
     await press(stdin, UP);
     await vi.waitFor(() => expect(frame()).toMatch(/▸\s*user40/));
     expect(frame()).toContain("[ More ]");
+  });
+});
+
+describe("EntryDetail TOTP", () => {
+  it("masks the secret, shows the live code, and copies it with t", async () => {
+    const entry: VaultEntry = {
+      id: "p",
+      createdAt: "2026-01-03T00:00:00.000Z",
+      type: "password",
+      name: "mail",
+      username: "me",
+      password: "pw",
+      url: "",
+      totp: "JBSWY3DPEHPK3PXP",
+    };
+    const app = renderInTerminal(
+      <EntryDetail
+        entry={entry}
+        onBack={vi.fn()}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onLock={vi.fn()}
+      />,
+      100,
+      20,
+    );
+    unmount = app.unmount;
+    await tick();
+    expect(app.frame()).not.toContain("JBSWY3DPEHPK3PXP");
+    expect(app.frame()).toMatch(/code\s+\d{6} · \d+s/);
+    await press(app.stdin, "t");
+    expect(copyToClipboard).toHaveBeenCalledWith(
+      expect.stringMatching(/^\d{6}$/),
+      expect.anything(),
+    );
+    expect(app.frame()).toContain("copied code");
   });
 });
