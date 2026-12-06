@@ -69,8 +69,15 @@ final class MobileVault {
     }
 
     init(store: VaultStore) {
-        self.load = { try store.unlock() }
-        self.persist = store.save
+        self.load = {
+            let vault = try store.unlock()
+            syncAutoFill(vault.entries)
+            return vault
+        }
+        self.persist = {
+            try store.save($0, using: $1)
+            syncAutoFill($0)
+        }
         self.fetchKey = { try await KeyClient.fetch($0, code: $1) }
     }
 

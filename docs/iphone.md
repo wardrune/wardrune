@@ -6,7 +6,7 @@ Wardrune for iPhone receives one password or bookmark at a time from the Mac TUI
 
 You'll need a Mac with macOS 14 or later, an iPhone with iOS 17 or later and a device passcode, and a version of Xcode that supports your iPhone. Run `npm ci` in the Wardrune checkout to install the desktop dependencies.
 
-1. Open `apple/Wardrune.xcodeproj` in Xcode. Select the **Wardrune iPhone** scheme and your connected iPhone. In the iPhone target's **Signing & Capabilities**, select your Apple development team. Change the bundle identifier to one available to your team if Xcode asks.
+1. Open `apple/Wardrune.xcodeproj` in Xcode. Select the **Wardrune iPhone** scheme and your connected iPhone. In **Signing & Capabilities**, select your Apple development team for both the **Wardrune iPhone** and **Wardrune AutoFill** targets. To use your own bundle identifier, set the project-level `WARDRUNE_BUNDLE_ID` build setting rather than the target's bundle identifier: the AutoFill extension (`<id>.autofill`), App Group (`group.<id>`) and shared keychain group (`<id>.shared`) all derive from it.
 2. Run the iPhone scheme from Xcode. Follow the prompts for Developer Mode and developer trust if required.
 3. Build the **Wardrune QR Display** scheme with **My Mac** selected. In Xcode's Products group, reveal **Wardrune QR Display.app** in Finder and copy it to `~/Applications` or `/Applications`. The TUI looks in those locations in that order.
 
@@ -20,6 +20,12 @@ You'll need a Mac with macOS 14 or later, an iPhone with iOS 17 or later and a d
 Scan the QR directly from your Mac. The QR contains the encrypted login and the fingerprint of the Mac’s temporary TLS certificate. The Mac checks the eight-digit code inside that pinned TLS connection and releases the random decryption key once. Closing the Mac window or locking Wardrune ends that transfer. If the phone reports a connection error, check that both devices are on the same Wi-Fi network and that Wardrune has Local Network access in Settings.
 
 Wardrune preserves the name, username, password, URL, and tags. A transfer adds a new entry, and the total JSON size of those fields must fit within 512 UTF-8 bytes. Removing the iPhone passcode deletes the device-only vault key, so passwords saved to the iPhone vault become inaccessible.
+
+## Fill passwords with AutoFill
+
+Turn on Wardrune under **Settings → General → AutoFill & Passwords** (on older iOS, **Settings → Passwords → Password Options**), then unlock the Wardrune app once. Login fields in Safari and apps then suggest saved passwords whose URL matches the site, including its subdomains. Choosing one asks for Face ID or the passcode, the same device-only key the app uses. iOS gets only the site, username and an entry id for its suggestions; the password leaves the encrypted vault only when you pick it. Removing a password in the app removes its suggestion. Bookmarks, and logins without a URL, aren't suggested, though logins without a URL can still be picked from the full list.
+
+The first unlock after updating moves the vault into the storage shared with the AutoFill extension. Open the app once after updating, before using AutoFill.
 
 ## Transfer a bookmark
 

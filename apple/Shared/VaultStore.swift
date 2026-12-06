@@ -24,26 +24,46 @@ struct VaultStore: Sendable {
     }
 
     let directory: URL
-    private let service = "com.wardrune.ios.vault"
+    /// Pre-AutoFill vault folder (the app's own Application Support), moved into `directory` on unlock.
+    var legacyDirectory: URL? = nil
+    /// Stored in the first `keychain-access-groups` entitlement, shared by the app and its AutoFill extension.
+    private let service = "com.wardrune.ios.vault.shared"
+    /// Pre-AutoFill key, in the app's own keychain group; copied to `service`, then deleted.
+    private let legacyService = "com.wardrune.ios.vault"
     private var file: URL { directory.appendingPathComponent("vault.wr") }
 
+    /// The App Group container shared with the AutoFill extension (`WardruneAppGroup` in Info.plist).
     static func local() -> Self {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return Self(directory: base.appendingPathComponent("Wardrune", isDirectory: true))
+            .appendingPathComponent("Wardrune", isDirectory: true)
+        guard let group = Bundle.main.object(forInfoDictionaryKey: "WardruneAppGroup") as? String,
+              let shared = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
+        else { return Self(directory: base) }
+        // Only the app migrates: the extension's own Application Support never held a vault.
+        let isApp = Bundle.main.bundleURL.pathExtension == "app"
+        return Self(directory: shared.appendingPathComponent("Wardrune", isDirectory: true), legacyDirectory: isApp ? base : nil)
     }
 
-    func unlock() throws -> UnlockedVault {
+    /// `createKey: false` (the AutoFill extension) never makes a key: only the app sets up or migrates the vault.
+    func unlock(createKey create: Bool = true) throws -> UnlockedVault {
         let context = LAContext()
         context.localizedReason = "Unlock your Wardrune passwords."
-        let hasVault = FileManager.default.fileExists(atPath: file.path)
+        var data = try existingKey(service: service, context: context)
+        if data == nil, let legacy = try existingKey(service: legacyService, context: context) {
+            try add(legacy)
+            data = legacy
+        }
+        if data != nil { try migrateLegacyFile() }
+        let hasVault = [file, legacyDirectory?.appendingPathComponent("vault.wr")]
+            .contains { $0.map { FileManager.default.fileExists(atPath: $0.path) } ?? false }
         let key: SymmetricKey
-        if let data = try existingKey(context: context) {
+        if let data {
             guard data.count == 32 else { throw VaultStoreError.invalidKey }
             key = SymmetricKey(data: data)
         } else {
-            guard !hasVault else { throw VaultStoreError.missingKey }
+            guard !hasVault, create else { throw VaultStoreError.missingKey }
             try createKey()
-            guard let data = try existingKey(context: context), data.count == 32 else {
+            guard let data = try existingKey(service: service, context: context), data.count == 32 else {
                 throw VaultStoreError.invalidKey
             }
             key = SymmetricKey(data: data)
@@ -82,7 +102,20 @@ struct VaultStore: Sendable {
         #endif
     }
 
-    private var lookup: [String: Any] {
+    /// Moves the pre-AutoFill vault file into the shared folder, then drops the old key.
+    /// Each step is safe to repeat, so an interrupted migration finishes on the next unlock.
+    private func migrateLegacyFile() throws {
+        guard let legacyDirectory else { return }
+        let legacy = legacyDirectory.appendingPathComponent("vault.wr")
+        let manager = FileManager.default
+        if manager.fileExists(atPath: legacy.path), !manager.fileExists(atPath: file.path) {
+            try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+            try manager.moveItem(at: legacy, to: file)
+        }
+        SecItemDelete(lookup(service: legacyService) as CFDictionary)
+    }
+
+    private func lookup(service: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -91,8 +124,8 @@ struct VaultStore: Sendable {
         ]
     }
 
-    private func existingKey(context: LAContext) throws -> Data? {
-        var query = lookup
+    private func existingKey(service: String, context: LAContext) throws -> Data? {
+        var query = lookup(service: service)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         query[kSecUseAuthenticationContext as String] = context
@@ -105,15 +138,18 @@ struct VaultStore: Sendable {
     }
 
     private func createKey() throws {
+        try add(SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) })
+    }
+
+    private func add(_ key: Data) throws {
         guard let access = SecAccessControlCreateWithFlags(
             nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, .userPresence, nil
         ) else {
             throw VaultStoreError.invalidKey
         }
-        let key = SymmetricKey(size: .bits256)
-        var item = lookup
+        var item = lookup(service: service)
         item[kSecAttrAccessControl as String] = access
-        item[kSecValueData as String] = key.withUnsafeBytes { Data($0) }
+        item[kSecValueData as String] = key
         let status = SecItemAdd(item as CFDictionary, nil)
         guard status == errSecSuccess || status == errSecDuplicateItem else {
             throw VaultStoreError.keychain(status)

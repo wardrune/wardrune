@@ -8,6 +8,8 @@
     <string>Connect securely to Wardrune on your Mac to open the password QR you scan.</string>
     <key>NSFaceIDUsageDescription</key>
     <string>Unlock the passwords saved on this iPhone.</string>
+    <key>WardruneAppGroup</key>
+    <string>group.$(WARDRUNE_BUNDLE_ID)</string>
     <key>UILaunchScreen</key>
     <dict/>
     <key>UISupportedInterfaceOrientations</key>

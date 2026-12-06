@@ -4,11 +4,12 @@
 	classes = {};
 	objectVersion = 56;
 	objects = {
-		C00000000000000000000001 /* Project object */ = {isa = PBXProject; attributes = {LastUpgradeCheck = 1600;}; buildConfigurationList = C0000000000000000000000C; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base); mainGroup = C00000000000000000000000; productRefGroup = C00000000000000000000006; projectDirPath = ""; projectRoot = ""; targets = (C00000000000000000000007, C00000000000000000000008); };
+		C00000000000000000000001 /* Project object */ = {isa = PBXProject; attributes = {LastUpgradeCheck = 1600;}; buildConfigurationList = C0000000000000000000000C; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base); mainGroup = C00000000000000000000000; productRefGroup = C00000000000000000000006; projectDirPath = ""; projectRoot = ""; targets = (C00000000000000000000007, C00000000000000000000008, C000000000000000000000AE); };
 		C00000000000000000000000 /* Main group */ = {isa = PBXGroup; children = (
 				C00000000000000000000002 /* Shared */,
 				C00000000000000000000003 /* Camera */,
 				C00000000000000000000004 /* iPhone */,
+				C000000000000000000000A0 /* AutoFill */,
 				C00000000000000000000005 /* Mac */,
 				C00000000000000000000006 /* Products */,
 			); sourceTree = "<group>"; };
@@ -17,6 +18,7 @@
 				C00000000000000000000016 /* VaultStore.swift */,
 				C00000000000000000000017 /* MobileVault.swift */,
 				C0000000000000000000001E /* KeyClient.swift */,
+				C000000000000000000000A5 /* AutoFill.swift */,
 			); path = Shared; sourceTree = "<group>"; };
 		C00000000000000000000003 /* Camera */ = {isa = PBXGroup; children = (
 				C00000000000000000000018 /* CameraScanner.swift */,
@@ -28,13 +30,20 @@
 				C00000000000000000000022 /* Theme.swift */,
 				C0000000000000000000001C /* Info.plist */,
 				C00000000000000000000021 /* Assets.xcassets */,
+				C000000000000000000000A4 /* Wardrune.entitlements */,
 			); path = iPhone; sourceTree = "<group>"; };
+		C000000000000000000000A0 /* AutoFill */ = {isa = PBXGroup; children = (
+				C000000000000000000000A1 /* CredentialProviderViewController.swift */,
+				C000000000000000000000A2 /* Info.plist */,
+				C000000000000000000000A3 /* AutoFill.entitlements */,
+			); path = AutoFill; sourceTree = "<group>"; };
 		C00000000000000000000005 /* Mac */ = {isa = PBXGroup; children = (
 				C0000000000000000000001D /* QRDisplayApp.swift */,
 			); path = Mac; sourceTree = "<group>"; };
 		C00000000000000000000006 /* Products */ = {isa = PBXGroup; children = (
 				C0000000000000000000001F /* Wardrune.app */,
 				C00000000000000000000020 /* Wardrune QR Display.app */,
+				C000000000000000000000A6 /* Wardrune AutoFill.appex */,
 			); name = Products; sourceTree = "<group>"; };
 		C00000000000000000000015 /* Transfer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Transfer.swift"; sourceTree = "<group>"; };
 		C00000000000000000000016 /* VaultStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "VaultStore.swift"; sourceTree = "<group>"; };
@@ -51,6 +60,30 @@
 		C00000000000000000000021 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Assets.xcassets"; sourceTree = "<group>"; };
 		C0000000000000000000004D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000021 /* Assets.xcassets */; };
 		C00000000000000000000020 /* Wardrune QR Display.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Wardrune QR Display.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		C000000000000000000000A1 /* CredentialProviderViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CredentialProviderViewController.swift"; sourceTree = "<group>"; };
+		C000000000000000000000A2 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
+		C000000000000000000000A3 /* AutoFill.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "AutoFill.entitlements"; sourceTree = "<group>"; };
+		C000000000000000000000A4 /* Wardrune.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Wardrune.entitlements"; sourceTree = "<group>"; };
+		C000000000000000000000A5 /* AutoFill.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AutoFill.swift"; sourceTree = "<group>"; };
+		C000000000000000000000A6 /* Wardrune AutoFill.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Wardrune AutoFill.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		C000000000000000000000A7 /* AutoFill.swift in Sources */ = {isa = PBXBuildFile; fileRef = C000000000000000000000A5 /* AutoFill.swift */; };
+		C000000000000000000000A8 /* Transfer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000015 /* Transfer.swift */; };
+		C000000000000000000000A9 /* VaultStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000016 /* VaultStore.swift */; };
+		C000000000000000000000AA /* AutoFill.swift in Sources */ = {isa = PBXBuildFile; fileRef = C000000000000000000000A5 /* AutoFill.swift */; };
+		C000000000000000000000AB /* CredentialProviderViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C000000000000000000000A1 /* CredentialProviderViewController.swift */; };
+		C000000000000000000000AC /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000022 /* Theme.swift */; };
+		C000000000000000000000AD /* Wardrune AutoFill.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C000000000000000000000A6 /* Wardrune AutoFill.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C000000000000000000000AE /* Wardrune AutoFill */ = {isa = PBXNativeTarget; buildConfigurationList = C000000000000000000000B4; buildPhases = (C000000000000000000000AF); buildRules = (); dependencies = (); name = "Wardrune AutoFill"; productName = "Wardrune AutoFill"; productReference = C000000000000000000000A6; productType = "com.apple.product-type.app-extension"; };
+		C000000000000000000000AF /* Wardrune AutoFill Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (
+				C000000000000000000000A8 /* Transfer.swift in Sources */,
+				C000000000000000000000A9 /* VaultStore.swift in Sources */,
+				C000000000000000000000AA /* AutoFill.swift in Sources */,
+				C000000000000000000000AB /* CredentialProviderViewController.swift in Sources */,
+				C000000000000000000000AC /* Theme.swift in Sources */,
+			); runOnlyForDeploymentPostprocessing = 0; };
+		C000000000000000000000B1 /* Embed Foundation Extensions */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (C000000000000000000000AD /* Wardrune AutoFill.appex in Embed Foundation Extensions */); name = "Embed Foundation Extensions"; runOnlyForDeploymentPostprocessing = 0; };
+		C000000000000000000000B2 /* PBXContainerItemProxy */ = {isa = PBXContainerItemProxy; containerPortal = C00000000000000000000001 /* Project object */; proxyType = 1; remoteGlobalIDString = C000000000000000000000AE; remoteInfo = "Wardrune AutoFill"; };
+		C000000000000000000000B3 /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = C000000000000000000000AE /* Wardrune AutoFill */; targetProxy = C000000000000000000000B2 /* PBXContainerItemProxy */; };
 		C00000000000000000000046 /* Transfer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000015 /* Transfer.swift */; };
 		C00000000000000000000047 /* VaultStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000016 /* VaultStore.swift */; };
 		C00000000000000000000048 /* MobileVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000017 /* MobileVault.swift */; };
@@ -59,7 +92,7 @@
 		C0000000000000000000004A /* KeyClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000001E /* KeyClient.swift */; };
 		C0000000000000000000004E /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000022 /* Theme.swift */; };
 		C0000000000000000000004C /* ReceiveView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000001B /* ReceiveView.swift */; };
-		C00000000000000000000007 /* Wardrune iPhone */ = {isa = PBXNativeTarget; buildConfigurationList = C0000000000000000000000D; buildPhases = (C0000000000000000000000F, C00000000000000000000011); buildRules = (); dependencies = (); name = "Wardrune iPhone"; productName = "Wardrune"; productReference = C0000000000000000000001F; productType = "com.apple.product-type.application"; };
+		C00000000000000000000007 /* Wardrune iPhone */ = {isa = PBXNativeTarget; buildConfigurationList = C0000000000000000000000D; buildPhases = (C0000000000000000000000F, C00000000000000000000011, C000000000000000000000B1); buildRules = (); dependencies = (C000000000000000000000B3); name = "Wardrune iPhone"; productName = "Wardrune"; productReference = C0000000000000000000001F; productType = "com.apple.product-type.application"; };
 		C0000000000000000000000F /* Wardrune iPhone Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (
 				C00000000000000000000046 /* Transfer.swift in Sources */,
 				C00000000000000000000047 /* VaultStore.swift in Sources */,
@@ -69,6 +102,7 @@
 				C0000000000000000000004B /* WardruneApp.swift in Sources */,
 				C0000000000000000000004C /* ReceiveView.swift in Sources */,
 				C0000000000000000000004E /* Theme.swift in Sources */,
+				C000000000000000000000A7 /* AutoFill.swift in Sources */,
 			); runOnlyForDeploymentPostprocessing = 0; };
 		C00000000000000000000011 /* Wardrune iPhone Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (C0000000000000000000004D /* Assets.xcassets in Resources */); runOnlyForDeploymentPostprocessing = 0; };
 		C00000000000000000000050 /* Transfer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000015 /* Transfer.swift */; };
@@ -86,12 +120,14 @@
 				DEBUG_INFORMATION_FORMAT = "dwarf";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = "5.0";
+				WARDRUNE_BUNDLE_ID = "com.example.wardrune";
 			}; name = Debug; };
 		C00000000000000000000079 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {
 				CLANG_ENABLE_MODULES = "YES";
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				SWIFT_COMPILATION_MODE = "wholemodule";
 				SWIFT_VERSION = "5.0";
+				WARDRUNE_BUNDLE_ID = "com.example.wardrune";
 			}; name = Release; };
 		C0000000000000000000000C /* Build configurations */ = {isa = XCConfigurationList; buildConfigurations = (C00000000000000000000078, C00000000000000000000079); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		C00000000000000000000082 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {
@@ -102,7 +138,8 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "AppIcon";
 				IPHONEOS_DEPLOYMENT_TARGET = "17.0";
 				MARKETING_VERSION = "1.0";
-				PRODUCT_BUNDLE_IDENTIFIER = "com.wardrune.ios";
+				CODE_SIGN_ENTITLEMENTS = "iPhone/Wardrune.entitlements";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(WARDRUNE_BUNDLE_ID)";
 				PRODUCT_NAME = "Wardrune";
 				SDKROOT = "iphoneos";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -116,7 +153,8 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "AppIcon";
 				IPHONEOS_DEPLOYMENT_TARGET = "17.0";
 				MARKETING_VERSION = "1.0";
-				PRODUCT_BUNDLE_IDENTIFIER = "com.wardrune.ios";
+				CODE_SIGN_ENTITLEMENTS = "iPhone/Wardrune.entitlements";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(WARDRUNE_BUNDLE_ID)";
 				PRODUCT_NAME = "Wardrune";
 				SDKROOT = "iphoneos";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -147,6 +185,39 @@
 				PRODUCT_NAME = "Wardrune QR Display";
 				SDKROOT = "macosx";
 			}; name = Release; };
+		C000000000000000000000B5 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "AutoFill/AutoFill.entitlements";
+				CODE_SIGN_STYLE = "Automatic";
+				CURRENT_PROJECT_VERSION = "1";
+				GENERATE_INFOPLIST_FILE = "YES";
+				INFOPLIST_FILE = "AutoFill/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Wardrune";
+				IPHONEOS_DEPLOYMENT_TARGET = "17.0";
+				MARKETING_VERSION = "1.0";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(WARDRUNE_BUNDLE_ID).autofill";
+				PRODUCT_NAME = "Wardrune AutoFill";
+				SDKROOT = "iphoneos";
+				SKIP_INSTALL = "YES";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = "1";
+			}; name = Debug; };
+		C000000000000000000000B6 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "AutoFill/AutoFill.entitlements";
+				CODE_SIGN_STYLE = "Automatic";
+				CURRENT_PROJECT_VERSION = "1";
+				GENERATE_INFOPLIST_FILE = "YES";
+				INFOPLIST_FILE = "AutoFill/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Wardrune";
+				IPHONEOS_DEPLOYMENT_TARGET = "17.0";
+				MARKETING_VERSION = "1.0";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(WARDRUNE_BUNDLE_ID).autofill";
+				PRODUCT_NAME = "Wardrune AutoFill";
+				SDKROOT = "iphoneos";
+				SKIP_INSTALL = "YES";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = "1";
+			}; name = Release; };
+		C000000000000000000000B4 /* Build configurations */ = {isa = XCConfigurationList; buildConfigurations = (C000000000000000000000B5, C000000000000000000000B6); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		C0000000000000000000000E /* Build configurations */ = {isa = XCConfigurationList; buildConfigurations = (C0000000000000000000008C, C0000000000000000000008D); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 	};
 	rootObject = C00000000000000000000001 /* Project object */;
