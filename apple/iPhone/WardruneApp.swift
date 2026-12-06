@@ -9,6 +9,7 @@ struct WardruneApp: App {
     @State private var path: [UUID] = []
     @State private var receiving = false
     @State private var lastTouch = ContinuousClock.now
+    @State private var query = ""
 
     var body: some Scene {
         WindowGroup {
@@ -20,7 +21,10 @@ struct WardruneApp: App {
                             .navigationBarTitleDisplayMode(.inline)
                             .navigationDestination(for: UUID.self) { id in
                                 if let entry = vault.entries.first(where: { $0.id == id }) {
-                                    PasswordDetail(fields: entry.fields) {
+                                    PasswordDetail(
+                                        fields: entry.fields, pinned: entry.pinned == true,
+                                        togglePin: { vault.setPinned(id, entry.pinned != true) }
+                                    ) {
                                         path.removeAll()
                                         vault.remove(id)
                                     }
@@ -162,7 +166,7 @@ struct WardruneApp: App {
                 if passwordEntries.isEmpty {
                     VStack(spacing: 10) {
                         RuneMark(size: 28, color: Theme.label.opacity(0.5))
-                        Text("Passwords you receive from your Mac appear here.")
+                        Text(query.isEmpty ? "Passwords you receive from your Mac appear here." : "No matching passwords.")
                             .font(.subheadline)
                             .foregroundStyle(Theme.label)
                             .multilineTextAlignment(.center)
@@ -192,19 +196,30 @@ struct WardruneApp: App {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search")
+        .autocorrectionDisabled()
+        .textInputAutocapitalization(.never)
     }
 
-    private var passwordEntries: [MobileEntry] { vault.entries.reversed().filter { !$0.fields.isBookmark } }
-    private var bookmarkEntries: [MobileEntry] { vault.entries.reversed().filter(\.fields.isBookmark) }
+    private var passwordEntries: [MobileEntry] { listed(vault.entries, matching: query).filter { !$0.fields.isBookmark } }
+    private var bookmarkEntries: [MobileEntry] { listed(vault.entries, matching: query).filter(\.fields.isBookmark) }
 
     private func entryRow(_ entry: MobileEntry) -> some View {
         NavigationLink(value: entry.id) {
             HStack(spacing: 12) {
                 Monogram(name: entry.fields.name)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.fields.name)
-                        .font(.body.weight(.medium))
-                        .lineLimit(1)
+                    HStack(spacing: 6) {
+                        Text(entry.fields.name)
+                            .font(.body.weight(.medium))
+                            .lineLimit(1)
+                        if entry.pinned == true {
+                            Image(systemName: "pin.fill")
+                                .font(.caption)
+                                .foregroundStyle(Theme.accent)
+                                .accessibilityLabel("Pinned")
+                        }
+                    }
                     let detail = entry.fields.isBookmark
                         ? entry.fields.webLinks.count == 1 ? "1 link" : "\(entry.fields.webLinks.count) links"
                         : entry.fields.username
@@ -223,6 +238,13 @@ struct WardruneApp: App {
                 vault.remove(entry.id)
             }
         }
+        .swipeActions(edge: .leading) {
+            let pinned = entry.pinned == true
+            Button(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin") {
+                vault.setPinned(entry.id, !pinned)
+            }
+            .tint(Theme.accent)
+        }
     }
 
     /// Tap locks. Holding it for 3 s switches to or from the hidden list (see `MobileVault`).
@@ -237,6 +259,7 @@ struct WardruneApp: App {
                     .onEnded { _ in
                         path.removeAll()
                         receiving = false
+                        query = ""
                         vault.toggleSecret()
                     }
                     .exclusively(before: TapGesture().onEnded(lock))
@@ -248,6 +271,7 @@ struct WardruneApp: App {
 
     private func lock() {
         receiving = false
+        query = ""
         path.removeAll()
         vault.lock()
     }
@@ -298,6 +322,8 @@ private struct TouchObserver: UIViewRepresentable {
 
 private struct PasswordDetail: View {
     let fields: PasswordPayload
+    let pinned: Bool
+    let togglePin: () -> Void
     let remove: () -> Void
     @State private var copied: String?
     @State private var copies = 0
@@ -383,6 +409,9 @@ private struct PasswordDetail: View {
         }
         .navigationTitle(fields.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            Button(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.fill" : "pin", action: togglePin)
+        }
         .wardruneScreen()
     }
 

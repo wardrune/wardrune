@@ -135,6 +135,23 @@ final class TransferTests: XCTestCase {
     }
 
     @MainActor
+    func testResentLoginKeepsItsPin() async throws {
+        let model = MobileVault(load: emptyVault, fetchKey: { _, _ in sampleKey }) { _, _ in }
+        await model.unlock()
+        XCTAssertTrue(model.startReceive())
+        await model.scan(try makeOffer())
+        XCTAssertTrue(model.save())
+        let id = try XCTUnwrap(model.entries.first?.id)
+        model.setPinned(id, true)
+
+        XCTAssertTrue(model.startReceive())
+        await model.scan(try makeOffer())
+        XCTAssertTrue(model.save())
+        XCTAssertEqual(model.entries.map(\.id), [id])
+        XCTAssertEqual(model.entries.first?.pinned, true)
+    }
+
+    @MainActor
     func testHiddenListTakesOnlyItsOwnPasswords() async throws {
         var saved: [MobileEntry] = []
         let model = MobileVault(load: emptyVault, fetchKey: { _, _ in sampleKey }) { entries, _ in

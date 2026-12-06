@@ -6,6 +6,8 @@ import Security
 struct MobileEntry: Codable, Identifiable, Equatable {
     let id: UUID
     let fields: PasswordPayload
+    /// Sorts first in the list. iPhone-only: nil (every older vault file) is unpinned.
+    var pinned: Bool? = nil
 }
 
 struct UnlockedVault: Sendable {

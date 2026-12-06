@@ -23,6 +23,22 @@ func idleLockTimeout(environment: [String: String] = ProcessInfo.processInfo.env
     return .milliseconds(ms)
 }
 
+/// The list's order and search, like `listedEntries` in src/ui/list.ts: pinned first, then A–Z by name.
+/// A query matches part of the name, username, website or a tag, ignoring case and accents.
+func listed(_ entries: [MobileEntry], matching query: String = "") -> [MobileEntry] {
+    let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    return entries
+        .filter { entry in
+            let fields = entry.fields
+            return query.isEmpty || ([fields.name, fields.username, fields.url] + fields.tags)
+                .contains { $0.localizedStandardContains(query) }
+        }
+        .sorted { a, b in
+            if (a.pinned == true) != (b.pinned == true) { return a.pinned == true }
+            return a.fields.name.localizedStandardCompare(b.fields.name) == .orderedAscending
+        }
+}
+
 @MainActor
 @Observable
 final class MobileVault {
@@ -223,11 +239,25 @@ final class MobileVault {
         }
     }
 
+    func setPinned(_ id: UUID, _ pinned: Bool) {
+        guard var vault, let index = vault.entries.firstIndex(where: { $0.id == id }) else { return }
+        vault.entries[index].pinned = pinned ? true : nil
+        do {
+            try persist(vault.entries, vault.key)
+            self.vault = vault
+            message = nil
+        } catch {
+            message = "Could not update this password. Try again."
+        }
+    }
+
     func save(now: ContinuousClock.Instant = .now) -> Bool {
         expire(now: now)
         guard var vault, let fields = session?.pending else { return false }
         if let index = match(for: fields) {
-            vault.entries[index] = MobileEntry(id: vault.entries[index].id, fields: fields)
+            vault.entries[index] = MobileEntry(
+                id: vault.entries[index].id, fields: fields, pinned: vault.entries[index].pinned
+            )
         } else {
             vault.entries.append(MobileEntry(id: UUID(), fields: fields))
         }
