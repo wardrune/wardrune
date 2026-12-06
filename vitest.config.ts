@@ -1,0 +1,12 @@
+import { mkdtempSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { defineConfig } from "vitest/config";
+
+// Tests restore WARDRUNE_HOME in teardown; with no value to restore they unset it, and a save
+// still in flight then lands in the real ~/.wardrune vault. A run-wide temp home prevents that.
+export default defineConfig({
+  test: {
+    env: { WARDRUNE_HOME: mkdtempSync(path.join(os.tmpdir(), "wardrune-test-")) },
+  },
+});
