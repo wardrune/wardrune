@@ -204,6 +204,38 @@ describe("VaultController", () => {
     expect((await loadVault("master")).payload.entries.map((e) => e.name)).toEqual(["github"]);
   });
 
+  it("holds the inner vault's key, not its passphrase, and seals without scrypt", async () => {
+    await vault.create("master");
+    await vault.openSecret("inner-phrase");
+    const secret = vault.getSecret();
+    expect(secret && "passphrase" in secret).toBe(false);
+    expect(JSON.stringify(secret)).not.toContain("inner-phrase");
+    const scrypt = vi.spyOn(crypto, "scrypt");
+    try {
+      await vault.secretAdd(note);
+      expect(scrypt).not.toHaveBeenCalled();
+    } finally {
+      scrypt.mockRestore();
+    }
+  });
+
+  it("zeroes the inner key on close and lock once the queue is idle", async () => {
+    await vault.create("master");
+    await vault.openSecret("inner-phrase");
+    await vault.secretAdd(note);
+    const closedKey = vault.getSecret()?.sealKey.key;
+    vault.closeSecret();
+    await vault.idle();
+    expect(closedKey?.every((byte) => byte === 0)).toBe(true);
+
+    await vault.openSecret("inner-phrase");
+    expect(vault.getSecret()?.entries.map((entry) => entry.name)).toEqual(["recovery"]);
+    const lockedKey = vault.getSecret()?.sealKey.key;
+    vault.lock();
+    await vault.idle();
+    expect(lockedKey?.every((byte) => byte === 0)).toBe(true);
+  });
+
   it("zeroes the old key after change-master", async () => {
     await vault.create("master");
     const oldKey = vault.getSession()?.key;

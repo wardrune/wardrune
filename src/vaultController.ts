@@ -27,6 +27,7 @@ import {
   restoreVault,
   saveVault,
   sealSecret,
+  type SealKey,
   setEntryPinned,
   updateEntry,
   writeAttachment,
@@ -48,8 +49,8 @@ export type VaultControllerDeps = {
   now?: () => Date;
 };
 
-/** The opened inner vault: its passphrase and decrypted entries. */
-export type SecretSession = { passphrase: string; entries: VaultEntry[] };
+/** The opened inner vault: its derived key (never the passphrase) and decrypted entries. */
+export type SecretSession = { sealKey: SealKey; entries: VaultEntry[] };
 
 /** One unlock. Queued writes keep the context they were made in. */
 type SessionContext = { session: VaultSession | null; secret: SecretSession | null };
@@ -105,20 +106,31 @@ export class VaultController {
     return this.#enqueue(async () => {
       if (!passphrase) throw new InvalidMasterPasswordError();
       let session = this.#require(context);
-      const entries = await readSecret(session.payload, passphrase);
-      // Create it the first time; re-seal a v1 one so it moves to the current format.
-      if (session.payload.secret?.version !== 2) {
-        session = { ...session, payload: await sealSecret(session.payload, entries, passphrase) };
-        await this.#save(session);
+      const { entries, sealKey, stale } = await readSecret(session.payload, passphrase);
+      // Create it the first time; re-seal an older one so it moves to the current format.
+      if (stale) {
+        session = { ...session, payload: sealSecret(session.payload, entries, sealKey) };
+        try {
+          await this.#save(session);
+        } catch (err) {
+          sealKey.key.fill(0);
+          throw err;
+        }
       }
-      context.secret = { passphrase, entries };
+      context.secret = { sealKey, entries };
       this.#update(context, session);
     });
   }
 
   closeSecret(): void {
+    this.#zeroSecretKeyWhenIdle(this.#context.secret);
     this.#context.secret = null;
     this.#notify();
+  }
+
+  /** Writes queued while it was open still seal with this key, so zero it once they finish. */
+  #zeroSecretKeyWhenIdle(secret: SecretSession | null): void {
+    if (secret) void this.#queue.then(() => secret.sealKey.key.fill(0));
   }
 
   secretAdd(fields: EntryFields): Promise<void> {
@@ -310,6 +322,7 @@ export class VaultController {
   lock(): "unlock" {
     const next = lockSession();
     const key = this.#context.session?.key;
+    this.#zeroSecretKeyWhenIdle(this.#context.secret);
     this.#context = { session: next.session, secret: null };
     // Writes queued before lock still save with this key, so zero it once they finish.
     if (key) void this.#queue.then(() => key.fill(0));
@@ -370,10 +383,10 @@ export class VaultController {
       const entries = result.secret.payload.entries;
       const next = {
         ...base,
-        payload: await sealSecret(base.payload, entries, open.passphrase),
+        payload: sealSecret(base.payload, entries, open.sealKey),
       };
       await this.#save(next);
-      if (context.secret) context.secret = { passphrase: open.passphrase, entries };
+      if (context.secret) context.secret = { sealKey: open.sealKey, entries };
       this.#update(context, next);
     });
   }

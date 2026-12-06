@@ -556,24 +556,39 @@ function normalizePayload(payload: unknown): VaultPayload {
   };
 }
 
-/** Open the inner envelope; a missing one opens empty (it is created on first save). */
-export async function openSecret(payload: VaultPayload, passphrase: string): Promise<VaultEntry[]> {
+/** Derived key for the inner envelope; held instead of its passphrase while it is open. */
+export type SealKey = Pick<VaultSession, "key" | "kdf" | "salt">;
+
+/**
+ * Open the inner envelope and derive the key later seals use (current params, same salt).
+ * A missing envelope opens empty under a fresh salt. `stale` means it should be re-sealed now.
+ */
+export async function openSecret(
+  payload: VaultPayload,
+  passphrase: string,
+): Promise<{ entries: VaultEntry[]; sealKey: SealKey; stale: boolean }> {
   if (!payload.secret) {
-    return [];
+    return { entries: [], sealKey: await newSessionKey(passphrase), stale: true };
   }
-  return (await decryptPayload(payload.secret, passphrase)).entries;
+  const envelope = payload.secret;
+  const opened = await openEnvelope(envelope, passphrase);
+  const kdf = currentKdf();
+  const entries = opened.payload.entries;
+  if (envelope.version === 2 && sameKdf(opened.kdf, kdf)) {
+    return { entries, sealKey: { key: opened.key, kdf, salt: envelope.salt }, stale: false };
+  }
+  opened.key.fill(0);
+  const key = await deriveKey(passphrase, Buffer.from(envelope.salt, "base64"), kdf);
+  return { entries, sealKey: { key, kdf, salt: envelope.salt }, stale: true };
 }
 
-/** Re-seal the inner envelope, keeping its salt like the outer one does. */
-export async function sealSecret(
+/** Re-seal the inner envelope with its open key: no scrypt. */
+export function sealSecret(
   payload: VaultPayload,
   entries: VaultEntry[],
-  passphrase: string,
-): Promise<VaultPayload> {
-  return {
-    ...payload,
-    secret: await encryptPayload({ entries }, passphrase, payload.secret?.salt),
-  };
+  { key, kdf, salt }: SealKey,
+): VaultPayload {
+  return { ...payload, secret: sealWithKey({ entries }, key, kdf, Buffer.from(salt, "base64")) };
 }
 
 export async function decryptPayload(
