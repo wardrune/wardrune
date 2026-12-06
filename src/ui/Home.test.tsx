@@ -260,6 +260,41 @@ describe("Home", () => {
     expect(onChangeMaster).toHaveBeenCalledOnce();
   });
 
+  it("keeps long names on one row so the selection stays visible beside the preview", async () => {
+    const noop = () => {};
+    const long: VaultEntry[] = Array.from({ length: 12 }, (_, i) => ({
+      id: `long-${i}`,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      type: "password",
+      name: `entry ${String(i).padStart(2, "0")} with a very long descriptive name that wraps`,
+      username: "",
+      password: "x",
+      url: "",
+    }));
+    const view = renderInTerminal(
+      <Home
+        entries={long}
+        onAdd={noop}
+        onBackup={noop}
+        onExport={noop}
+        onImport={noop}
+        onRestore={noop}
+        onChangeMaster={noop}
+        onLock={noop}
+        onUpdate={noop}
+        onDelete={noop}
+        onTogglePin={noop}
+      />,
+      100,
+      16,
+    );
+    cleanup = view.unmount;
+    await tick();
+    await type(view.stdin, ...Array<string>(11).fill(DOWN));
+    expect(view.frame()).toContain("› pass entry 11");
+    expect(view.frame()).toContain("password  ••••••••");
+  });
+
   it("opens the health check from the Vault menu and edits a flagged entry", async () => {
     const { stdin, frame, unmount } = renderHome();
     cleanup = unmount;

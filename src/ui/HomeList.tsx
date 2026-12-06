@@ -277,7 +277,11 @@ export function HomeList({
                           onOpen(entry);
                         }}
                       >
-                        <Text color={active ? theme.accent : undefined} inverse={active}>
+                        <Text
+                          color={active ? theme.accent : undefined}
+                          inverse={active}
+                          wrap="truncate-end"
+                        >
                           {active ? "› " : "  "}
                           <Text dimColor={!active}>{TYPE_LABEL[entry.type].padEnd(4)} </Text>
                           {entry.name}
