@@ -9,6 +9,10 @@ const SYMBOLS = "!@#$%^&*()-_=+[]{}|;:,.<>?";
 export const DEFAULT_PASSWORD_LENGTH = 20;
 
 export const MIN_PASSWORD_LENGTH = 4;
+
+/** New master passwords only; Unlock still opens vaults sealed with shorter ones. */
+export const MIN_MASTER_PASSWORD_LENGTH = 12;
+export const MASTER_PASSWORD_TOO_SHORT = `Master password must be at least ${MIN_MASTER_PASSWORD_LENGTH} characters`;
 export const MAX_PASSWORD_LENGTH = 64;
 
 export const PASSWORD_LENGTHS = [12, 16, 20, 24, 32, 48, 64] as const;

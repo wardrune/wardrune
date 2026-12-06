@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Box, Text, useInput } from "ink";
+import { MASTER_PASSWORD_TOO_SHORT, MIN_MASTER_PASSWORD_LENGTH } from "../password.js";
 import { Busy, Frame } from "./Frame.js";
 import { Field, TextInput } from "./TextInput.js";
 import { theme } from "./theme.js";
@@ -33,6 +34,11 @@ export function ChangeMasterPassword({
     }
     if (!next) {
       setError("New master password cannot be empty");
+      setField("next");
+      return;
+    }
+    if ([...next].length < MIN_MASTER_PASSWORD_LENGTH) {
+      setError(MASTER_PASSWORD_TOO_SHORT);
       setField("next");
       return;
     }

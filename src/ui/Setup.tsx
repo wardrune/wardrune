@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Box, Text, useInput } from "ink";
+import { MASTER_PASSWORD_TOO_SHORT, MIN_MASTER_PASSWORD_LENGTH } from "../password.js";
 import { Action } from "./Action.js";
 import { Busy, Frame } from "./Frame.js";
 import { Field, TextInput } from "./TextInput.js";
@@ -24,6 +25,11 @@ export function Setup({
     }
     if (!password) {
       setError("Master password cannot be empty");
+      return;
+    }
+    if ([...password].length < MIN_MASTER_PASSWORD_LENGTH) {
+      setError(MASTER_PASSWORD_TOO_SHORT);
+      setField("password");
       return;
     }
     if (password !== confirm) {
