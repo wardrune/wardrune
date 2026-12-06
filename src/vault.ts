@@ -1,9 +1,20 @@
-import { mkdir, readFile, chmod, copyFile, open, rename, rm } from "node:fs/promises";
+import {
+  mkdir,
+  readFile,
+  chmod,
+  copyFile,
+  open,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import type {
+  Attachment,
   EntryFields,
   VaultEntry,
   VaultEnvelope,
@@ -102,6 +113,30 @@ export class ExportWriteError extends Error {
   constructor() {
     super("Could not write export file");
     this.name = "ExportWriteError";
+  }
+}
+
+/** Per-file cap; the whole vault is re-encrypted on every save. */
+export const MAX_ATTACHMENT_BYTES = 1024 * 1024;
+
+export class AttachmentTooLargeError extends Error {
+  constructor() {
+    super(`File is larger than ${MAX_ATTACHMENT_BYTES / 1024} KiB`);
+    this.name = "AttachmentTooLargeError";
+  }
+}
+
+export class AttachmentReadError extends Error {
+  constructor() {
+    super("Could not read file");
+    this.name = "AttachmentReadError";
+  }
+}
+
+export class AttachmentNotFoundError extends Error {
+  constructor() {
+    super("Attachment not found");
+    this.name = "AttachmentNotFoundError";
   }
 }
 
@@ -248,7 +283,34 @@ function tagsFromRaw(raw: unknown): string[] | undefined {
   return tags.length > 0 ? tags : undefined;
 }
 
+function attachmentsFromRaw(raw: unknown): Attachment[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  return raw.flatMap((item) => {
+    const a = item as Record<string, unknown> | null;
+    if (!a || typeof a.data !== "string" || typeof a.name !== "string") {
+      return [];
+    }
+    return [
+      {
+        id: asString(a.id) || crypto.randomUUID(),
+        name: a.name,
+        size: typeof a.size === "number" ? a.size : Buffer.from(a.data, "base64").length,
+        addedAt: asString(a.addedAt),
+        data: a.data,
+      },
+    ];
+  });
+}
+
 function withMeta<T extends object>(entry: T, raw: Record<string, unknown>): T {
+  const attachments = attachmentsFromRaw(raw.attachments);
+  const base = attachments.length > 0 ? { ...entry, attachments } : entry;
+  return withPinAndTags(base, raw);
+}
+
+function withPinAndTags<T extends object>(entry: T, raw: Record<string, unknown>): T {
   const tags = tagsFromRaw(raw.tags);
   if (raw.pinned === true && tags) {
     return { ...entry, pinned: true, tags };
@@ -662,6 +724,7 @@ export function updateEntry(session: VaultSession, id: string, fields: EntryFiel
     createdAt: current.createdAt,
     ...preservePinned(current),
     ...passwordChange(current, fields),
+    ...(current.attachments ? { attachments: current.attachments } : {}),
   };
   return {
     ...session,
@@ -694,4 +757,91 @@ export function deleteEntry(session: VaultSession, id: string): VaultSession {
     ...session,
     payload: { ...session.payload, entries },
   };
+}
+
+function withAttachments(
+  session: VaultSession,
+  id: string,
+  change: (attachments: Attachment[]) => Attachment[],
+): VaultSession {
+  const index = session.payload.entries.findIndex((entry) => entry.id === id);
+  if (index === -1) {
+    throw new EntryNotFoundError();
+  }
+  const { attachments: current = [], ...rest } = session.payload.entries[index];
+  const attachments = change(current);
+  const entries = session.payload.entries.slice();
+  entries[index] = attachments.length > 0 ? { ...rest, attachments } : rest;
+  return { ...session, payload: { ...session.payload, entries } };
+}
+
+/** Read a file into an attachment. Rejects anything over `MAX_ATTACHMENT_BYTES`. */
+export async function readAttachment(srcPath: string): Promise<Attachment> {
+  const src = expandHomePath(srcPath.trim());
+  let bytes: Buffer;
+  try {
+    // ponytail: stat first so a huge file is never read into memory.
+    if ((await stat(src)).size > MAX_ATTACHMENT_BYTES) {
+      throw new AttachmentTooLargeError();
+    }
+    bytes = await readFile(src);
+  } catch (err) {
+    if (err instanceof AttachmentTooLargeError) throw err;
+    throw new AttachmentReadError();
+  }
+  if (bytes.length > MAX_ATTACHMENT_BYTES) {
+    throw new AttachmentTooLargeError();
+  }
+  return {
+    id: crypto.randomUUID(),
+    name: path.basename(src),
+    size: bytes.length,
+    addedAt: new Date().toISOString(),
+    data: bytes.toString("base64"),
+  };
+}
+
+export function addAttachment(
+  session: VaultSession,
+  id: string,
+  attachment: Attachment,
+): VaultSession {
+  if (attachment.size > MAX_ATTACHMENT_BYTES) {
+    throw new AttachmentTooLargeError();
+  }
+  return withAttachments(session, id, (list) => [...list, attachment]);
+}
+
+export function removeAttachment(
+  session: VaultSession,
+  id: string,
+  attachmentId: string,
+): VaultSession {
+  return withAttachments(session, id, (list) => {
+    if (!list.some((item) => item.id === attachmentId)) {
+      throw new AttachmentNotFoundError();
+    }
+    return list.filter((item) => item.id !== attachmentId);
+  });
+}
+
+/**
+ * Write an attachment out in plaintext: the one explicit export path.
+ * Creates the file with `wx` and mode 0600; never overwrites.
+ */
+export async function writeAttachment(attachment: Attachment, destPath: string): Promise<string> {
+  const dest = path.resolve(expandHomePath(destPath.trim()));
+  if (!destPath.trim() || dest === path.resolve(getVaultPath())) {
+    throw new ExportTargetError();
+  }
+  await mkdir(path.dirname(dest), { recursive: true });
+  try {
+    await writeFile(dest, Buffer.from(attachment.data, "base64"), { flag: "wx", mode: 0o600 });
+  } catch (err) {
+    if (errorCode(err) === "EEXIST") {
+      throw new ExportExistsError();
+    }
+    throw new ExportWriteError();
+  }
+  return dest;
 }

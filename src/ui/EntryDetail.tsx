@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Box, type DOMElement, Text, useApp, useBoxMetrics, useInput } from "ink";
-import type { VaultEntry } from "../types.js";
+import type { Attachment, VaultEntry } from "../types.js";
 import {
   CLIPBOARD_CLEAR_DELAY_MS,
   copyToClipboard,
@@ -12,11 +12,13 @@ import { detailFields } from "../secrets.js";
 import { handleOf, linkUrl, siteLabel } from "../sites.js";
 import { parseTotp, totpCode } from "../totp.js";
 import { Action } from "./Action.js";
-import { ActionMenu } from "./ActionMenu.js";
+import { ActionMenu, type MenuItem } from "./ActionMenu.js";
+import { ConfirmAction } from "./ConfirmAction.js";
 import { Frame } from "./Frame.js";
 import { Clickable, disableMouseTracking, enableMouseTracking } from "./mouse.js";
 import { TYPE_LABEL, byName, isPinned, listStatus, visibleWindow } from "./list.js";
 import { RatingDot } from "./HealthCheck.js";
+import { Field, TextInput } from "./TextInput.js";
 import { theme } from "./theme.js";
 import { useTerminalSize } from "./useTerminalSize.js";
 
@@ -43,6 +45,73 @@ function TotpRow({ code }: { code: { code: string; secondsLeft: number } }) {
     </Box>
   );
 }
+
+function formatSize(bytes: number): string {
+  return bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KiB`;
+}
+
+/** Ask for a file path; Enter runs `onSubmit`, its error stays on screen. */
+function PathPrompt({
+  title,
+  hint,
+  onSubmit,
+  onCancel,
+}: {
+  title: string;
+  hint: string;
+  onSubmit: (path: string) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [value, setValue] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const busy = useRef(false);
+  useInput((_input, key) => {
+    if (key.escape && !busy.current) onCancel();
+  });
+  const submit = async () => {
+    if (busy.current) return;
+    if (!value.trim()) {
+      setError("Path cannot be empty");
+      return;
+    }
+    busy.current = true;
+    try {
+      await onSubmit(value.trim());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed");
+    } finally {
+      busy.current = false;
+    }
+  };
+  return (
+    <Frame title={title} footer="Enter continue  Esc cancel">
+      <Text dimColor>{hint}</Text>
+      <Box marginTop={1}>
+        <Field label="path" active>
+          <TextInput
+            value={value}
+            onChange={(next) => {
+              setValue(next);
+              setError(null);
+            }}
+            focus
+            onSubmit={() => void submit()}
+          />
+        </Field>
+      </Box>
+      {error ? (
+        <Box marginTop={1}>
+          <Text color={theme.danger}>{error}</Text>
+        </Box>
+      ) : null}
+    </Frame>
+  );
+}
+
+type FileMode =
+  | { kind: "attach" }
+  | { kind: "save"; attachment: Attachment }
+  | { kind: "remove"; attachment: Attachment };
 
 type BookmarkEntry = Extract<VaultEntry, { type: "bookmark" }>;
 
@@ -102,6 +171,9 @@ export function EntryDetail({
   onTogglePin,
   onSend,
   onLock,
+  onAttach,
+  onSaveAttachment,
+  onRemoveAttachment,
 }: {
   entry: VaultEntry;
   /** Error from a Home-level action (e.g. pin) to show under the actions. */
@@ -114,6 +186,11 @@ export function EntryDetail({
   onTogglePin: () => void;
   onSend?: () => void;
   onLock: () => void;
+  /** Seal the file at this path into the entry. */
+  onAttach?: (path: string) => Promise<void>;
+  /** Write an attachment out in plaintext; resolves to the written path. */
+  onSaveAttachment?: (attachmentId: string, path: string) => Promise<string>;
+  onRemoveAttachment?: (attachmentId: string) => Promise<void>;
 }) {
   // Links show A–Z; the vault keeps them in the order they were typed.
   const entry: VaultEntry =
@@ -126,6 +203,7 @@ export function EntryDetail({
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
   const [copyFailed, setCopyFailed] = useState(false);
   const [linkIndex, setLinkIndex] = useState(0);
+  const [fileMode, setFileMode] = useState<FileMode | null>(null);
   const isBookmark = entry.type === "bookmark";
   // ponytail: re-parsed each render; cheap next to the once-a-second tick.
   const totp = entry.type === "password" && entry.totp ? parseTotp(entry.totp) : null;
@@ -286,7 +364,7 @@ export function EntryDetail({
       if (input === "e") onEdit();
       if (input === "s" && onSend) onSend();
     },
-    { isActive: !menuOpen },
+    { isActive: !menuOpen && !fileMode },
   );
 
   const revealLabel = revealed ? "Hide" : "Reveal";
@@ -301,11 +379,77 @@ export function EntryDetail({
       ? `↑↓ select  Enter open  c copy link  ${tail}`
       : `c copy (${CLIPBOARD_CLEAR_DELAY_MS / 1000}s)  ${totp ? "t copy code  " : ""}r ${revealLabel.toLowerCase()}  ${tail}`;
 
+  const attachments = stored.attachments ?? [];
+
+  if (fileMode?.kind === "attach" && onAttach) {
+    return (
+      <PathPrompt
+        title="Attach file"
+        hint="The file is encrypted into the vault. Up to 1 MiB."
+        onCancel={() => setFileMode(null)}
+        onSubmit={async (path) => {
+          await onAttach(path);
+          setFileMode(null);
+          report("attached", false);
+        }}
+      />
+    );
+  }
+
+  if (fileMode?.kind === "save" && onSaveAttachment) {
+    const { attachment } = fileMode;
+    return (
+      <PathPrompt
+        title={`Save ${attachment.name}`}
+        hint="Writes the file in plain text (owner-only). Existing files are not overwritten."
+        onCancel={() => setFileMode(null)}
+        onSubmit={async (path) => {
+          const written = await onSaveAttachment(attachment.id, path);
+          setFileMode(null);
+          report(`saved to ${written}`, false);
+        }}
+      />
+    );
+  }
+
+  if (fileMode?.kind === "remove" && onRemoveAttachment) {
+    const { attachment } = fileMode;
+    return (
+      <ConfirmAction
+        title="Remove attachment"
+        label="Remove"
+        pendingMessage="Removing…"
+        failureMessage="Could not remove attachment"
+        onConfirm={async () => {
+          await onRemoveAttachment(attachment.id);
+          setFileMode(null);
+        }}
+        onCancel={() => setFileMode(null)}
+        onLock={onLock}
+      >
+        <Text>Remove {attachment.name} from this entry? This cannot be undone.</Text>
+      </ConfirmAction>
+    );
+  }
+
   if (menuOpen) {
-    const items = [{ label: pinned ? "Unpin" : "Pin", run: onTogglePin }];
+    const items: MenuItem[] = [{ label: pinned ? "Unpin" : "Pin", run: onTogglePin }];
     if (entry.type === "note") {
       if (onConvert) items.push({ label: "Convert to bookmarks", run: onConvert });
       if (revealed) items.push({ label: "Select note text", run: () => setSelectMode(true) });
+    }
+    if (onAttach) items.push({ label: "Attach file", run: () => setFileMode({ kind: "attach" }) });
+    for (const attachment of attachments) {
+      if (onSaveAttachment)
+        items.push({
+          label: `Save ${attachment.name}`,
+          run: () => setFileMode({ kind: "save", attachment }),
+        });
+      if (onRemoveAttachment)
+        items.push({
+          label: `Remove ${attachment.name}`,
+          run: () => setFileMode({ kind: "remove", attachment }),
+        });
     }
     items.push({ label: "Delete", run: onDelete });
     return (
@@ -389,6 +533,17 @@ export function EntryDetail({
           </>
         )}
       </Box>
+      {attachments.length > 0 ? (
+        <Box flexDirection="column" marginTop={1} flexShrink={0}>
+          {attachments.map((attachment) => (
+            <DetailRow
+              key={attachment.id}
+              label="file"
+              value={`${attachment.name} · ${formatSize(attachment.size)}`}
+            />
+          ))}
+        </Box>
+      ) : null}
       {selecting ? (
         <Box marginTop={1}>
           <Text dimColor>

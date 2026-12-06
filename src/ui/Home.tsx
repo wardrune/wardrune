@@ -49,6 +49,7 @@ export function Home({
   onUpdate,
   onDelete,
   onTogglePin,
+  attachments,
   saved,
   onDismissSaved,
   onSecret,
@@ -66,6 +67,12 @@ export function Home({
   onUpdate: (id: string, fields: EntryFields) => void | Promise<void>;
   onDelete: (id: string) => void | Promise<void>;
   onTogglePin: (id: string) => void | Promise<void>;
+  /** Main vault only; omit to hide attachment actions. */
+  attachments?: {
+    attach: (id: string, path: string) => Promise<void>;
+    save: (id: string, attachmentId: string, path: string) => Promise<string>;
+    remove: (id: string, attachmentId: string) => Promise<void>;
+  };
   saved?: boolean;
   onDismissSaved?: () => void;
   onSecret?: () => void;
@@ -195,6 +202,9 @@ export function Home({
             : undefined
         }
         onLock={onLock}
+        onAttach={attachments && ((path) => attachments.attach(focused.id, path))}
+        onSaveAttachment={attachments && ((aid, path) => attachments.save(focused.id, aid, path))}
+        onRemoveAttachment={attachments && ((aid) => attachments.remove(focused.id, aid))}
       />
     );
   }

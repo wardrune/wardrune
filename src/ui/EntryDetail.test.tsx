@@ -129,3 +129,48 @@ describe("EntryDetail TOTP", () => {
     expect(app.frame()).toContain("copied code");
   });
 });
+
+describe("EntryDetail attachments", () => {
+  it("lists attached files and offers save and remove in More", async () => {
+    const entry: VaultEntry = {
+      id: "n",
+      createdAt: "2026-01-03T00:00:00.000Z",
+      type: "note",
+      name: "github",
+      body: "codes",
+      attachments: [
+        {
+          id: "a",
+          name: "recovery.txt",
+          size: 2048,
+          addedAt: "2026-01-03T00:00:00.000Z",
+          data: "",
+        },
+      ],
+    };
+    const app = renderInTerminal(
+      <EntryDetail
+        entry={entry}
+        onBack={vi.fn()}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onLock={vi.fn()}
+        onAttach={vi.fn(() => Promise.resolve())}
+        onSaveAttachment={vi.fn(() => Promise.resolve("/x"))}
+        onRemoveAttachment={vi.fn(() => Promise.resolve())}
+      />,
+      100,
+      30,
+    );
+    unmount = app.unmount;
+    await tick();
+    expect(app.frame()).toContain("recovery.txt · 2.0 KiB");
+    await press(app.stdin, "\t");
+    await press(app.stdin, "\r");
+    const menu = app.frame();
+    expect(menu).toContain("Attach file");
+    expect(menu).toContain("Save recovery.txt");
+    expect(menu).toContain("Remove recovery.txt");
+  });
+});

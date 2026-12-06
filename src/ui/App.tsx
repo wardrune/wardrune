@@ -242,6 +242,11 @@ export function App({ controller }: { controller?: VaultController }) {
       }}
       onDelete={(id) => vault.remove(id)}
       onTogglePin={(id) => vault.togglePin(id)}
+      attachments={{
+        attach: (id, path) => vault.attach(id, path),
+        save: (id, aid, path) => vault.saveAttachment(id, aid, path),
+        remove: (id, aid) => vault.removeAttachment(id, aid),
+      }}
     />
   );
 }

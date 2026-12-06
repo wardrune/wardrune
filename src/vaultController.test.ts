@@ -376,3 +376,66 @@ describe("VaultController", () => {
     expect(done).toEqual(["add", "remove failed"]);
   });
 });
+
+describe("VaultController attachments", () => {
+  let home: string;
+  let previousHome: string | undefined;
+
+  beforeEach(async () => {
+    previousHome = process.env.WARDRUNE_HOME;
+    home = await mkdtemp(path.join(os.tmpdir(), "wardrune-"));
+    process.env.WARDRUNE_HOME = home;
+  });
+
+  afterEach(async () => {
+    if (previousHome === undefined) delete process.env.WARDRUNE_HOME;
+    else process.env.WARDRUNE_HOME = previousHome;
+    await rm(home, { recursive: true, force: true });
+  });
+
+  it("seals a file, keeps it across edit and reload, saves it 0600 and removes it", async () => {
+    const vault = new VaultController({ clearClipboard: () => Promise.resolve(true) });
+    await vault.create("master");
+    await vault.add(note);
+    const id = vault.getSession()?.payload.entries[0].id ?? "";
+    const src = path.join(home, "id_ed25519");
+    const bytes = Buffer.from([0, 1, 2, 255, 10]);
+    await writeFile(src, bytes);
+
+    await vault.attach(id, src);
+    await vault.update(id, { ...note, body: "edited" });
+    const vaultFile = await readFile(path.join(home, "vault.json"), "utf8");
+    expect(vaultFile).not.toContain(bytes.toString("base64"));
+
+    const reloaded = (await loadVault("master")).payload.entries[0];
+    expect(reloaded.attachments).toEqual([
+      expect.objectContaining({ name: "id_ed25519", size: 5, data: bytes.toString("base64") }),
+    ]);
+    const attachmentId = reloaded.attachments?.[0].id ?? "";
+
+    const out = path.join(home, "out", "key");
+    await vault.saveAttachment(id, attachmentId, out);
+    expect(await readFile(out)).toEqual(bytes);
+    expect((await fsIO.stat(out)).mode & 0o777).toBe(0o600);
+    await expect(vault.saveAttachment(id, attachmentId, out)).rejects.toBeInstanceOf(
+      ExportExistsError,
+    );
+
+    await vault.removeAttachment(id, attachmentId);
+    expect((await loadVault("master")).payload.entries[0].attachments).toBeUndefined();
+  });
+
+  it("rejects files over the cap without saving", async () => {
+    const vault = new VaultController({ clearClipboard: () => Promise.resolve(true) });
+    await vault.create("master");
+    await vault.add(note);
+    const id = vault.getSession()?.payload.entries[0].id ?? "";
+    const big = path.join(home, "big");
+    await writeFile(big, Buffer.alloc(vaultIO.MAX_ATTACHMENT_BYTES + 1));
+    await expect(vault.attach(id, big)).rejects.toBeInstanceOf(vaultIO.AttachmentTooLargeError);
+    await expect(vault.attach(id, path.join(home, "missing"))).rejects.toBeInstanceOf(
+      vaultIO.AttachmentReadError,
+    );
+    expect(vault.getSession()?.payload.entries[0].attachments).toBeUndefined();
+  });
+});

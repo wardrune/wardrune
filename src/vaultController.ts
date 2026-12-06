@@ -10,7 +10,9 @@ import { lockSession } from "./session.js";
 import type { EntryFields, VaultEntry, VaultSession } from "./types.js";
 import {
   EntryNotFoundError,
+  AttachmentNotFoundError,
   InvalidMasterPasswordError,
+  addAttachment,
   addEntry,
   backupVault,
   changeMasterPassword,
@@ -19,11 +21,14 @@ import {
   exportVault,
   loadVault,
   openSecret as readSecret,
+  readAttachment,
+  removeAttachment,
   restoreVault,
   saveVault,
   sealSecret,
   setEntryPinned,
   updateEntry,
+  writeAttachment,
 } from "./vault.js";
 
 export class SessionLockedError extends Error {
@@ -206,6 +211,38 @@ export class VaultController {
 
   remove(id: string): Promise<void> {
     return this.#commit((session) => deleteEntry(session, id));
+  }
+
+  /** Read a file from disk and seal it into the entry. */
+  attach(id: string, srcPath: string): Promise<void> {
+    const context = this.#context;
+    if (!context.session) {
+      return Promise.reject(new SessionLockedError());
+    }
+    return this.#enqueue(async () => {
+      const attachment = await readAttachment(srcPath);
+      const next = addAttachment(this.#require(context), id, attachment);
+      await saveVault(next);
+      this.#update(context, next);
+    });
+  }
+
+  removeAttachment(id: string, attachmentId: string): Promise<void> {
+    return this.#commit((session) => removeAttachment(session, id, attachmentId));
+  }
+
+  /** Write an attachment out in plaintext (0600, never overwrites). */
+  saveAttachment(id: string, attachmentId: string, destPath: string): Promise<string> {
+    const session = this.#context.session;
+    if (!session) {
+      return Promise.reject(new SessionLockedError());
+    }
+    const entry = session.payload.entries.find((item) => item.id === id);
+    const attachment = entry?.attachments?.find((item) => item.id === attachmentId);
+    if (!attachment) {
+      return Promise.reject(new AttachmentNotFoundError());
+    }
+    return writeAttachment(attachment, destPath);
   }
 
   togglePin(id: string): Promise<void> {
