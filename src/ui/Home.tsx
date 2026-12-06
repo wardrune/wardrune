@@ -52,6 +52,7 @@ export function Home({
   attachments,
   saved,
   onDismissSaved,
+  backupNotice,
   onSecret,
   menuItems,
   secret,
@@ -75,6 +76,8 @@ export function Home({
   };
   saved?: boolean;
   onDismissSaved?: () => void;
+  /** Auto-backup skipped or failed; shown on the list. */
+  backupNotice?: string | null;
   onSecret?: () => void;
   menuItems?: MenuItem[];
   /** Showing the inner vault: Send to iPhone marks the payload for its secret list. */
@@ -222,7 +225,7 @@ export function Home({
       onSelect={select}
       listFocus={listFocus}
       onFocus={setListFocus}
-      notice={notice}
+      notice={notice ?? backupNotice}
       onOpen={(entry) => {
         onDismissSaved?.();
         show({ kind: "detail", id: entry.id });

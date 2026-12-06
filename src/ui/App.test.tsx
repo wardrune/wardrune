@@ -92,3 +92,20 @@ it("opens the inner vault only after the full key sequence", async () => {
     await rm(home, { force: true, recursive: true });
   }
 });
+
+it("shows a skipped auto-backup on the home list", async () => {
+  const home = await mkdtemp(join(tmpdir(), "wardrune-app-"));
+  vi.stubEnv("WARDRUNE_HOME", home);
+  vi.stubEnv("WARDRUNE_BACKUP_DIR", join(home, "unplugged"));
+  const vault = new VaultController({ clearClipboard: async () => {} });
+  const app = render(<App controller={vault} />);
+  try {
+    await vault.create("test-only");
+    await vault.add({ type: "note", name: "visible", body: "x" });
+    await vi.waitFor(() => expect(app.lastFrame()).toContain("Auto-backup skipped"));
+  } finally {
+    app.unmount();
+    vi.unstubAllEnvs();
+    await rm(home, { force: true, recursive: true });
+  }
+});

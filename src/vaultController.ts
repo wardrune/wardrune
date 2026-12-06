@@ -5,6 +5,7 @@ import {
   readImport,
   previewImport,
 } from "./importers/import.js";
+import { autoBackupConfig, runAutoBackup } from "./autoBackup.js";
 import { clearClipboardNow } from "./clipboard.js";
 import { lockSession } from "./session.js";
 import type { EntryFields, VaultEntry, VaultSession } from "./types.js";
@@ -43,6 +44,8 @@ type Listener = () => void;
 export type VaultControllerDeps = {
   /** Overwrite a still-pending copied secret; defaults to `clearClipboardNow`. */
   clearClipboard?: () => Promise<unknown>;
+  /** Clock for the once-a-day auto-backup; defaults to now. */
+  now?: () => Date;
 };
 
 /** The opened inner vault: its passphrase and decrypted entries. */
@@ -69,10 +72,16 @@ export class VaultController {
   >();
   readonly #listeners = new Set<Listener>();
   readonly #clearClipboard: () => Promise<unknown>;
+  readonly #now: () => Date;
+  #backupNotice: string | null = null;
 
   constructor(deps: VaultControllerDeps = {}) {
     this.#clearClipboard = deps.clearClipboard ?? (() => clearClipboardNow());
+    this.#now = deps.now ?? (() => new Date());
   }
+
+  /** Short status when the last auto-backup was skipped or failed; null when fine or off. */
+  getBackupNotice = (): string | null => this.#backupNotice;
 
   subscribe = (listener: Listener): (() => void) => {
     this.#listeners.add(listener);
@@ -99,7 +108,7 @@ export class VaultController {
       const entries = await readSecret(session.payload, passphrase);
       if (!session.payload.secret) {
         session = { ...session, payload: await sealSecret(session.payload, [], passphrase) };
-        await saveVault(session);
+        await this.#save(session);
       }
       context.secret = { passphrase, entries };
       this.#update(context, session);
@@ -201,6 +210,7 @@ export class VaultController {
       } catch {
         throw new ImportWriteError();
       }
+      await this.#autoBackup();
       this.#update(plan.context, next);
     });
   }
@@ -222,7 +232,7 @@ export class VaultController {
     return this.#enqueue(async () => {
       const attachment = await readAttachment(srcPath);
       const next = addAttachment(this.#require(context), id, attachment);
-      await saveVault(next);
+      await this.#save(next);
       this.#update(context, next);
     });
   }
@@ -259,6 +269,7 @@ export class VaultController {
     const context = this.#context;
     return this.#enqueue(async () => {
       const next = await changeMasterPassword(this.#require(context), currentPassword, newPassword);
+      await this.#autoBackup();
       this.#update(context, next);
     });
   }
@@ -324,7 +335,7 @@ export class VaultController {
     }
     return this.#enqueue(async () => {
       const next = mutate(this.#require(context));
-      await saveVault(next);
+      await this.#save(next);
       this.#update(context, next);
     });
   }
@@ -351,10 +362,22 @@ export class VaultController {
         ...base,
         payload: await sealSecret(base.payload, entries, open.passphrase),
       };
-      await saveVault(next);
+      await this.#save(next);
       if (context.secret) context.secret = { passphrase: open.passphrase, entries };
       this.#update(context, next);
     });
+  }
+
+  async #save(session: VaultSession): Promise<void> {
+    await saveVault(session);
+    await this.#autoBackup();
+  }
+
+  /** Runs inside the write queue so the copy matches the file just saved. Never throws. */
+  async #autoBackup(): Promise<void> {
+    const config = autoBackupConfig();
+    if (!config) return;
+    this.#backupNotice = await runAutoBackup(config, this.#now());
   }
 
   #enqueue<T>(task: () => Promise<T>): Promise<T> {
