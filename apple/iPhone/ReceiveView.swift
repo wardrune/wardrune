@@ -11,41 +11,34 @@ struct ReceiveView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 20) {
                     if let deadline = vault.deadline {
-                        TimelineView(.periodic(from: .now, by: 1)) { _ in
-                            let remaining = max(0, ContinuousClock.now.duration(to: deadline).components.seconds + 1)
-                            Text("Expires in \(remaining)s")
-                                .font(.subheadline.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                        }
+                        countdown(until: deadline)
                     }
                     if let preview = vault.preview {
                         confirmation(preview)
                     } else if vault.isFetching {
-                        ProgressView("Connecting to your Mac…")
+                        HStack(spacing: 12) {
+                            ProgressView()
+                            Text("Connecting to your Mac…").foregroundStyle(Theme.label)
+                        }
+                        .card()
                     } else if scanning {
                         scanner
                     } else if let code = vault.code {
-                        Text("Enter this code in Send to iPhone on your Mac.")
-                        Text("\(code.prefix(4)) \(code.suffix(4))")
-                            .font(.largeTitle.bold().monospacedDigit())
-                            .accessibilityLabel("Receive code \(code)")
-                        Text("Connect both devices to the same Wi-Fi network.")
-                            .foregroundStyle(.secondary)
-                        Button("Scan password", systemImage: "qrcode.viewfinder") {
-                            scanning = true
-                        }
-                        .buttonStyle(.borderedProminent)
+                        codeCard(code)
                     }
                     if let message = vault.importMessage {
-                        Text(message).foregroundStyle(.secondary)
+                        Label(message, systemImage: "exclamationmark.circle")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.label)
                     }
                     if vault.needsNetworkPermission {
                         Button("Open Settings", action: showSettings)
+                            .buttonStyle(SecondaryButtonStyle())
                     }
                 }
-                .padding()
+                .padding(20)
             }
             .navigationTitle("Receive password")
             .navigationBarTitleDisplayMode(.inline)
@@ -57,21 +50,86 @@ struct ReceiveView: View {
                     }
                 }
             }
+            .wardruneScreen()
+        }
+        .preferredColorScheme(.dark)
+        .tint(Theme.accent)
+    }
+
+    private func countdown(until deadline: ContinuousClock.Instant) -> some View {
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+            let remaining = max(0, ContinuousClock.now.duration(to: deadline).components.seconds + 1)
+            HStack {
+                Spacer()
+                Label(
+                    Duration.seconds(remaining).formatted(.time(pattern: .minuteSecond)),
+                    systemImage: "timer"
+                )
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .foregroundStyle(remaining <= 15 ? Theme.danger : Theme.accent)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Theme.surface, in: .capsule)
+                .overlay(Capsule().strokeBorder(Theme.hairline))
+                .accessibilityLabel("Expires in \(remaining) seconds")
+            }
         }
     }
 
+    private func codeCard(_ code: String) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionLabel(title: "Receive code")
+                HStack(spacing: 10) {
+                    codeGroup(code.prefix(4))
+                    codeGroup(code.suffix(4))
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Receive code \(code)")
+            }
+            VStack(alignment: .leading, spacing: 14) {
+                Step(number: 1, text: "On your Mac, open the password and choose Send to iPhone.")
+                Step(number: 2, text: "Type this code and press Enter to show the QR.")
+                Step(number: 3, text: "Scan the QR before the timer runs out.")
+            }
+            .card()
+            Text("Both devices need to be on the same Wi-Fi network.")
+                .font(.footnote)
+                .foregroundStyle(Theme.label)
+            Button("Scan password", systemImage: "qrcode.viewfinder") {
+                scanning = true
+            }
+            .buttonStyle(AccentButtonStyle())
+        }
+    }
+
+    private func codeGroup(_ digits: Substring) -> some View {
+        Text(digits)
+            .font(.system(size: 40, weight: .bold, design: .rounded).monospacedDigit())
+            .tracking(4)
+            .foregroundStyle(Theme.accent)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 18)
+            .background(Theme.surface, in: .rect(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.hairline))
+    }
+
     private var scanner: some View {
-        Group {
+        VStack(alignment: .leading, spacing: 16) {
             if let cameraIssue {
                 switch cameraIssue {
                 case .denied:
                     Text("Allow camera access in Settings to scan your password.")
+                        .card()
                     Button("Open Settings", action: showSettings)
+                        .buttonStyle(AccentButtonStyle())
                 case .unavailable:
                     Text("The camera is unavailable. Try again on an iPhone with a rear camera.")
+                        .card()
                 }
             } else {
                 Text("Point your iPhone at the password QR on your Mac.")
+                    .foregroundStyle(Theme.label)
                 CameraScanner(
                     onCode: { text in
                         guard scanning, !vault.isFetching else { return }
@@ -80,14 +138,16 @@ struct ReceiveView: View {
                     },
                     onIssue: { cameraIssue = $0 }
                 )
-                .frame(height: 280)
-                .clipShape(.rect(cornerRadius: 12))
+                .frame(height: 320)
+                .clipShape(.rect(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Theme.accent, lineWidth: 2))
                 .accessibilityLabel("QR scanner camera preview")
             }
             Button("Show receive code") {
                 scanning = false
                 cameraIssue = nil
             }
+            .buttonStyle(SecondaryButtonStyle())
         }
     }
 
@@ -96,15 +156,45 @@ struct ReceiveView: View {
     }
 
     private func confirmation(_ preview: ImportPreview) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(preview.name).font(.title2.bold())
-            AccountFields(username: preview.username, url: preview.url, tags: preview.tags)
-            LabeledContent("Password", value: "••••••••")
-                .accessibilityValue("Hidden")
-            Button("Add") {
+        VStack(alignment: .leading, spacing: 20) {
+            HStack(spacing: 14) {
+                Monogram(name: preview.name, size: 52)
+                VStack(alignment: .leading, spacing: 2) {
+                    SectionLabel(title: "Ready to add")
+                    Text(preview.name)
+                        .font(.title2.bold())
+                        .lineLimit(2)
+                }
+            }
+            VStack(spacing: 0) {
+                AccountFields(username: preview.username, url: preview.url, tags: preview.tags)
+                HiddenPasswordRow()
+            }
+            .card(padding: 0)
+            Button("Add", systemImage: "plus") {
                 if vault.save() { dismiss() }
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(AccentButtonStyle())
         }
+    }
+}
+
+/// Numbered instruction with an accent badge.
+private struct Step: View {
+    let number: Int
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text(String(number))
+                .font(.footnote.weight(.bold).monospacedDigit())
+                .foregroundStyle(Theme.background)
+                .frame(width: 22, height: 22)
+                .background(Theme.accent, in: .circle)
+            Text(text)
+                .font(.subheadline)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
     }
 }

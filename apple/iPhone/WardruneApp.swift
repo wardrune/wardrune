@@ -16,6 +16,7 @@ struct WardruneApp: App {
                     NavigationStack(path: $path) {
                         passwords
                             .navigationTitle("Wardrune")
+                            .navigationBarTitleDisplayMode(.inline)
                             .navigationDestination(for: UUID.self) { id in
                                 if let entry = vault.entries.first(where: { $0.id == id }) {
                                     PasswordDetail(fields: entry.fields) {
@@ -25,31 +26,22 @@ struct WardruneApp: App {
                                 }
                             }
                             .toolbar {
+                                ToolbarItem(placement: .principal) { BrandMark() }
                                 ToolbarItem(placement: .primaryAction) { lockButton }
                             }
+                            .wardruneScreen()
                     }
                     .sheet(isPresented: $receiving, onDismiss: vault.cancelReceive) {
                         ReceiveView(vault: vault) { receiving = false }
                             .overlay { privacyCover }
                     }
                 } else {
-                    VStack(spacing: 16) {
-                        Image(systemName: "lock.fill")
-                            .font(.largeTitle)
-                            .accessibilityHidden(true)
-                        Text("Wardrune").font(.largeTitle.bold())
-                        Button("Unlock") { Task { await vault.unlock() } }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(vault.isUnlocking)
-                        if let message = vault.message {
-                            Text(message).foregroundStyle(.secondary)
-                        }
-                    }
-                    .multilineTextAlignment(.center)
-                    .padding()
+                    unlockScreen
                 }
             }
             .overlay { privacyCover }
+            .preferredColorScheme(.dark)
+            .tint(Theme.accent)
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background { lock() }
             }
@@ -72,34 +64,121 @@ struct WardruneApp: App {
     @ViewBuilder
     private var privacyCover: some View {
         if scenePhase != .active {
-            Color(uiColor: .systemBackground)
-                .ignoresSafeArea()
+            ZStack {
+                Theme.background
+                RuneMark(size: 56)
+            }
+            .ignoresSafeArea()
         }
+    }
+
+    /// The TUI's centered logo card, without the box drawing.
+    private var unlockScreen: some View {
+        VStack(spacing: 28) {
+            VStack(spacing: 14) {
+                RuneMark(size: 64)
+                    .padding(.bottom, 6)
+                Text("WARDRUNE")
+                    .font(.system(size: 30, weight: .black))
+                    .tracking(6)
+                    .foregroundStyle(Theme.accent)
+                    .accessibilityLabel("Wardrune")
+                    .accessibilityAddTraits(.isHeader)
+                Text("sealed local vault")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.label)
+            }
+            VStack(spacing: 12) {
+                Button {
+                    Task { await vault.unlock() }
+                } label: {
+                    if vault.isUnlocking {
+                        ProgressView().tint(Theme.background)
+                    } else {
+                        Label("Unlock", systemImage: "lock.open.fill")
+                    }
+                }
+                .buttonStyle(AccentButtonStyle())
+                .disabled(vault.isUnlocking)
+                .accessibilityLabel(vault.isUnlocking ? "Unlocking" : "Unlock")
+                if let message = vault.message {
+                    Text(message)
+                        .font(.footnote)
+                        .foregroundStyle(Theme.label)
+                }
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 28)
+        .padding(.vertical, 36)
+        .card(padding: 0)
+        .frame(maxWidth: 380)
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.background.ignoresSafeArea())
     }
 
     private var passwords: some View {
         List {
-            Button("Receive password", systemImage: "qrcode.viewfinder") {
-                receiving = vault.startReceive()
+            Section {
+                Button {
+                    receiving = vault.startReceive()
+                } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "qrcode.viewfinder")
+                            .font(.title2.weight(.semibold))
+                            .foregroundStyle(Theme.background)
+                            .frame(width: 44, height: 44)
+                            .background(Theme.accent, in: .rect(cornerRadius: 12))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Receive password")
+                                .font(.headline)
+                                .foregroundStyle(.primary)
+                            Text("Scan it from Wardrune on your Mac")
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.label)
+                        }
+                    }
+                    .padding(.vertical, 6)
+                }
+                .listRowBackground(Theme.surface)
+                if let message = vault.message {
+                    Text(message)
+                        .font(.footnote)
+                        .foregroundStyle(Theme.label)
+                        .listRowBackground(Theme.surface)
+                }
             }
-            if let message = vault.message {
-                Text(message).foregroundStyle(.secondary)
-            }
-            Section("Passwords") {
+            Section {
                 if vault.entries.isEmpty {
-                    Text("Passwords you receive from your Mac appear here.")
-                        .foregroundStyle(.secondary)
+                    VStack(spacing: 10) {
+                        RuneMark(size: 28, color: Theme.label.opacity(0.5))
+                        Text("Passwords you receive from your Mac appear here.")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.label)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 24)
+                    .listRowBackground(Theme.surface)
                 }
                 ForEach(vault.entries.reversed()) { entry in
                     NavigationLink(value: entry.id) {
-                        VStack(alignment: .leading) {
-                            Text(entry.fields.name)
-                            if !entry.fields.username.isEmpty {
-                                Text(entry.fields.username)
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
+                        HStack(spacing: 12) {
+                            Monogram(name: entry.fields.name)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(entry.fields.name)
+                                    .font(.body.weight(.medium))
+                                    .lineLimit(1)
+                                if !entry.fields.username.isEmpty {
+                                    Text(entry.fields.username)
+                                        .font(.subheadline)
+                                        .foregroundStyle(Theme.label)
+                                        .lineLimit(1)
+                                }
                             }
                         }
+                        .padding(.vertical, 2)
                     }
                     .swipeActions {
                         Button("Remove", systemImage: "trash", role: .destructive) {
@@ -107,8 +186,17 @@ struct WardruneApp: App {
                         }
                     }
                 }
+                .listRowBackground(Theme.surface)
+                .listRowSeparatorTint(Theme.hairline)
+            } header: {
+                SectionLabel(
+                    title: "Passwords",
+                    trailing: vault.entries.isEmpty ? nil : String(vault.entries.count)
+                )
             }
         }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
     }
 
     /// Tap locks. Holding it for 3 s switches to or from the hidden list (see `MobileVault`).
@@ -143,19 +231,58 @@ private struct PasswordDetail: View {
     let fields: PasswordPayload
     let remove: () -> Void
     @State private var copied: String?
+    @State private var copies = 0
     @State private var confirmingRemove = false
 
     var body: some View {
-        Form {
-            AccountFields(username: fields.username, url: fields.url, tags: fields.tags)
-            LabeledContent("Password", value: "••••••••")
-                .accessibilityValue("Hidden")
-            Button("Copy password") { copy(fields.password, label: "Password copied for 30 seconds.") }
-            if !fields.username.isEmpty {
-                Button("Copy username") { copy(fields.username, label: "Username copied for 30 seconds.") }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                HStack(spacing: 14) {
+                    Monogram(name: fields.name, size: 52)
+                    Text(fields.name)
+                        .font(.title2.bold())
+                        .lineLimit(2)
+                }
+
+                VStack(spacing: 0) {
+                    AccountFields(username: fields.username, url: fields.url, tags: fields.tags)
+                    HiddenPasswordRow()
+                }
+                .card(padding: 0)
+
+                VStack(spacing: 10) {
+                    Button("Copy password", systemImage: "doc.on.doc") {
+                        copy(fields.password, label: "Password copied · clears in 30s")
+                    }
+                    .buttonStyle(AccentButtonStyle())
+                    if !fields.username.isEmpty {
+                        Button("Copy username", systemImage: "person") {
+                            copy(fields.username, label: "Username copied · clears in 30s")
+                        }
+                        .buttonStyle(SecondaryButtonStyle())
+                    }
+                }
+
+                Button("Remove from iPhone", role: .destructive) { confirmingRemove = true }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Theme.danger)
+                    .frame(maxWidth: .infinity, minHeight: 44)
             }
-            if let copied { Text(copied).foregroundStyle(.secondary) }
-            Button("Remove from iPhone", role: .destructive) { confirmingRemove = true }
+            .padding(20)
+        }
+        .overlay(alignment: .bottom) {
+            if let copied {
+                Toast(text: copied)
+                    .padding(.bottom, 24)
+                    .allowsHitTesting(false)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy, value: copied)
+        .task(id: copies) {
+            guard copies > 0 else { return }
+            try? await Task.sleep(for: .seconds(2.5))
+            if !Task.isCancelled { copied = nil }
         }
         .confirmationDialog(
             "Remove \(fields.name) from this iPhone?",
@@ -168,6 +295,7 @@ private struct PasswordDetail: View {
         }
         .navigationTitle(fields.name)
         .navigationBarTitleDisplayMode(.inline)
+        .wardruneScreen()
     }
 
     private func copy(_ value: String, label: String) {
@@ -176,17 +304,67 @@ private struct PasswordDetail: View {
             options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(30)]
         )
         copied = label
+        copies += 1
+        UIAccessibility.post(notification: .announcement, argument: label)
     }
 }
 
+/// Username, website, and tags as card rows, each followed by a hairline.
 struct AccountFields: View {
     let username: String
     let url: String
     let tags: [String]
 
     var body: some View {
-        if !username.isEmpty { LabeledContent("Username", value: username) }
-        if !url.isEmpty { LabeledContent("Website", value: url) }
-        if !tags.isEmpty { LabeledContent("Tags", value: tags.joined(separator: ", ")) }
+        if !username.isEmpty {
+            FieldRow("Username", text: username)
+            Hairline()
+        }
+        if !url.isEmpty {
+            FieldRow("Website", text: url)
+            Hairline()
+        }
+        if !tags.isEmpty {
+            FieldRow("Tags") {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(Array(tags.enumerated()), id: \.offset) { _, tag in
+                            Text(tag)
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(Theme.accent)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4)
+                                .background(Theme.accent.opacity(0.12), in: .capsule)
+                        }
+                    }
+                }
+                .accessibilityLabel(tags.joined(separator: ", "))
+            }
+            Hairline()
+        }
+    }
+}
+
+/// The password is never shown on iPhone, only copied.
+struct HiddenPasswordRow: View {
+    var body: some View {
+        FieldRow("Password") {
+            Text("••••••••••")
+                .font(.body.weight(.bold))
+                .tracking(2)
+                .foregroundStyle(Theme.label)
+                .accessibilityLabel("Hidden")
+        }
+    }
+}
+
+/// One-pixel separator in the theme's hairline color.
+private struct Hairline: View {
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        Rectangle()
+            .fill(Theme.hairline)
+            .frame(height: 1 / displayScale)
     }
 }

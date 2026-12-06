@@ -25,6 +25,7 @@
 		C00000000000000000000004 /* iPhone */ = {isa = PBXGroup; children = (
 				C0000000000000000000001A /* WardruneApp.swift */,
 				C0000000000000000000001B /* ReceiveView.swift */,
+				C00000000000000000000022 /* Theme.swift */,
 				C0000000000000000000001C /* Info.plist */,
 				C00000000000000000000021 /* Assets.xcassets */,
 			); path = iPhone; sourceTree = "<group>"; };
@@ -41,6 +42,7 @@
 		C00000000000000000000018 /* CameraScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CameraScanner.swift"; sourceTree = "<group>"; };
 		C00000000000000000000019 /* QRCode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "QRCode.swift"; sourceTree = "<group>"; };
 		C0000000000000000000001A /* WardruneApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WardruneApp.swift"; sourceTree = "<group>"; };
+		C00000000000000000000022 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Theme.swift"; sourceTree = "<group>"; };
 		C0000000000000000000001B /* ReceiveView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ReceiveView.swift"; sourceTree = "<group>"; };
 		C0000000000000000000001C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
 		C0000000000000000000001D /* QRDisplayApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "QRDisplayApp.swift"; sourceTree = "<group>"; };
@@ -55,6 +57,7 @@
 		C00000000000000000000049 /* CameraScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000018 /* CameraScanner.swift */; };
 		C0000000000000000000004B /* WardruneApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000001A /* WardruneApp.swift */; };
 		C0000000000000000000004A /* KeyClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000001E /* KeyClient.swift */; };
+		C0000000000000000000004E /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000022 /* Theme.swift */; };
 		C0000000000000000000004C /* ReceiveView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000001B /* ReceiveView.swift */; };
 		C00000000000000000000007 /* Wardrune iPhone */ = {isa = PBXNativeTarget; buildConfigurationList = C0000000000000000000000D; buildPhases = (C0000000000000000000000F, C00000000000000000000011); buildRules = (); dependencies = (); name = "Wardrune iPhone"; productName = "Wardrune"; productReference = C0000000000000000000001F; productType = "com.apple.product-type.application"; };
 		C0000000000000000000000F /* Wardrune iPhone Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (
@@ -65,6 +68,7 @@
 				C0000000000000000000004A /* KeyClient.swift in Sources */,
 				C0000000000000000000004B /* WardruneApp.swift in Sources */,
 				C0000000000000000000004C /* ReceiveView.swift in Sources */,
+				C0000000000000000000004E /* Theme.swift in Sources */,
 			); runOnlyForDeploymentPostprocessing = 0; };
 		C00000000000000000000011 /* Wardrune iPhone Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (C0000000000000000000004D /* Assets.xcassets in Resources */); runOnlyForDeploymentPostprocessing = 0; };
 		C00000000000000000000050 /* Transfer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000015 /* Transfer.swift */; };
