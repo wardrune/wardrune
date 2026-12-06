@@ -160,7 +160,7 @@ struct ReceiveView: View {
             HStack(spacing: 14) {
                 Monogram(name: preview.name, size: 52)
                 VStack(alignment: .leading, spacing: 2) {
-                    SectionLabel(title: "Ready to add")
+                    SectionLabel(title: preview.replaces ? "Ready to replace" : "Ready to add")
                     Text(preview.name)
                         .font(.title2.bold())
                         .lineLimit(2)
@@ -171,7 +171,15 @@ struct ReceiveView: View {
                 HiddenPasswordRow()
             }
             .card(padding: 0)
-            Button("Add", systemImage: "plus") {
+            if preview.replaces {
+                Text("Replaces the saved \(preview.name) login for \(preview.username).")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.label)
+            }
+            Button(
+                preview.replaces ? "Replace" : "Add",
+                systemImage: preview.replaces ? "arrow.triangle.2.circlepath" : "plus"
+            ) {
                 if vault.save() { dismiss() }
             }
             .buttonStyle(AccentButtonStyle())

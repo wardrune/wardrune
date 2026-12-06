@@ -8,6 +8,8 @@ struct ImportPreview: Equatable {
     let username: String
     let url: String
     let tags: [String]
+    /// True when this login replaces a saved entry with the same name and username.
+    let replaces: Bool
 }
 
 @MainActor
@@ -38,7 +40,18 @@ final class MobileVault {
 
     var preview: ImportPreview? {
         session?.pending.map {
-            ImportPreview(name: $0.name, username: $0.username, url: $0.url, tags: $0.tags)
+            ImportPreview(
+                name: $0.name, username: $0.username, url: $0.url, tags: $0.tags,
+                replaces: match(for: $0) != nil
+            )
+        }
+    }
+
+    /// Index of the saved entry a received login replaces: same name and username, same list.
+    private func match(for fields: PasswordPayload) -> Int? {
+        vault?.entries.firstIndex {
+            $0.fields.name == fields.name && $0.fields.username == fields.username
+                && ($0.fields.secret == true) == (fields.secret == true)
         }
     }
 
@@ -193,7 +206,11 @@ final class MobileVault {
     func save(now: ContinuousClock.Instant = .now) -> Bool {
         expire(now: now)
         guard var vault, let fields = session?.pending else { return false }
-        vault.entries.append(MobileEntry(id: UUID(), fields: fields))
+        if let index = match(for: fields) {
+            vault.entries[index] = MobileEntry(id: vault.entries[index].id, fields: fields)
+        } else {
+            vault.entries.append(MobileEntry(id: UUID(), fields: fields))
+        }
         do {
             try persist(vault.entries, vault.key)
             self.vault = vault

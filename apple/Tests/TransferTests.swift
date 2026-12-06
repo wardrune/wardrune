@@ -164,6 +164,60 @@ final class TransferTests: XCTestCase {
         XCTAssertEqual(saved.map(\.fields), [hidden])
     }
 
+    @MainActor
+    func testResentLoginReplacesItsMatchInTheSameListOnly() async throws {
+        var saved: [MobileEntry] = []
+        let model = MobileVault(load: emptyVault, fetchKey: { _, _ in sampleKey }) { entries, _ in
+            saved = entries
+        }
+        func receive(_ fields: PasswordPayload) async throws -> Bool? {
+            XCTAssertTrue(model.startReceive())
+            await model.scan(try makeOffer(fields))
+            return model.preview?.replaces
+        }
+        let other = PasswordPayload(name: "Other", username: "x", password: "p", url: "", tags: [])
+        await model.unlock()
+        for fields in [sampleFields, other] {
+            let replaces = try await receive(fields)
+            XCTAssertEqual(replaces, false)
+            XCTAssertTrue(model.save())
+        }
+        let original = try XCTUnwrap(model.entries.first)
+
+        // Match: same name and username → replaced in place, id kept.
+        let changed = PasswordPayload(
+            name: sampleFields.name, username: sampleFields.username, password: "new", url: "", tags: []
+        )
+        let replacesChanged = try await receive(changed)
+        XCTAssertEqual(replacesChanged, true)
+        XCTAssertTrue(model.save())
+        XCTAssertEqual(saved.map(\.fields), [changed, other])
+        XCTAssertEqual(saved.first?.id, original.id)
+
+        // No match: different username → added.
+        let otherUser = PasswordPayload(
+            name: sampleFields.name, username: "someone", password: "p", url: "", tags: []
+        )
+        let replacesOtherUser = try await receive(otherUser)
+        XCTAssertEqual(replacesOtherUser, false)
+        XCTAssertTrue(model.save())
+        XCTAssertEqual(saved.count, 3)
+
+        // Cross-list: a hidden login with the same name and username never matches a normal entry.
+        var hidden = changed
+        hidden.secret = true
+        model.toggleSecret()
+        let replacesNormal = try await receive(hidden)
+        XCTAssertEqual(replacesNormal, false)
+        XCTAssertTrue(model.save())
+        XCTAssertEqual(saved.count, 4)
+        let replacesHidden = try await receive(hidden)
+        XCTAssertEqual(replacesHidden, true)
+        XCTAssertTrue(model.save())
+        XCTAssertEqual(saved.count, 4)
+        XCTAssertEqual(saved.filter { $0.fields.secret != true }.map(\.fields), [changed, other, otherUser])
+    }
+
     func testEncryptedVaultRoundTripAndWrongKey() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
