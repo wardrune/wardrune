@@ -17,6 +17,7 @@ import {
   type SiteKey,
 } from "../sites.js";
 import { formatTags, parseTags } from "../tags.js";
+import { parseTotp } from "../totp.js";
 import type { EntryFields, EntryType } from "../types.js";
 import { Action } from "./Action.js";
 import { Frame } from "./Frame.js";
@@ -33,6 +34,9 @@ const ENTRY_TYPES: EntryType[] = ["password", "apiKey", "note", "bookmark"];
  */
 const FORM_CHROME_ROWS = 9;
 
+const TOTP_WARNING =
+  "2FA codes here sit in the same vault as the password, so one leak gives away both. Use an authenticator app on your phone instead, especially for important accounts.";
+
 const TYPE_LABEL: Record<EntryType, string> = {
   password: "password",
   apiKey: "api key",
@@ -48,6 +52,7 @@ type FieldName =
   | "length"
   | "charset"
   | "url"
+  | "totp"
   | "key"
   | "body"
   | "notes"
@@ -59,7 +64,7 @@ type FieldName =
 function fieldsForType(type: EntryType, lockType: boolean, site: SiteKey): FieldName[] {
   const rest: FieldName[] =
     type === "password"
-      ? ["name", "username", "password", "length", "charset", "url", "notes", "tags"]
+      ? ["name", "username", "password", "length", "charset", "url", "totp", "notes", "tags"]
       : type === "apiKey"
         ? ["name", "key", "url", "tags"]
         : type === "bookmark"
@@ -70,7 +75,7 @@ function fieldsForType(type: EntryType, lockType: boolean, site: SiteKey): Field
 
 function emptyValues(type: EntryType): Record<string, string> {
   if (type === "password") {
-    return { name: "", username: "", password: "", url: "", notes: "", tags: "" };
+    return { name: "", username: "", password: "", url: "", totp: "", notes: "", tags: "" };
   }
   if (type === "apiKey") {
     return { name: "", key: "", url: "", tags: "" };
@@ -90,6 +95,7 @@ function valuesFromInitial(initial: EntryFields): Record<string, string> {
       password: initial.password,
       notes: initial.notes ?? "",
       url: initial.url,
+      totp: initial.totp ?? "",
       tags,
     };
   }
@@ -134,6 +140,10 @@ function buildFields(
     if (!values.password) {
       return { error: "Password is required", field: "password" };
     }
+    const totp = (values.totp ?? "").trim();
+    if (totp && !parseTotp(totp)) {
+      return { error: "TOTP must be a base32 secret or an otpauth://totp/ URI", field: "totp" };
+    }
     return withTags(
       {
         type: "password",
@@ -142,6 +152,7 @@ function buildFields(
         password: values.password ?? "",
         ...(values.notes ? { notes: values.notes } : {}),
         url: (values.url ?? "").trim(),
+        ...(totp ? { totp } : {}),
       },
       values,
     );
@@ -342,10 +353,13 @@ export function AddEntry({
 
   // The multiline field (body / links) scrolls inside whatever rows the rest of the form leaves.
   const { columns, rows } = useTerminalSize();
+  const width = columns ? columns - 2 : undefined;
+  const totpWarning = type === "password" && (field === "totp" || Boolean(values.totp));
   const multilineRows = fitRows(
     rows,
     FORM_CHROME_ROWS +
-      wrappedLines(footer, columns ? columns - 2 : undefined) +
+      wrappedLines(footer, width) +
+      (totpWarning ? 1 + wrappedLines(TOTP_WARNING, width) : 0) +
       (lockType ? 2 : 0) +
       (fields.length - 1) +
       (type === "password" || type === "bookmark" ? 2 : 0) +
@@ -400,7 +414,7 @@ export function AddEntry({
               <TextInput
                 value={values[name] ?? ""}
                 onChange={(value) => setValue(name, value)}
-                mask={name === "password" || name === "key"}
+                mask={name === "password" || name === "key" || name === "totp"}
                 multiline={name === "body" || name === "notes" || name === "links"}
                 maxRows={multilineRows}
                 focus={field === name && !busy}
@@ -422,6 +436,11 @@ export function AddEntry({
       {type === "password" ? (
         <Box marginTop={1} gap={2}>
           <Action label="Generate" onClick={fillGeneratedPassword} />
+        </Box>
+      ) : null}
+      {totpWarning ? (
+        <Box marginTop={1}>
+          <Text color={theme.accent}>{TOTP_WARNING}</Text>
         </Box>
       ) : null}
       {type === "bookmark" ? (

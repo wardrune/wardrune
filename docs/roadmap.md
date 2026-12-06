@@ -25,7 +25,7 @@ Setup, unlock, typed entries, edit/delete on Home, search, scroll, masked secret
 - [x] CI: lint + typecheck + test — Biome, `tsc --noEmit`, Vitest on PR/push to `main`.
 - [x] Auto-lock after idle — an unlocked TUI still holds the session until quit.
 - [x] Short README — user-facing usage at repo root (`README.md`); contributor notes stay in `AGENTS.md`.
-- [ ] TOTP on password entries — 2FA secrets are outside the current field set.
+- [x] TOTP on password entries (TIM-46).
 - [ ] Tags or folders — three entry types exist; there is no grouping once search is not enough.
 - [x] Import from files — Wardrune JSON and generic CSV, with preview in the TUI and CLI. Manager-specific formats can follow.
 

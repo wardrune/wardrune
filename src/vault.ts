@@ -294,6 +294,7 @@ export function normalizeEntry(raw: unknown): VaultEntry {
         password: asString(entry.password),
         ...(typeof entry.notes === "string" && entry.notes ? { notes: entry.notes } : {}),
         url: asString(entry.url),
+        ...(typeof entry.totp === "string" && entry.totp ? { totp: entry.totp } : {}),
         createdAt,
       },
       entry,

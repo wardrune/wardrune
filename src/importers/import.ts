@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import type { EntryFields, EntryType, VaultEntry } from "../types.js";
 import { WARDRUNE_EXPORT_FORMAT, WARDRUNE_EXPORT_VERSION, normalizeEntry } from "../vault.js";
 import { isSiteKey } from "../sites.js";
+import { parseTotp } from "../totp.js";
 
 export class ImportReadError extends Error {
   constructor() {
@@ -144,7 +145,8 @@ function parseJson(raw: string): ParsedImport {
         if (
           !strings("username", "password", "url") ||
           !e.password ||
-          (e.notes !== undefined && typeof e.notes !== "string")
+          (e.notes !== undefined && typeof e.notes !== "string") ||
+          (e.totp !== undefined && (typeof e.totp !== "string" || !parseTotp(e.totp)))
         )
           throw new Error();
       } else if (e.type === "note") {

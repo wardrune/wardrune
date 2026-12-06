@@ -129,9 +129,9 @@ describe("AddEntry", () => {
     cleanup = unmount;
     await tick();
 
-    // type → name, skip username, password, then length, charset, url, tags
+    // type → name, skip username, password, then length, charset, url, totp, notes, tags
     await type(stdin, TAB, "m", "a", "i", "l", TAB, TAB, "s", "e", "c", "r", "e", "t");
-    await type(stdin, TAB, TAB, TAB, TAB, TAB, " Work, Banking, work, , ");
+    await type(stdin, TAB, TAB, TAB, TAB, TAB, TAB, " Work, Banking, work, , ");
     await type(stdin, CTRL_S);
     expect(onSave).toHaveBeenCalledWith({
       type: "password",
@@ -141,6 +141,24 @@ describe("AddEntry", () => {
       url: "",
       tags: ["work", "banking"],
     });
+  });
+
+  it("rejects an invalid TOTP secret on save", async () => {
+    const onSave = vi.fn<(fields: EntryFields) => void>();
+    const { stdin, lastFrame, unmount } = render(<AddEntry onCancel={vi.fn()} onSave={onSave} />);
+    cleanup = unmount;
+    await tick();
+
+    await type(stdin, TAB, "m", TAB, TAB, "s", TAB, TAB, TAB);
+    expect(lastFrame()).not.toContain("authenticator app");
+    await type(stdin, TAB);
+    expect(lastFrame()).toContain("authenticator app on your phone");
+    await type(stdin, "n", "o", "!", CTRL_S);
+    expect(onSave).not.toHaveBeenCalled();
+    expect(lastFrame()).toContain("TOTP must be a base32 secret");
+
+    await type(stdin, "\u007f", "\u007f", "\u007f", "J", "B", "S", "W", "Y", "3", "D", "P", CTRL_S);
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ totp: "JBSWY3DP" }));
   });
 
   it("keeps stored tags when an edit is saved unchanged", async () => {
