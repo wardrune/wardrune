@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Box, Text, useInput } from "ink";
 import { ConfirmAction } from "./ConfirmAction.js";
-import { Frame } from "./Frame.js";
+import { Busy, Frame } from "./Frame.js";
 import { Field, TextInput } from "./TextInput.js";
 import { theme } from "./theme.js";
 
@@ -83,7 +83,7 @@ export function Restore({
   }
 
   return (
-    <Frame title="Restore" footer="Enter restore  Esc cancel">
+    <Frame centered title="Restore" footer="Enter restore  Esc cancel">
       <Text dimColor>
         {overwrite
           ? "Replace this vault with an encrypted backup. You will unlock afterward."
@@ -104,12 +104,12 @@ export function Restore({
       </Box>
       {error ? (
         <Box marginTop={1}>
-          <Text color={theme.danger}>{error}</Text>
+          <Text color={theme.danger}>✗ {error}</Text>
         </Box>
       ) : null}
       {busy ? (
         <Box marginTop={1}>
-          <Text dimColor>Restoring vault…</Text>
+          <Busy label="Restoring vault…" />
         </Box>
       ) : null}
     </Frame>

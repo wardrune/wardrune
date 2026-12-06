@@ -25,7 +25,7 @@ export function ActionMenu({
   const closed = useRef(false);
   const { rows, columns } = useTerminalSize();
   const footer = "↑↓ move  Enter choose  Esc close";
-  const available = fitRows(rows, 6 + wrappedLines(footer, columns && columns - 2));
+  const available = fitRows(rows, 4 + wrappedLines(footer, columns && columns - 2));
   const bordered = available === undefined || available >= 3;
   const size = available === undefined ? items.length : available - (bordered ? 2 : 0);
   const { start, end } = visibleWindow(items.length, selected, size);

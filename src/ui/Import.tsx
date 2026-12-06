@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { Box, Text, useInput } from "ink";
 import { ImportFormatError, type ImportPreview, importSummary } from "../importers/import.js";
 import { Action } from "./Action.js";
-import { Frame } from "./Frame.js";
+import { Busy, Frame } from "./Frame.js";
 import { Field, TextInput } from "./TextInput.js";
 import { useTerminalSize } from "./useTerminalSize.js";
 import { fitRows } from "./list.js";
@@ -41,7 +41,7 @@ export function Import({
   const size =
     fitRows(
       rows,
-      11 + summaryRows + Math.ceil(hint.length / width) + Math.ceil(footer.length / width),
+      9 + summaryRows + Math.ceil(hint.length / width) + Math.ceil(footer.length / width),
     ) ?? 10;
   const start = Math.min(offset, Math.max(0, details.length - size));
 
@@ -146,8 +146,8 @@ export function Import({
           </Field>
         </>
       )}
-      {error ? <Text color={theme.danger}>{error}</Text> : null}
-      {busy ? <Text dimColor>Working…</Text> : null}
+      {error ? <Text color={theme.danger}>✗ {error}</Text> : null}
+      {busy ? <Busy label="Working…" /> : null}
     </Frame>
   );
 }

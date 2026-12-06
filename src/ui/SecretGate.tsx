@@ -1,12 +1,14 @@
 import { Box, Text, useInput } from "ink";
 import { useState } from "react";
+import { Action } from "./Action.js";
 import { Frame } from "./Frame.js";
 import { Field, TextInput } from "./TextInput.js";
 import { theme } from "./theme.js";
 
 /**
  * Passphrase prompt for the inner vault (see `src/secretSequence.ts`). Looks like
- * Unlock on purpose. A wrong passphrase or Esc goes back with no message.
+ * Unlock on purpose (same footer and buttons). A wrong passphrase, Esc, Ctrl+R or
+ * Restore goes back with no message.
  */
 export function SecretGate({
   create,
@@ -23,8 +25,8 @@ export function SecretGate({
   const [mismatch, setMismatch] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  useInput((_input, key) => {
-    if (key.escape && !busy) onCancel();
+  useInput((input, key) => {
+    if (!busy && (key.escape || (key.ctrl && input === "r"))) onCancel();
   });
 
   const submit = async () => {
@@ -49,7 +51,7 @@ export function SecretGate({
   };
 
   return (
-    <Frame title="Unlock" footer="Enter unlock  Esc back">
+    <Frame centered title="Unlock" footer="Enter unlock  Ctrl+R restore  Ctrl+C quit">
       <Field label={create && first !== null ? "confirm" : "password"} active>
         <TextInput
           value={value}
@@ -62,9 +64,19 @@ export function SecretGate({
           onSubmit={() => void submit()}
         />
       </Field>
+      <Box marginTop={1} gap={2}>
+        <Action label="Unlock" onClick={() => void submit()} />
+        <Action
+          label="Restore"
+          variant="ghost"
+          onClick={() => {
+            if (!busy) onCancel();
+          }}
+        />
+      </Box>
       {mismatch ? (
         <Box marginTop={1}>
-          <Text color={theme.danger}>Passwords do not match</Text>
+          <Text color={theme.danger}>✗ Passwords do not match</Text>
         </Box>
       ) : null}
     </Frame>

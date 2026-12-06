@@ -67,7 +67,7 @@ export function SendToIPhone({
   return (
     <Frame title="Send to iPhone" footer="Enter show QR  Esc back  l lock  q quit">
       {error ? (
-        <Text color={theme.danger}>{error}</Text>
+        <Text color={theme.danger}>✗ {error}</Text>
       ) : result ? (
         <Text>{results[result]}</Text>
       ) : submittedCode ? (

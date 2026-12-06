@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Box, Text, useInput } from "ink";
 import { Action } from "./Action.js";
-import { Frame } from "./Frame.js";
+import { Busy, Frame } from "./Frame.js";
 import { Field, TextInput } from "./TextInput.js";
 import { theme } from "./theme.js";
 
@@ -42,7 +42,7 @@ export function Unlock({
   });
 
   return (
-    <Frame title="Unlock" footer="Enter unlock  Ctrl+R restore  Ctrl+C quit">
+    <Frame centered title="Unlock" footer="Enter unlock  Ctrl+R restore  Ctrl+C quit">
       <Field label="password" active>
         <TextInput
           value={password}
@@ -57,7 +57,8 @@ export function Unlock({
           }}
         />
       </Field>
-      <Box marginTop={1}>
+      <Box marginTop={1} gap={2}>
+        <Action label="Unlock" onClick={() => void submit()} />
         <Action
           label="Restore"
           variant="ghost"
@@ -70,12 +71,12 @@ export function Unlock({
       </Box>
       {error ? (
         <Box marginTop={1}>
-          <Text color={theme.danger}>{error}</Text>
+          <Text color={theme.danger}>✗ {error}</Text>
         </Box>
       ) : null}
       {busy ? (
         <Box marginTop={1}>
-          <Text dimColor>Opening vault…</Text>
+          <Busy label="Opening vault…" />
         </Box>
       ) : null}
     </Frame>

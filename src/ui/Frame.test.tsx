@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 import { Text, render } from "ink";
 import { afterEach, describe, expect, it } from "vitest";
+import { renderInTerminal } from "./fakeTerminal.js";
 import { Frame } from "./Frame.js";
 
 /** Minimal TTY-like stdout with a resizable window. */
@@ -66,5 +67,28 @@ describe("Frame", () => {
     expect(lines).toHaveLength(12);
     expect(lines.at(-1)).toContain("FOOTER");
     expect(lines.at(-2)?.trim()).toBe("─".repeat(38));
+  });
+
+  it("centers the logo card when it fits and falls back to the plain header when not", async () => {
+    const card = (
+      <Frame centered title="Unlock" footer="FOOTER">
+        <Text>body</Text>
+      </Frame>
+    );
+    const big = renderInTerminal(card, 60, 30);
+    await tick();
+    const lines = big.frame().split("\n");
+    big.unmount();
+    const logo = lines.findIndex((line) => line.includes("╦ ╦╔═╗"));
+    expect(logo).toBeGreaterThan(3);
+    expect(lines[logo]?.indexOf("╦")).toBeGreaterThan(5);
+    expect(lines.at(-1)).toContain("FOOTER");
+
+    const small = renderInTerminal(card, 40, 12);
+    await tick();
+    const frame = small.frame();
+    small.unmount();
+    expect(frame).not.toContain("╦ ╦╔═╗");
+    expect(frame.split("\n")[0]).toContain("ᛉ WARDRUNE");
   });
 });
