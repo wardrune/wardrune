@@ -15,7 +15,7 @@ import { Action } from "./Action.js";
 import { ActionMenu } from "./ActionMenu.js";
 import { Frame } from "./Frame.js";
 import { Clickable, disableMouseTracking, enableMouseTracking } from "./mouse.js";
-import { TYPE_LABEL, isPinned, listStatus, visibleWindow } from "./list.js";
+import { TYPE_LABEL, byName, isPinned, listStatus, visibleWindow } from "./list.js";
 import { RatingDot } from "./HealthCheck.js";
 import { theme } from "./theme.js";
 import { useTerminalSize } from "./useTerminalSize.js";
@@ -93,7 +93,7 @@ function BookmarkLinks({
  * reveal/select/copy state resets when the entry changes.
  */
 export function EntryDetail({
-  entry,
+  entry: stored,
   notice,
   onBack,
   onEdit,
@@ -115,6 +115,9 @@ export function EntryDetail({
   onSend?: () => void;
   onLock: () => void;
 }) {
+  // Links show A–Z; the vault keeps them in the order they were typed.
+  const entry: VaultEntry =
+    stored.type === "bookmark" ? { ...stored, links: [...stored.links].sort(byName) } : stored;
   const { exit } = useApp();
   const [revealed, setRevealed] = useState(false);
   const [moreFocused, setMoreFocused] = useState(false);
