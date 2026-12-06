@@ -1,4 +1,4 @@
-import { SITES } from "./sites.js";
+import { siteLabel } from "./sites.js";
 import type { VaultEntry } from "./types.js";
 
 export type DetailField = {
@@ -45,7 +45,7 @@ export function detailFields(entry: VaultEntry, revealed: boolean): DetailField[
   }
   if (entry.type === "bookmark") {
     return [
-      { label: "site", value: SITES[entry.site].label },
+      { label: "site", value: siteLabel(entry.site, entry.template) },
       { label: "links", value: String(entry.links.length) },
     ];
   }

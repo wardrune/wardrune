@@ -8,7 +8,14 @@ import {
   generatePassword,
   type PasswordCharset,
 } from "../password.js";
-import { SITES, cycleSite, linesToLinks, type SiteKey } from "../sites.js";
+import {
+  SITES,
+  cycleSiteChoice,
+  linesToLinks,
+  parseTemplate,
+  siteLabel,
+  type SiteKey,
+} from "../sites.js";
 import { formatTags, parseTags } from "../tags.js";
 import type { EntryFields, EntryType } from "../types.js";
 import { Action } from "./Action.js";
@@ -45,17 +52,18 @@ type FieldName =
   | "body"
   | "notes"
   | "site"
+  | "template"
   | "links"
   | "tags";
 
-function fieldsForType(type: EntryType, lockType: boolean): FieldName[] {
+function fieldsForType(type: EntryType, lockType: boolean, site: SiteKey): FieldName[] {
   const rest: FieldName[] =
     type === "password"
       ? ["name", "username", "password", "length", "charset", "url", "notes", "tags"]
       : type === "apiKey"
         ? ["name", "key", "url", "tags"]
         : type === "bookmark"
-          ? ["name", "site", "links", "tags"]
+          ? ["name", "site", ...(site === "other" ? (["template"] as const) : []), "links", "tags"]
           : ["name", "body", "tags"];
   return lockType ? rest : ["type", ...rest];
 }
@@ -68,7 +76,7 @@ function emptyValues(type: EntryType): Record<string, string> {
     return { name: "", key: "", url: "", tags: "" };
   }
   if (type === "bookmark") {
-    return { name: "", links: "", tags: "" };
+    return { name: "", template: "", links: "", tags: "" };
   }
   return { name: "", body: "", tags: "" };
 }
@@ -96,6 +104,7 @@ function valuesFromInitial(initial: EntryFields): Record<string, string> {
   if (initial.type === "bookmark") {
     return {
       name: initial.name,
+      template: initial.template ?? "",
       links: initial.links.join("\n"),
       tags,
     };
@@ -156,7 +165,18 @@ function buildFields(
     if (links.length === 0) {
       return { error: "Add at least one link", field: "links" };
     }
-    return withTags({ type: "bookmark", name, site, links }, values);
+    const rawTemplate = site === "other" ? (values.template ?? "").trim() : "";
+    const template = rawTemplate ? parseTemplate(rawTemplate) : null;
+    if (rawTemplate && !template) {
+      return {
+        error: "Template must be an http(s) URL with {u} for the handle",
+        field: "template",
+      };
+    }
+    return withTags(
+      { type: "bookmark", name, site, ...(template ? { template } : {}), links },
+      values,
+    );
   }
   if (!(values.body ?? "").trim()) {
     return { error: "Body is required", field: "body" };
@@ -176,11 +196,14 @@ export function AddEntry({
   onSave,
   initial,
   title = "Add an entry.",
+  templates = [],
 }: {
   onCancel: () => void;
   onSave: (fields: EntryFields) => void | Promise<void>;
   initial?: EntryFields;
   title?: string;
+  /** Custom site templates already in the vault, offered by the site picker. */
+  templates?: readonly string[];
 }) {
   const lockType = Boolean(initial);
   const [type, setType] = useState<EntryType>(initial?.type ?? "password");
@@ -190,7 +213,7 @@ export function AddEntry({
   const [genLength, setGenLength] = useState(DEFAULT_PASSWORD_LENGTH);
   const [genCharset, setGenCharset] = useState<PasswordCharset>(DEFAULT_PASSWORD_CHARSET);
   const [site, setSite] = useState<SiteKey>(initial?.type === "bookmark" ? initial.site : "tiktok");
-  const fields = useMemo(() => fieldsForType(type, lockType), [type, lockType]);
+  const fields = useMemo(() => fieldsForType(type, lockType, site), [type, lockType, site]);
   const [field, setField] = useState<FieldName>(fields[0]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -285,7 +308,9 @@ export function AddEntry({
         return;
       }
       if (field === "site") {
-        setSite((current) => cycleSite(current, direction));
+        const next = cycleSiteChoice({ site, template: values.template }, templates, direction);
+        setSite(next.site);
+        setValue("template", next.template ?? "");
       }
       return;
     }
@@ -361,7 +386,7 @@ export function AddEntry({
                 : name === "length"
                   ? String(genLength)
                   : name === "site"
-                    ? SITES[site].label
+                    ? siteLabel(site, parseTemplate(values.template ?? "") ?? undefined)
                     : genCharset;
             const active = field === name;
             return (
@@ -403,7 +428,9 @@ export function AddEntry({
         <Box marginTop={1}>
           <Text dimColor>
             One handle or full URL per line.
-            {SITES[site].template ? "" : " Other site: use full URLs."}
+            {SITES[site].template || values.template?.trim()
+              ? ""
+              : " Other site: use full URLs, or set a template like https://example.com/@{u}."}
           </Text>
         </Box>
       ) : null}

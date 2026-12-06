@@ -1,3 +1,5 @@
+import type { EntryFields } from "./types.js";
+
 /** Profile URL templates for bookmark entries; `{u}` is the handle. */
 export const SITES = {
   tiktok: { label: "TikTok", template: "https://www.tiktok.com/@{u}" },
@@ -50,17 +52,76 @@ export function handleOf(line: string): string {
  * the site template. Null when there is nothing openable (empty line, or a
  * handle on `other`).
  */
-export function linkUrl(site: SiteKey, line: string): string | null {
+export function linkUrl(site: SiteKey, line: string, template?: string): string | null {
   const direct = asWebUrl(line);
   if (direct) {
     return direct;
   }
   const handle = handleOf(line);
-  const template = SITES[site].template;
-  if (!handle || !template) {
+  const pattern = siteTemplate(site, template);
+  if (!handle || !pattern) {
     return null;
   }
-  return template.replace("{u}", encodeURIComponent(handle));
+  return asWebUrl(pattern.replace("{u}", encodeURIComponent(handle)));
+}
+
+/**
+ * Custom sites are bookmarks on `other` with their own `template`, stored in
+ * the encrypted vault, never in source.
+ * ponytail: no separate site list; a custom site lives as long as a bookmark uses it.
+ */
+export function siteTemplate(site: SiteKey, template?: string): string | null {
+  return site === "other" ? (template ?? null) : SITES[site].template;
+}
+
+/** The trimmed template if it is an http(s) URL with one `{u}`, else null. */
+export function parseTemplate(text: string): string | null {
+  const trimmed = text.trim();
+  return trimmed.split("{u}").length === 2 && asWebUrl(trimmed.replace("{u}", "u"))
+    ? trimmed
+    : null;
+}
+
+export function siteLabel(site: SiteKey, template?: string): string {
+  if (site !== "other" || !template) {
+    return SITES[site].label;
+  }
+  try {
+    return new URL(template.replace("{u}", "u")).hostname.replace(/^www\./, "");
+  } catch {
+    return SITES.other.label;
+  }
+}
+
+/** Distinct custom templates already used by bookmarks in the vault. */
+export function customTemplates(entries: readonly EntryFields[]): string[] {
+  const found = entries.flatMap((entry) =>
+    entry.type === "bookmark" && entry.site === "other" && entry.template ? [entry.template] : [],
+  );
+  return [...new Set(found)];
+}
+
+export type SiteChoice = { site: SiteKey; template?: string };
+
+/** Built-in presets, then the vault's custom templates, then plain `other`. */
+export function cycleSiteChoice(
+  current: SiteChoice,
+  templates: readonly string[],
+  direction: 1 | -1,
+): SiteChoice {
+  const choices: SiteChoice[] = [
+    ...SITE_KEYS.filter((key) => key !== "other").map((site) => ({ site })),
+    ...templates.map((template) => ({ site: "other" as const, template })),
+    { site: "other" },
+  ];
+  const index = choices.findIndex(
+    (choice) =>
+      choice.site === current.site &&
+      (current.site !== "other" || (choice.template ?? "") === (current.template ?? "")),
+  );
+  // An unsaved, typed template is not in the list; step from plain `other`.
+  const from = index === -1 ? choices.length - 1 : index;
+  return choices[(from + direction + choices.length) % choices.length];
 }
 
 /** Preset whose key or label appears in the entry name, else `other`. */

@@ -222,6 +222,57 @@ describe("AddEntry", () => {
     });
   });
 
+  it("picks a vault custom site, then saves a new typed template", async () => {
+    const onSave = vi.fn<(fields: EntryFields) => void>();
+    const { stdin, lastFrame, unmount } = render(
+      <AddEntry
+        initial={{ type: "bookmark", name: "b", site: "bluesky", links: ["a"] }}
+        templates={["https://mastodon.social/@{u}"]}
+        onCancel={vi.fn()}
+        onSave={onSave}
+      />,
+    );
+    cleanup = unmount;
+    await tick();
+
+    await type(stdin, TAB, RIGHT);
+    expect(lastFrame()).toContain("mastodon.social");
+    expect(lastFrame()).toContain("@{u}");
+    await type(stdin, CTRL_S);
+    expect(onSave).toHaveBeenLastCalledWith({
+      type: "bookmark",
+      name: "b",
+      site: "other",
+      template: "https://mastodon.social/@{u}",
+      links: ["a"],
+    });
+  });
+
+  it("rejects a custom template without {u}", async () => {
+    const onSave = vi.fn();
+    const { stdin, lastFrame, unmount } = render(
+      <AddEntry
+        initial={{ type: "bookmark", name: "b", site: "other", links: ["a"] }}
+        onCancel={vi.fn()}
+        onSave={onSave}
+      />,
+    );
+    cleanup = unmount;
+    await tick();
+    // name → site → template
+    await type(stdin, TAB, TAB, "https://ex.com/", CTRL_S);
+    expect(lastFrame()).toContain("Template must be");
+    expect(onSave).not.toHaveBeenCalled();
+    await type(stdin, "{u}", CTRL_S);
+    expect(onSave).toHaveBeenCalledWith({
+      type: "bookmark",
+      name: "b",
+      site: "other",
+      template: "https://ex.com/{u}",
+      links: ["a"],
+    });
+  });
+
   it("edits a note body in the middle and ↑ on the first line returns to name", async () => {
     const onSave = vi.fn<(fields: EntryFields) => void>();
     const { stdin, lastFrame, unmount } = render(
