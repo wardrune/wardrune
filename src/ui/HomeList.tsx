@@ -82,7 +82,7 @@ export function HomeList({
   const filterActive = listFocus === "filter";
   const vaultFocused = listFocus === "vault";
   const footer = filterActive
-    ? "Type to filter  Tab/↓ list  Esc clear"
+    ? "a–z filter  Tab/↓ list  Esc clear"
     : "↑↓ move  / filter  Enter open  Tab Vault  a add  l lock  q quit";
   const size = Math.min(
     windowSize(rows),
