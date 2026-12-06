@@ -1,0 +1,2 @@
+Title,URL,Username,Password,Notes,OTPAuth
+mail.example.test (alice),https://mail.example.test/,alice,fake-pass-1,fake account,otpauth://totp/Example:alice?secret=JBSWY3DPEHPK3PXP

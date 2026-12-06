@@ -1,0 +1,30 @@
+{
+  "encrypted": false,
+  "folders": [{ "id": "f1", "name": "Work" }],
+  "items": [
+    {
+      "id": "i1",
+      "folderId": "f1",
+      "type": 1,
+      "name": "Example Mail",
+      "notes": "fake account",
+      "favorite": true,
+      "fields": [{ "name": "PIN", "value": "1234", "type": 1 }],
+      "login": {
+        "uris": [{ "uri": "https://mail.example.test" }, { "uri": "https://example.test" }],
+        "username": "alice",
+        "password": "fake-pass-1",
+        "totp": "JBSWY3DPEHPK3PXP"
+      }
+    },
+    {
+      "id": "i2",
+      "folderId": null,
+      "type": 2,
+      "name": "Wifi",
+      "notes": "fake note",
+      "favorite": false
+    },
+    { "id": "i3", "folderId": null, "type": 3, "name": "Card", "favorite": false }
+  ]
+}

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<KeePassFile>
+	<Meta><Generator>KeePass</Generator><DatabaseName>Fake</DatabaseName></Meta>
+	<Root>
+		<Group>
+			<Name>Fake</Name>
+			<Group>
+				<Name>Work</Name>
+				<Entry>
+					<String><Key>Title</Key><Value>Example &amp; Mail</Value></String>
+					<String><Key>UserName</Key><Value>alice</Value></String>
+					<String><Key>Password</Key><Value Protected="True">fake&lt;pass&gt;1</Value></String>
+					<String><Key>URL</Key><Value>https://mail.example.test</Value></String>
+					<String><Key>Notes</Key><Value><![CDATA[fake <account>]]></Value></String>
+					<String><Key>otp</Key><Value>otpauth://totp/Example:alice?secret=JBSWY3DPEHPK3PXP</Value></String>
+					<String><Key>PIN</Key><Value Protected="True">1234</Value></String>
+					<Tags>mail</Tags>
+					<History>
+						<Entry><String><Key>Title</Key><Value>Old title</Value></String></Entry>
+					</History>
+				</Entry>
+			</Group>
+			<Group>
+				<Name>Recycle Bin</Name>
+				<Entry>
+					<String><Key>Title</Key><Value>Deleted</Value></String>
+					<String><Key>Password</Key><Value>fake-pass-2</Value></String>
+				</Entry>
+			</Group>
+		</Group>
+		<DeletedObjects/>
+	</Root>
+</KeePassFile>

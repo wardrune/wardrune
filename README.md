@@ -39,11 +39,22 @@ Backup files are encrypted the same way as the live vault. The master password i
 
 ## Import entries
 
-Choose **Import entries** from the **Vault** menu after unlocking the TUI, or run `wardrune import <path>` in an interactive terminal and enter the master password. Imports accept Wardrune plaintext exports (version 1) or UTF-8 CSV with `name,username,password,url,notes` headers, in any order. CSV supports quoted commas, escaped quotes, multiline fields, and a UTF-8 BOM.
+Choose **Import entries** from the **Vault** menu after unlocking the TUI, or run `wardrune import <path>` in an interactive terminal and enter the master password. The format is detected from the file content:
 
-Review the counts by type, skipped rows and reasons, and possible duplicates before confirming. Row numbers refer to CSV records (the header is row 1) or JSON entry positions (starting at 1). Duplicate detection compares the exact name and username, including earlier rows in the file; entries without usernames use an empty username. Duplicates are added too. The preview hides source values.
+| Source | Export to use |
+| --- | --- |
+| Wardrune | Plaintext export (version 1) |
+| Bitwarden | Unencrypted JSON, or CSV |
+| 1Password | CSV, or 1PUX |
+| KeePassXC / KeePass 2 | KeePassXC CSV, or KeePass 2 XML |
+| Chrome, Edge, Firefox, Safari | Password CSV export |
+| Anything else | UTF-8 CSV with `name,username,password,url,notes` headers, in any order |
 
-CSV rows need a name and either a password or notes. Rows with passwords become password entries (including any notes); rows without passwords but with notes become notes. Other rows are skipped. Wardrune exports keep all four entry types, tags, and pins. Imported entries receive new IDs and creation times. Existing entries remain unchanged, and the entire import is saved atomically in one write. Canceling or a failed import leaves the vault unchanged. Keep plaintext source files private.
+CSV supports quoted commas, escaped quotes, multiline fields, and a UTF-8 BOM. Encrypted exports (Bitwarden encrypted JSON, `.kdbx`) can't be read; export unencrypted.
+
+Review the counts by type, skipped rows and reasons, and possible duplicates before confirming. Row numbers refer to CSV records (the header is row 1) or item positions in JSON, XML and 1PUX files (starting at 1). Duplicate detection compares the exact name and username, including earlier rows in the file; entries without usernames use an empty username. Duplicates are added too. The preview hides source values.
+
+Items need a name (browser exports without one use the site's host) and either a password or notes. Items with passwords become password entries (including any notes); items without passwords but with notes become notes. Folders, groups, collections, 1Password vaults and tags become tags; favorites are pinned. TOTP seeds go to the password's TOTP field when Wardrune can read them, otherwise into notes. Custom fields and extra URLs are added to notes. Cards, identities and other item types, KeePass recycle bin entries, KeePass history and 1Password attachments are skipped. Wardrune exports keep all four entry types, tags, and pins. Imported entries receive new IDs and creation times. Existing entries remain unchanged, and the entire import is saved atomically in one write. Canceling or a failed import leaves the vault unchanged. Keep plaintext source files private, and delete them once imported.
 
 ## In the TUI
 
