@@ -15,8 +15,11 @@ export function ChangeMasterPassword({
   onCancel,
   onSave,
   factors = [],
+  onCurrentSubmit,
 }: {
   onCancel: () => void;
+  /** Enter in the current field; the screen carries on to the next field either way. */
+  onCurrentSubmit?: (value: string) => void;
   onSave: (
     currentPassword: string,
     newPassword: string,
@@ -114,7 +117,10 @@ export function ChangeMasterPassword({
             }}
             mask
             focus={field === "current" && !busy}
-            onSubmit={() => setField("next")}
+            onSubmit={() => {
+              onCurrentSubmit?.(current);
+              setField("next");
+            }}
           />
         </Field>
         <Field label="new" active={field === "next"}>

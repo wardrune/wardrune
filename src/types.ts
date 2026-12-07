@@ -76,6 +76,8 @@ export type VaultPayload = {
   entries: VaultEntry[];
   /** Sealed under its own passphrase; see `src/secretSequence.ts`. */
   secret?: VaultEnvelope;
+  /** User-chosen key sequence; see `src/secretSequence.ts`. */
+  sequence?: string[];
 };
 
 type EnvelopeBody = {

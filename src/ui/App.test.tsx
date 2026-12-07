@@ -85,6 +85,9 @@ it("opens the inner vault only after the full key sequence", async () => {
     await vi.waitFor(() => expect(app.lastFrame()).toContain("Enter unlock"));
     await press(["inner", "\r", "inner", "\r"]);
     await vi.waitFor(() => expect(vault.getSecret()).not.toBeNull());
+    // Still on the public default: offered a private sequence; Esc skips.
+    await vi.waitFor(() => expect(app.lastFrame()).toContain("Record your own?"));
+    await press(["\u001B"]);
     await vi.waitFor(() => expect(app.lastFrame()).toContain("No entries yet"));
     expect(app.lastFrame()).not.toContain("visible");
   } finally {
@@ -149,6 +152,64 @@ it("asks before filling a browser login and locks away a pending request", async
       ok: false,
       reason: "locked",
     });
+  } finally {
+    view?.unmount();
+    vi.unstubAllEnvs();
+    await rm(home, { force: true, recursive: true });
+  }
+});
+
+it("records a private sequence, and opens by passphrase when it is forgotten", async () => {
+  const home = await mkdtemp(join(tmpdir(), "wardrune-app-"));
+  vi.stubEnv("WARDRUNE_HOME", home);
+  const vault = new VaultController({ clearClipboard: async () => {} });
+  let view: ReturnType<typeof render> | undefined;
+  try {
+    await vault.create("test-only");
+    await vault.add({ type: "note", name: "visible", body: "x" });
+    const app = render(<App controller={vault} />);
+    view = app;
+    await tick();
+    const press = async (keys: string[]) => {
+      for (const key of keys) {
+        app.stdin.write(key);
+        await tick();
+      }
+    };
+    const [up, down, right, left] = ["\u001B[A", "\u001B[B", "\u001B[C", "\u001B[D"];
+    const konami = [up, up, down, down, left, right, left, right, "b", "a"];
+    const mine = [left, left, right, down, down, up, "z"];
+
+    await press([...konami, "inner", "\r", "inner", "\r"]);
+    await vi.waitFor(() => expect(app.lastFrame()).toContain("Record your own?"));
+    await tick(); // Ink attaches the new screen's key handler just after its first frame.
+    await press(["\r"]);
+    await vi.waitFor(() => expect(app.lastFrame()).toContain("Press the new sequence"));
+    await press([left, "\r"]);
+    await vi.waitFor(() => expect(app.lastFrame()).toContain("at least 6 arrow"));
+    await press(["\u007F", ...mine, "\r"]);
+    await vi.waitFor(() => expect(app.lastFrame()).toContain("Press it again"));
+    await press([...mine, "\r"]);
+    await vi.waitFor(() => expect(app.lastFrame()).toContain("← ← → ↓ ↓ ↑ z"));
+    expect(vault.secretSequence()).toEqual(["left", "left", "right", "down", "down", "up", "z"]);
+    await press(["\r"]);
+    vault.closeSecret();
+    await vi.waitFor(() => expect(app.lastFrame()).toContain("visible"));
+
+    // The public default no longer opens the prompt; the private one does.
+    await press(konami);
+    await tick();
+    expect(app.lastFrame()).not.toContain("Enter unlock");
+    await press(["\u001B", ...mine]);
+    await vi.waitFor(() => expect(app.lastFrame()).toContain("Enter unlock"));
+    await press(["\u001B"]);
+
+    // Vault menu → Change master password; the inner passphrase in "current" opens it.
+    await press(["\t", "\r", down, down, down, down, "\r"]);
+    await vi.waitFor(() => expect(app.lastFrame()).toContain("Re-seals the vault"));
+    await press(["inner", "\r"]);
+    await vi.waitFor(() => expect(vault.getSecret()).not.toBeNull());
+    await vi.waitFor(() => expect(app.lastFrame()).toContain("No entries yet"));
   } finally {
     view?.unmount();
     vi.unstubAllEnvs();

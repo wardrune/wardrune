@@ -54,6 +54,7 @@ export function Home({
   onDismissSaved,
   backupNotice,
   onSecret,
+  secretSequence,
   menuItems,
   secret,
 }: {
@@ -79,6 +80,7 @@ export function Home({
   /** Auto-backup skipped or failed; shown on the list. */
   backupNotice?: string | null;
   onSecret?: () => void;
+  secretSequence?: readonly string[];
   menuItems?: MenuItem[];
   /** Showing the inner vault: Send to iPhone marks the payload for its secret list. */
   secret?: boolean;
@@ -242,6 +244,7 @@ export function Home({
       onHealth={() => show({ kind: "health" })}
       onLock={onLock}
       onSecret={onSecret}
+      secretSequence={secretSequence}
       menuItems={menuItems}
     />
   );

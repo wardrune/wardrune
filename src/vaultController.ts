@@ -6,6 +6,7 @@ import {
   previewImport,
 } from "./importers/import.js";
 import { autoBackupConfig, runAutoBackup } from "./autoBackup.js";
+import { DEFAULT_SEQUENCE, sequenceProblem } from "./secretSequence.js";
 import { clearClipboardNow } from "./clipboard.js";
 import { FillBroker } from "./fillSocket.js";
 import { lockSession } from "./session.js";
@@ -23,6 +24,7 @@ import {
   exportVault,
   type FactorInput,
   loadVault,
+  isMasterPassword,
   openSecret as readSecret,
   readAttachment,
   removeAttachment,
@@ -110,6 +112,10 @@ export class VaultController {
     return this.#enqueue(async () => {
       if (!passphrase) throw new InvalidMasterPasswordError();
       let session = this.#require(context);
+      // The master password would open both, so it can never be the inner passphrase.
+      if (!session.payload.secret && (await isMasterPassword(session, passphrase))) {
+        throw new InvalidMasterPasswordError();
+      }
       const { entries, sealKey, stale } = await readSecret(session.payload, passphrase);
       // Create it the first time; re-seal an older one so it moves to the current format.
       if (stale) {
@@ -130,6 +136,41 @@ export class VaultController {
     this.#zeroSecretKeyWhenIdle(this.#context.secret);
     this.#context.secret = null;
     this.#notify();
+  }
+
+  /** Keys that open the inner vault's passphrase prompt from the entry list. */
+  secretSequence(): readonly string[] {
+    return this.#context.session?.payload.sequence ?? DEFAULT_SEQUENCE;
+  }
+
+  /** True while the inner vault still opens with the built-in (public) sequence. */
+  usesDefaultSequence(): boolean {
+    return this.#context.session?.payload.sequence === undefined;
+  }
+
+  /** Replace the sequence; only from inside the open inner vault. */
+  setSecretSequence(keys: readonly string[]): Promise<void> {
+    const problem = sequenceProblem(keys);
+    if (problem) return Promise.reject(new Error(problem));
+    if (!this.#context.secret) return Promise.reject(new SessionLockedError());
+    return this.#commit((session) => ({
+      ...session,
+      payload: { ...session.payload, sequence: [...keys] },
+    }));
+  }
+
+  /** Open the existing inner vault when `passphrase` is its passphrase. Never creates one. */
+  async tryOpenSecret(passphrase: string): Promise<boolean> {
+    const session = this.#context.session;
+    if (!passphrase || !session || !this.hasSecret()) return false;
+    // Older vaults may share it with the master; Change master password must still work.
+    if (await isMasterPassword(session, passphrase)) return false;
+    try {
+      await this.openSecret(passphrase);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /** Writes queued while it was open still seal with this key, so zero it once they finish. */

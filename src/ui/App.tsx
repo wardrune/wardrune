@@ -11,6 +11,7 @@ import { ChangeMasterPassword } from "./ChangeMasterPassword.js";
 import { MoveIn } from "./MoveIn.js";
 import { SecretGate } from "./SecretGate.js";
 import { FillPrompt } from "./FillPrompt.js";
+import { SequenceSetup } from "./SequenceSetup.js";
 import { enableMouseTracking, disableMouseTracking } from "./mouse.js";
 import { useIdleLock } from "./useIdleLock.js";
 import { useVaultController } from "./useVaultController.js";
@@ -28,13 +29,16 @@ type Screen =
   | "locked-restore"
   | "change-master"
   | "secret-gate"
+  | "sequence"
   | "move-in";
 
 /** Routes between screens; the controller owns the session and every vault write. */
 export function App({ controller }: { controller?: VaultController }) {
   const [vault, session, secret] = useVaultController(controller);
   const fillPrompt = useSyncExternalStore(vault.fill.subscribe, vault.fill.getPending);
-  const [route, setRoute] = useState<{ screen: Screen; saved?: boolean }>({ screen: "home" });
+  const [route, setRoute] = useState<{ screen: Screen; saved?: boolean; offer?: boolean }>({
+    screen: "home",
+  });
   const { screen } = route;
   const show = (next: Screen) => setRoute({ screen: next });
   const returnHome = (saved = false) => {
@@ -164,6 +168,11 @@ export function App({ controller }: { controller?: VaultController }) {
       <ChangeMasterPassword
         factors={session.factor?.names}
         onCancel={cancel}
+        onCurrentSubmit={(value) => {
+          void vault.tryOpenSecret(value).then((opened) => {
+            if (opened) returnHome();
+          });
+        }}
         onSave={async (currentPassword, newPassword, factors) => {
           await vault.changeMaster(currentPassword, newPassword, factors);
           returnHome();
@@ -179,7 +188,14 @@ export function App({ controller }: { controller?: VaultController }) {
         onCancel={cancel}
         onOpen={async (passphrase) => {
           await vault.openSecret(passphrase);
-          returnHome();
+          // Offer a private sequence while the vault still opens with the public default.
+          setRoute((current) =>
+            current !== route
+              ? current
+              : vault.usesDefaultSequence()
+                ? { screen: "sequence", offer: true }
+                : { screen: "home" },
+          );
         }}
       />
     );
@@ -201,6 +217,16 @@ export function App({ controller }: { controller?: VaultController }) {
     );
   }
 
+  if (screen === "sequence" && secret) {
+    return (
+      <SequenceSetup
+        offer={route.offer}
+        onSave={(keys) => vault.setSecretSequence(keys)}
+        onDone={cancel}
+      />
+    );
+  }
+
   if (secret) {
     // Same screens as the main vault; only the Vault menu differs.
     return (
@@ -210,6 +236,7 @@ export function App({ controller }: { controller?: VaultController }) {
         entries={secret.entries}
         menuItems={[
           ...(movable.length > 0 ? [{ label: "Move entry in", run: () => show("move-in") }] : []),
+          { label: "Key sequence", run: () => show("sequence") },
           { label: "Leave", run: () => vault.closeSecret() },
         ]}
         onAdd={() => show("add")}
@@ -235,6 +262,7 @@ export function App({ controller }: { controller?: VaultController }) {
     <Home
       key="main"
       onSecret={() => show("secret-gate")}
+      secretSequence={vault.secretSequence()}
       backupNotice={vault.getBackupNotice()}
       entries={session.payload.entries}
       onAdd={() => show("add")}

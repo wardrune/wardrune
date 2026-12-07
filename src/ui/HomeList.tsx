@@ -1,6 +1,6 @@
 import { Box, Text, useApp, useInput } from "ink";
 import { type ReactNode, useRef, useState } from "react";
-import { ARROWS, SEQUENCE_LENGTH, advance, keyName } from "../secretSequence.js";
+import { DEFAULT_SEQUENCE, advance, arrowsOf, keyName } from "../secretSequence.js";
 import { siteLabel } from "../sites.js";
 import type { VaultEntry } from "../types.js";
 import { Action } from "./Action.js";
@@ -46,6 +46,7 @@ export function HomeList({
   onHealth,
   onLock,
   onSecret,
+  secretSequence = DEFAULT_SEQUENCE,
   menuItems,
 }: {
   /** Unfiltered entry count. */
@@ -72,6 +73,8 @@ export function HomeList({
   onHealth: () => void;
   onLock: () => void;
   onSecret?: () => void;
+  /** Keys that call `onSecret`; see `src/secretSequence.ts`. */
+  secretSequence?: readonly string[];
   /** Replaces the Vault menu's items. */
   menuItems?: MenuItem[];
 }) {
@@ -106,13 +109,13 @@ export function HomeList({
 
   useInput(
     (input, key) => {
-      const { history, progress } = advance(sequence.current, keyName(input, key));
+      const { history, progress } = advance(sequence.current, keyName(input, key), secretSequence);
       sequence.current = history;
-      if (progress === SEQUENCE_LENGTH) {
+      if (progress === secretSequence.length) {
         onSecret?.();
         return;
       }
-      if (progress > ARROWS && !filterActive) {
+      if (progress > arrowsOf(secretSequence) && !filterActive) {
         return;
       }
       if (filterActive) {

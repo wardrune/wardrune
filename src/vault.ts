@@ -23,6 +23,7 @@ import type {
   VaultPayload,
   VaultSession,
 } from "./types.js";
+import { parseSequence } from "./secretSequence.js";
 import { isSiteKey, parseTemplate } from "./sites.js";
 import { parseTags } from "./tags.js";
 import { challengeResponse } from "./yubikey.js";
@@ -654,9 +655,12 @@ function normalizePayload(payload: unknown): VaultPayload {
     throw new VaultCorruptError();
   }
   const secret = (payload as { secret?: unknown }).secret;
+  // ponytail: an invalid sequence falls back to the default rather than refusing the vault.
+  const sequence = parseSequence((payload as { sequence?: unknown }).sequence);
   return {
     entries: entries.map(normalizeEntry),
     ...(secret === undefined ? {} : { secret: parseEnvelope(JSON.stringify(secret)) }),
+    ...(sequence ? { sequence } : {}),
   };
 }
 
@@ -866,6 +870,16 @@ export async function saveVault(session: VaultSession): Promise<void> {
 }
 
 /** Re-derive from what the user typed and compare keys in constant time. */
+/** True when `password` (with the session's second factor) is this vault's master password. */
+export async function isMasterPassword(session: VaultSession, password: string): Promise<boolean> {
+  try {
+    await assertCurrentPassword(session, password);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function assertCurrentPassword(session: VaultSession, password: string): Promise<void> {
   const salt = Buffer.from(session.salt, "base64");
   const candidate = await deriveMaster(password, session.factor, salt, session.kdf);

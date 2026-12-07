@@ -109,6 +109,61 @@ describe("VaultController", () => {
     expect(reloaded.payload.entries.map((entry) => entry.name)).toEqual(["stripe"]);
   });
 
+  it("saves a custom sequence only from inside the inner vault", async () => {
+    const keys = ["left", "right", "up", "up", "down", "down", "z"];
+    await vault.create("master");
+    expect(vault.usesDefaultSequence()).toBe(true);
+    await expect(vault.setSecretSequence(keys)).rejects.toBeInstanceOf(SessionLockedError);
+    await vault.openSecret("inner");
+    await expect(vault.setSecretSequence(["up"])).rejects.toThrow(/arrow/);
+    await vault.setSecretSequence(keys);
+    expect(vault.secretSequence()).toEqual(keys);
+
+    vault.lock();
+    await vault.unlock("master");
+    expect(vault.secretSequence()).toEqual(keys);
+    expect(vault.usesDefaultSequence()).toBe(false);
+    await vault.changeMaster("master", "master2");
+    expect((await loadVault("master2")).payload.sequence).toEqual(keys);
+
+    const dest = path.join(home, "export.json");
+    await vault.exportEntries("master2", dest);
+    expect(await readFile(dest, "utf8")).not.toContain("sequence");
+  });
+
+  it("opens an existing inner vault by passphrase alone, never creating one", async () => {
+    await vault.create("master");
+    expect(await vault.tryOpenSecret("inner")).toBe(false);
+    expect(vault.hasSecret()).toBe(false);
+
+    await vault.openSecret("inner");
+    vault.closeSecret();
+    expect(await vault.tryOpenSecret("master")).toBe(false);
+    expect(vault.getSecret()).toBeNull();
+    expect(await vault.tryOpenSecret("inner")).toBe(true);
+    expect(vault.getSecret()).not.toBeNull();
+  });
+
+  it("never lets the master password become or stand in for the inner passphrase", async () => {
+    await vault.create("master");
+    await expect(vault.openSecret("master")).rejects.toBeInstanceOf(InvalidMasterPasswordError);
+    expect(vault.hasSecret()).toBe(false);
+
+    // An older vault may already share them: the fallback must leave Change master alone.
+    const session = vault.getSession();
+    if (!session) throw new Error("unlocked");
+    const { entries, sealKey } = await vaultIO.openSecret(session.payload, "master");
+    await vaultIO.saveVault({
+      ...session,
+      payload: vaultIO.sealSecret(session.payload, entries, sealKey),
+    });
+    vault.lock();
+    await vault.unlock("master");
+    expect(vault.hasSecret()).toBe(true);
+    expect(await vault.tryOpenSecret("master")).toBe(false);
+    expect(vault.getSecret()).toBeNull();
+  });
+
   it("never writes inner entries to a plaintext export", async () => {
     await vault.create("master");
     await vault.openSecret("inner");
