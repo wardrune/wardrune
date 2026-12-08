@@ -6,16 +6,10 @@ import { render } from "ink";
 import { type Command, USAGE, parseCommand } from "./cli.js";
 import { clearClipboardNow } from "./clipboard.js";
 import { emergencyKit } from "./emergencyKit.js";
-import { agentBrokerEnabled } from "./agentBroker.js";
 import { startFillServer } from "./fillSocket.js";
 import { acquireInstanceLock } from "./instanceLock.js";
 import { defaultTranscriptDirs, scanForLeaks } from "./leakScan.js";
-import {
-  browserFillInstalled,
-  extensionDir,
-  installBrowserFill,
-  uninstallBrowserFill,
-} from "./nativeHost.js";
+import { extensionDir, installBrowserFill, uninstallBrowserFill } from "./nativeHost.js";
 import { RELAY_FINGERPRINT, runMcpServer } from "./mcp.js";
 import { App } from "./ui/App.js";
 import { disableMouseTracking, installMouseStdin } from "./ui/mouse.js";
@@ -298,13 +292,11 @@ async function launchTui(): Promise<void> {
   });
 
   const vault = new VaultController();
-  // Off until `wardrune browser install` or WARDRUNE_AGENT_BROKER=1; only the instance-lock
-  // holder gets here. A socket that can't start (path too long, odd permissions) only turns fill off.
-  const agent = agentBrokerEnabled() ? vault.agentRequest : undefined;
-  const closeFill =
-    browserFillInstalled() || agent
-      ? await startFillServer(vault.fill, agent).catch(() => async () => {})
-      : async () => {};
+  // Serves Agent Broker and browser fill; only the instance-lock holder gets here.
+  // A socket that can't start (path too long, odd permissions) only turns both off.
+  const closeFill = await startFillServer(vault.fill, vault.agentRequest).catch(
+    () => async () => {},
+  );
   const app = render(createElement(App, { controller: vault }), {
     stdin,
     alternateScreen: true,

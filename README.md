@@ -113,7 +113,7 @@ After setup or unlock: browse, search, and pin entries (pinned rows stay at the 
 
 On macOS, open a password entry and press `s` to send it to Wardrune on iPhone. Enter the iPhone’s receive code, then scan one QR. The transfer uses local Wi-Fi without internet. See the [iPhone setup and transfer guide](docs/iphone.md).
 
-Experimental: let an AI agent call an API with a token it never sees. See the [Agent Broker guide](docs/agent-broker.md).
+Agent Broker: let an AI agent call an API with a token it never sees. See the [Agent Broker guide](docs/agent-broker.md).
 
 See [docs/roadmap.md](docs/roadmap.md) for what’s next.
 

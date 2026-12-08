@@ -1,6 +1,6 @@
 # Agent Broker threat model (TIM-164)
 
-Scope: `wardrune mcp` and the TUI's handling of `list_credentials` and `use_credential` ([agent-broker.md](agent-broker.md)). Status: experimental, off by default. This must be reviewed again, and externally, before the broker leaves experimental.
+Scope: `wardrune mcp` and the TUI's handling of `list_credentials` and `use_credential` ([agent-broker.md](agent-broker.md)). The broker is on whenever the TUI is unlocked (TIM-173) and sees only `agent`-tagged entries. An external review is still open; see the end of this document.
 
 ## What we protect
 
@@ -49,7 +49,7 @@ Out of scope: root, a debugger attached to the TUI or anything else that reads i
 | A1 smuggles curl options (`--proxy`, `-o`, `--config`, `--connect-to`) | The agent sends a structured request, not argv. curl runs with `-q` (ignores `~/.curlrc`), `--proto =https`, `--max-time`. | `requestWithCredential` |
 | A1 puts the secret in the URL or body to leak it via logs or the origin's echo | `{{name}}` is filled only in header values. CR/LF and invalid header names are refused. | `requestWithCredential` |
 | Secret visible in process listings | Headers go to curl on stdin (`-H @-`), never argv. | `runCurl` |
-| A2 uses a credential the user didn't intend | Only entries tagged `agent`, and only with `WARDRUNE_AGENT_BROKER=1`. Hidden-vault entries are never visible. Each use needs approval; the prompt shows entry, method, origin, path and query. | `credentials`, `src/agentGate.ts`, `src/ui/AgentPrompt.tsx` |
+| A2 uses a credential the user didn't intend | Only entries tagged `agent`. Hidden-vault entries are never visible. Each use needs approval; the prompt shows entry, method, origin, path and query. | `credentials`, `src/agentGate.ts`, `src/ui/AgentPrompt.tsx` |
 | A2 stretches a lease | A lease covers one client, entry, origin and method, for 15 min or 1 h, in memory only. Lock, idle lock or quit ends all leases. Replacing the entry asks again. | `AgentGate` |
 | A1/A3 floods prompts so the user approves by reflex | One prompt at a time; a deny or timeout pauses prompts for 10 s; keys pressed in the first second don't approve. The screen underneath stays intact. | `AgentGate`, `FILL_ARM_MS`, `src/ui/useInput.ts` |
 | A3 connects to the socket | Socket is 0600 in a 0700 directory, so only the same user can connect. Every `use_credential` still needs approval or a lease. `list_credentials` does not: see residual risk 8. | `startFillServer` in `src/fillSocket.ts` |
@@ -69,9 +69,9 @@ Out of scope: root, a debugger attached to the TUI or anything else that reads i
 6. **Same-user malware.** Anything running as the user can also read the terminal or inject keystrokes. The broker raises the cost (no value on disk, in env or argv) but does not stop it.
 
 7. **The log can be flushed (A2, A3).** It keeps the last 500 items, so under a lease an agent can make enough cheap requests to push older records out. Refusals during the 10 s cooldown, or while another prompt is open, aren't logged. Export the log regularly if you rely on it.
-8. **Credential names are visible without approval (A3).** While the broker is on and the TUI unlocked, `list_credentials` gives any same-user process the names and origins of `agent`-tagged entries, without a prompt or a log entry. Never values.
+8. **Credential names are visible without approval (A3).** While the TUI is unlocked, `list_credentials` gives any same-user process the names and origins of `agent`-tagged entries, without a prompt or a log entry. Never values.
 9. **Prompts without a lease can be crowded out (A3).** A same-user program can keep the prompt busy or keep the shared cooldown running, so an agent without a lease can't get a prompt. An agent holding a lease has its own cooldown and keeps running under its lease (TIM-168). Clients without a lease can't be told apart, so their cooldown stays shared on purpose.
 
-## Before leaving experimental
+## Open items
 
 - External review of this document and `src/agentBroker.ts`, `src/agentGate.ts`, `src/fillSocket.ts`.

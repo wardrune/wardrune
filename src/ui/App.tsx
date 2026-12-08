@@ -15,7 +15,6 @@ import { SecretGate } from "./SecretGate.js";
 import { FillPrompt } from "./FillPrompt.js";
 import { AgentActivity } from "./AgentActivity.js";
 import { AgentPrompt } from "./AgentPrompt.js";
-import { agentBrokerEnabled } from "../agentBroker.js";
 import { SequenceSetup } from "./SequenceSetup.js";
 import { applyTheme } from "./theme.js";
 import { enableMouseTracking, disableMouseTracking } from "./mouse.js";
@@ -298,11 +297,7 @@ export function App({ controller }: { controller?: VaultController }) {
         key="main"
         onSecret={() => show("secret-gate")}
         secretSequence={vault.secretSequence()}
-        onAgentActivity={
-          agentBrokerEnabled() || vault.agentLog().length > 0
-            ? () => show("agent-activity")
-            : undefined
-        }
+        onAgentActivity={() => show("agent-activity")}
         backupNotice={vault.getBackupNotice()}
         entries={session.payload.entries}
         onAdd={() => show("add")}

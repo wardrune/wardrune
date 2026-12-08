@@ -5,12 +5,12 @@ import { originKey } from "./fillMatch.js";
 import type { VaultEntry } from "./types.js";
 
 /**
- * Agent Broker spike (TIM-157). An AI agent asks the running TUI to make one
+ * Agent Broker (TIM-157, on by default since TIM-173). An AI agent asks the running TUI to make one
  * HTTPS request with a credential; the TUI fills `{{name}}` into the headers,
  * runs curl, and returns the response with the secret redacted. The value
  * never crosses the socket. Only main-vault API key and password entries
  * tagged `agent` are visible, and each may reach only the origin of its own
- * URL. Off unless the TUI runs with WARDRUNE_AGENT_BROKER=1.
+ * URL. Every use is approved in the TUI (`agentGate.ts`).
  */
 
 export const AGENT_TAG = "agent";
@@ -48,10 +48,6 @@ export const CURL_MAX_TIME_S = 30;
 export const MIN_SECRET_LENGTH = 8;
 /** Socket request cap for agent requests (bodies included). */
 export const MAX_AGENT_REQUEST_BYTES = 64 * 1024;
-
-export function agentBrokerEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.WARDRUNE_AGENT_BROKER === "1";
-}
 
 type Credential = { id: string; name: string; origin: string; secret: string };
 

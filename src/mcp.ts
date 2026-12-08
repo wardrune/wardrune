@@ -63,7 +63,7 @@ type RpcMessage = {
   params?: unknown;
 };
 
-const NOT_RUNNING = "Wardrune is not running with WARDRUNE_AGENT_BROKER=1, or it is locked.";
+const NOT_RUNNING = "Wardrune is not running, or it is locked.";
 
 function text(body: unknown, isError: boolean) {
   return {

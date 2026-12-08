@@ -200,7 +200,6 @@ it("keeps a half-typed form under a prompt", async () => {
 it("asks before an agent uses a credential, then shows it under Agent activity", async () => {
   const home = await mkdtemp(join(tmpdir(), "wardrune-app-"));
   vi.stubEnv("WARDRUNE_HOME", home);
-  vi.stubEnv("WARDRUNE_AGENT_BROKER", "1");
   const vault = new VaultController({
     clearClipboard: async () => {},
     agentCurl: async () => ({ code: 0, stdout: "{}\n200", stderr: "" }),
