@@ -17,6 +17,7 @@ import { AgentActivity } from "./AgentActivity.js";
 import { AgentPrompt } from "./AgentPrompt.js";
 import { agentBrokerEnabled } from "../agentBroker.js";
 import { SequenceSetup } from "./SequenceSetup.js";
+import { applyTheme } from "./theme.js";
 import { enableMouseTracking, disableMouseTracking } from "./mouse.js";
 import { useIdleLock } from "./useIdleLock.js";
 import { useVaultController } from "./useVaultController.js";
@@ -43,6 +44,7 @@ type Session = NonNullable<ReturnType<typeof useVaultController>[1]>;
 /** Routes between screens; the controller owns the session and every vault write. */
 export function App({ controller }: { controller?: VaultController }) {
   const [vault, session, secret] = useVaultController(controller);
+  applyTheme(secret != null && !secret.plainLook);
   const fillPrompt = useSyncExternalStore(vault.fill.subscribe, vault.fill.getPending);
   const agentPrompt = useSyncExternalStore(vault.agentGate.subscribe, vault.agentGate.getPending);
   const [route, setRoute] = useState<{ screen: Screen; saved?: boolean; offer?: boolean }>({
@@ -265,6 +267,11 @@ export function App({ controller }: { controller?: VaultController }) {
           menuItems={[
             ...(movable.length > 0 ? [{ label: "Move entry in", run: () => show("move-in") }] : []),
             { label: "Key sequence", run: () => show("sequence") },
+            {
+              label: secret.plainLook ? "Colored look" : "Plain look",
+              // ponytail: a failed save just leaves the look as it was.
+              run: () => void vault.setSecretPlainLook(!secret.plainLook).catch(() => {}),
+            },
             { label: "Leave", run: () => vault.closeSecret() },
           ]}
           onAdd={() => show("add")}

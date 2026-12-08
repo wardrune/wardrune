@@ -132,6 +132,23 @@ describe("VaultController", () => {
     expect(await readFile(dest, "utf8")).not.toContain("sequence");
   });
 
+  it("keeps the plain look setting inside the inner vault only", async () => {
+    await vault.create("master");
+    await expect(vault.setSecretPlainLook(true)).rejects.toBeInstanceOf(SessionLockedError);
+    await vault.openSecret("inner");
+    expect(vault.getSecret()?.plainLook).toBe(false);
+    await vault.setSecretPlainLook(true);
+    await vault.secretAdd(note);
+    vault.lock();
+    await vault.unlock("master");
+    expect(vault.getSession()?.payload.plainLook).toBeUndefined();
+    await vault.openSecret("inner");
+    expect(vault.getSecret()?.plainLook).toBe(true);
+    expect(vault.getSecret()?.entries.map((entry) => entry.name)).toEqual(["recovery"]);
+    await vault.setSecretPlainLook(false);
+    expect(vault.getSecret()?.plainLook).toBe(false);
+  });
+
   it("remembers a skipped sequence offer", async () => {
     await vault.create("master");
     await expect(vault.skipSequenceOffer()).rejects.toBeInstanceOf(SessionLockedError);

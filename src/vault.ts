@@ -664,6 +664,9 @@ function normalizePayload(payload: unknown): VaultPayload {
     ...(secret === undefined ? {} : { secret: parseEnvelope(JSON.stringify(secret)) }),
     ...(sequence ? { sequence } : {}),
     ...(agentLog.length > 0 ? { agentLog } : {}),
+    ...((payload as { plainLook?: unknown }).plainLook === true
+      ? { plainLook: true as const }
+      : {}),
   };
 }
 
@@ -708,20 +711,26 @@ export type SealKey = Pick<VaultSession, "key" | "kdf" | "salt">;
 export async function openSecret(
   payload: VaultPayload,
   passphrase: string,
-): Promise<{ entries: VaultEntry[]; sealKey: SealKey; stale: boolean }> {
+): Promise<{ entries: VaultEntry[]; plainLook: boolean; sealKey: SealKey; stale: boolean }> {
   if (!payload.secret) {
-    return { entries: [], sealKey: await newSessionKey(passphrase), stale: true };
+    return { entries: [], plainLook: false, sealKey: await newSessionKey(passphrase), stale: true };
   }
   const envelope = payload.secret;
   const opened = await openEnvelope(envelope, passphrase);
   const kdf = currentKdf();
   const entries = opened.payload.entries;
+  const plainLook = opened.payload.plainLook === true;
   if (envelope.version === 2 && sameKdf(opened.kdf, kdf)) {
-    return { entries, sealKey: { key: opened.key, kdf, salt: envelope.salt }, stale: false };
+    return {
+      entries,
+      plainLook,
+      sealKey: { key: opened.key, kdf, salt: envelope.salt },
+      stale: false,
+    };
   }
   opened.key.fill(0);
   const key = await deriveKey(passphrase, Buffer.from(envelope.salt, "base64"), kdf);
-  return { entries, sealKey: { key, kdf, salt: envelope.salt }, stale: true };
+  return { entries, plainLook, sealKey: { key, kdf, salt: envelope.salt }, stale: true };
 }
 
 /** Re-seal the inner envelope with its open key: no scrypt. */
@@ -729,8 +738,10 @@ export function sealSecret(
   payload: VaultPayload,
   entries: VaultEntry[],
   { key, kdf, salt }: SealKey,
+  plainLook = false,
 ): VaultPayload {
-  return { ...payload, secret: sealWithKey({ entries }, key, kdf, Buffer.from(salt, "base64")) };
+  const inner: VaultPayload = plainLook ? { entries, plainLook: true } : { entries };
+  return { ...payload, secret: sealWithKey(inner, key, kdf, Buffer.from(salt, "base64")) };
 }
 
 export async function decryptPayload(

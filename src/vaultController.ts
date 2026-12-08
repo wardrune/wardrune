@@ -64,7 +64,7 @@ export type VaultControllerDeps = {
 };
 
 /** The opened inner vault: its derived key (never the passphrase) and decrypted entries. */
-export type SecretSession = { sealKey: SealKey; entries: VaultEntry[] };
+export type SecretSession = { sealKey: SealKey; entries: VaultEntry[]; plainLook: boolean };
 
 /** One unlock. Queued writes keep the context they were made in. */
 type SessionContext = { session: VaultSession | null; secret: SecretSession | null };
@@ -195,10 +195,10 @@ export class VaultController {
       if (!session.payload.secret && (await isMasterPassword(session, passphrase))) {
         throw new InvalidMasterPasswordError();
       }
-      const { entries, sealKey, stale } = await readSecret(session.payload, passphrase);
+      const { entries, plainLook, sealKey, stale } = await readSecret(session.payload, passphrase);
       // Create it the first time; re-seal an older one so it moves to the current format.
       if (stale) {
-        session = { ...session, payload: sealSecret(session.payload, entries, sealKey) };
+        session = { ...session, payload: sealSecret(session.payload, entries, sealKey, plainLook) };
         try {
           await this.#save(session);
         } catch (err) {
@@ -206,7 +206,7 @@ export class VaultController {
           throw err;
         }
       }
-      context.secret = { sealKey, entries };
+      context.secret = { sealKey, entries, plainLook };
       this.#update(context, session);
     });
   }
@@ -285,6 +285,11 @@ export class VaultController {
       if (!entry) throw new EntryNotFoundError();
       return { secret: setEntryPinned(secret, id, entry.pinned !== true) };
     });
+  }
+
+  /** Inner vault only: keep the main vault's colors so its look gives nothing away. */
+  setSecretPlainLook(plainLook: boolean): Promise<void> {
+    return this.#commitSecret((secret) => ({ secret, plainLook }));
   }
 
   /** One way: the entry leaves the main vault and joins the inner one in a single save. */
@@ -514,7 +519,7 @@ export class VaultController {
     mutate: (
       secret: VaultSession,
       main: VaultSession,
-    ) => { secret: VaultSession; main?: VaultSession },
+    ) => { secret: VaultSession; main?: VaultSession; plainLook?: boolean },
   ): Promise<void> {
     const context = this.#context;
     if (!context.session || !context.secret) {
@@ -528,12 +533,13 @@ export class VaultController {
       const result = mutate({ ...main, payload: { entries: open.entries } }, main);
       const base = result.main ?? main;
       const entries = result.secret.payload.entries;
+      const plainLook = result.plainLook ?? open.plainLook;
       const next = {
         ...base,
-        payload: sealSecret(base.payload, entries, open.sealKey),
+        payload: sealSecret(base.payload, entries, open.sealKey, plainLook),
       };
       await this.#save(next);
-      if (context.secret) context.secret = { sealKey: open.sealKey, entries };
+      if (context.secret) context.secret = { sealKey: open.sealKey, entries, plainLook };
       this.#update(context, next);
     });
   }

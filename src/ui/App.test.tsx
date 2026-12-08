@@ -302,6 +302,8 @@ it("records a private sequence, and opens by passphrase when it is forgotten", a
     expect(app.lastFrame()).not.toContain("Enter unlock");
     await press(["\u001B", ...mine]);
     await vi.waitFor(() => expect(app.lastFrame()).toContain("Enter unlock"));
+    // The gate keeps the main vault's look; only the inner vault is restyled.
+    expect(app.lastFrame()).toContain("ᛉ WARDRUNE");
     await press(["\u001B"]);
 
     // Vault menu → Change master password; the inner passphrase in "current" opens it.
@@ -310,6 +312,9 @@ it("records a private sequence, and opens by passphrase when it is forgotten", a
     await press(["inner", "\r"]);
     await vi.waitFor(() => expect(vault.getSecret()).not.toBeNull());
     await vi.waitFor(() => expect(app.lastFrame()).toContain("No entries yet"));
+    expect(app.lastFrame()).toContain("ᛟ WARDRUNE");
+    vault.closeSecret();
+    await vi.waitFor(() => expect(app.lastFrame()).toContain("ᛉ WARDRUNE"));
   } finally {
     view?.unmount();
     vi.unstubAllEnvs();

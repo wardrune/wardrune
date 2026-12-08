@@ -91,6 +91,8 @@ export type VaultPayload = {
   secret?: VaultEnvelope;
   /** User-chosen key sequence; see `src/secretSequence.ts`. */
   sequence?: string[];
+  /** Inner vault only: keep the main vault's look; see `src/ui/theme.ts`. */
+  plainLook?: true;
   /** Agent Broker uses, oldest first, capped; see `src/agentGate.ts`. Never secrets or bodies. */
   agentLog?: AgentLogItem[];
 };

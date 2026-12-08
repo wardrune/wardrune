@@ -128,7 +128,7 @@ export function Frame({
           <Box justifyContent="space-between" width="100%">
             <Text wrap="truncate-end">
               <Text color={theme.accent} bold>
-                ᛉ WARDRUNE
+                {theme.mark} WARDRUNE
               </Text>
               {title ? (
                 <>
@@ -139,14 +139,18 @@ export function Frame({
             </Text>
             {status ? <Text dimColor>{status}</Text> : null}
           </Box>
-          <Text dimColor>{"─".repeat(ruleWidth)}</Text>
+          <Text dimColor color={theme.ruleColor}>
+            {theme.rule.repeat(ruleWidth)}
+          </Text>
           <Box flexGrow={1} flexDirection="column" marginTop={1} overflow="hidden">
             {children}
           </Box>
           {toast}
         </>
       )}
-      <Text dimColor>{"─".repeat(ruleWidth)}</Text>
+      <Text dimColor color={theme.ruleColor}>
+        {theme.rule.repeat(ruleWidth)}
+      </Text>
       <Footer text={footer} />
     </Box>
   );
