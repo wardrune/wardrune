@@ -12,6 +12,7 @@
       "extension/**",
       "!**/dist",
       "!**/node_modules",
+      "!**/site",
       "!!**/.claude"
     ],
     "ignoreUnknown": true

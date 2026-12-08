@@ -1,11 +1,14 @@
-# Agent Broker threat model (TIM-164)
+---
+title: Agent Broker threat model
+description: Attackers, mitigations and residual risks for the Agent Broker.
+---
 
 Scope: `wardrune mcp` and the TUI's handling of `list_credentials` and `use_credential` ([agent-broker.md](agent-broker.md)). The broker is on whenever the TUI is unlocked (TIM-173) and sees only `agent`-tagged entries. An external review is still open; see the end of this document.
 
 ## What we protect
 
 1. **Secret values** of `agent`-tagged entries: an agent may use them, never read them.
-2. **Everything else in the vault**: other entries, the hidden vault, the master key.
+2. **Everything else in the vault**: other entries and the master key.
 3. **Where a secret goes**: only to the one https origin its entry names.
 4. **The user's say**: no request runs without the user's approval or a lease they granted.
 5. **The record**: what ran, or was refused at the prompt, is logged in the vault, where the agent can't edit or delete it (but see residual risk 7).
@@ -49,7 +52,7 @@ Out of scope: root, a debugger attached to the TUI or anything else that reads i
 | A1 smuggles curl options (`--proxy`, `-o`, `--config`, `--connect-to`) | The agent sends a structured request, not argv. curl runs with `-q` (ignores `~/.curlrc`), `--proto =https`, `--max-time`. | `requestWithCredential` |
 | A1 puts the secret in the URL or body to leak it via logs or the origin's echo | `{{name}}` is filled only in header values. CR/LF and invalid header names are refused. | `requestWithCredential` |
 | Secret visible in process listings | Headers go to curl on stdin (`-H @-`), never argv. | `runCurl` |
-| A2 uses a credential the user didn't intend | Only entries tagged `agent`. Hidden-vault entries are never visible. Each use needs approval; the prompt shows entry, method, origin, path and query. | `credentials`, `src/agentGate.ts`, `src/ui/AgentPrompt.tsx` |
+| A2 uses a credential the user didn't intend | Only entries tagged `agent`. Each use needs approval; the prompt shows entry, method, origin, path and query. | `credentials`, `src/agentGate.ts`, `src/ui/AgentPrompt.tsx` |
 | A2 stretches a lease | A lease covers one client, entry, origin and method, for 15 min or 1 h, in memory only. Lock, idle lock or quit ends all leases. Replacing the entry asks again. | `AgentGate` |
 | A1/A3 floods prompts so the user approves by reflex | One prompt at a time; a deny or timeout pauses prompts for 10 s; keys pressed in the first second don't approve. The screen underneath stays intact. | `AgentGate`, `FILL_ARM_MS`, `src/ui/useInput.ts` |
 | A3 connects to the socket | Socket is 0600 in a 0700 directory, so only the same user can connect. Every `use_credential` still needs approval or a lease. `list_credentials` does not: see residual risk 8. | `startFillServer` in `src/fillSocket.ts` |

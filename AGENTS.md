@@ -36,6 +36,7 @@ Needs an interactive TTY. Vault file lives at `$WARDRUNE_HOME/vault.json`, or `~
 - `src/ui/` — Ink screens. `App` only routes (setup / unlock / home / add / backup / restore / change-master) and calls the controller via `useVaultController`. `Home` routes its modes to `HomeList`, `EntryDetail`, `ConfirmDelete`, and `AddEntry` for edit and note→bookmark convert
 - `src/ui/Frame.tsx` — shared screen chrome; fills the terminal via `useTerminalSize` (re-renders on resize — don't read `stdout.rows`/`columns` directly)
 - `src/ui/useInput.ts` — screens take `useInput` from here, not from `ink`: it mutes input (and `useMouse`) while a fill or agent prompt covers the screen, which stays mounted underneath
+- `docs/` + `site/` — user docs and the marketing/docs site (Astro Starlight, TIM-185, deployed to GitHub Pages by `.github/workflows/site.yml`). `site/src/content/docs` is a symlink to `docs/`, so docs are written once: frontmatter `title`/`description`, no H1, link other docs as `page.md`. New pages also go in the sidebar in `site/astro.config.mjs`. `cd site && npm run build` validates links
 - `src/vault.test.ts` — crypto and file persistence; `src/vaultController.test.ts` — session flows; `src/ui/*.test.tsx` — render tests via `ink-testing-library`
 
 ## Conventions

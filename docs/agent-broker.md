@@ -1,4 +1,7 @@
-# Agent Broker (TIM-157, TIM-161)
+---
+title: Agent Broker
+description: Let an AI agent call an API with a token it never sees.
+---
 
 Let an AI agent use an API token without ever seeing it. The agent asks Wardrune to make an HTTPS request with a named credential. The running TUI fills the token into a header, runs `curl` itself, and returns the response with the token redacted.
 
@@ -68,7 +71,7 @@ The full threat model, with attackers, mitigations and residual risks, is in [ag
 - **The value stays in the TUI.** `wardrune mcp` has no key and never opens the vault. It relays to the TUI's 0600 socket, the same one browser fill uses. The TUI runs `curl` with the filled headers on curl's stdin (`-H @-`), so the token is never in a process argument list or in anything sent back.
 - **One origin per credential.** The request URL must be `https://` and have exactly the entry URL's host and port, with no `user@` part. Subdomains and other ports don't match. Redirects aren't followed. curl gets the normalized URL that passed the check, so its parser can't read a different host. `Host`, `Forwarded` and `X-Forwarded-Host`-style headers are refused, so a shared CDN can't be steered to another site.
 - **Structured requests, not curl arguments.** The agent can't pass curl flags, so it can't use `--proxy`, `--config`, `-o` or `--connect-to` to send the token elsewhere. `~/.curlrc` is ignored. Placeholders work only in header values, not the URL or body. Header values with control characters (other than tab) are refused, so a value can't split or cut the header line.
-- **Opt-in per entry.** Only entries tagged `agent` are visible. Secrets shorter than 8 characters are never visible, because redaction would let an agent confirm guesses. Hidden-vault entries are never visible.
+- **Opt-in per entry.** Only entries tagged `agent` are visible. Secrets shorter than 8 characters are never visible, because redaction would let an agent confirm guesses.
 - **Locking stops it.** A locked TUI refuses everything, and locking kills a request that is still running. One approved request runs at a time; the next waits for it to finish.
 
 ## Known gaps (the rest of TIM-152)

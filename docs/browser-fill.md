@@ -1,4 +1,7 @@
-# Browser fill (TIM-131)
+---
+title: Browser fill
+description: Fill logins in Chrome, Chromium or Brave from the running TUI, approved in the terminal.
+---
 
 Fill a login in Chrome, Chromium or Brave from the running Wardrune TUI. Local only: no server, no network calls, no clipboard.
 

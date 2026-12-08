@@ -1,4 +1,7 @@
-# Wardrune on iPhone
+---
+title: iPhone
+description: Send passwords and bookmarks to Wardrune on iPhone over local Wi-Fi.
+---
 
 Wardrune for iPhone receives passwords and bookmarks from the Mac TUI, one at a time or all at once. Type the iPhone’s eight-digit receive code on the Mac, then scan a single QR with the iPhone. Both devices use the same local Wi-Fi network. The exchange runs directly between your devices, with no internet or backend service needed.
 

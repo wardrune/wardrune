@@ -1,0 +1,82 @@
+---
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
+import { Card, CardGrid, Code, LinkCard } from "@astrojs/starlight/components";
+
+const repo = "https://github.com/wardrune/wardrune";
+const install = `git clone ${repo}.git
+cd wardrune
+npm install && npm run build && npm link
+wardrune`;
+---
+
+<StarlightPage
+  frontmatter={{
+    title: "Local encrypted password manager for the terminal",
+    description:
+      "A local, encrypted password manager for your terminal. No account, no server, no sync.",
+    template: "splash",
+    hero: {
+      title: "Your passwords, in your terminal.",
+      tagline:
+        "Wardrune is an open source password manager that lives in one encrypted file on your machine. No account, no server, no sync service.",
+      actions: [
+        { text: "Get started", link: "/wardrune/getting-started/", icon: "right-arrow" },
+        { text: "View on GitHub", link: repo, icon: "github", variant: "minimal" },
+      ],
+    },
+  }}
+>
+  <h2>Install</h2>
+  <p>Node.js 22+, macOS or Linux.</p>
+  <Code code={install} lang="bash" />
+
+  <h2>What it does</h2>
+  <CardGrid>
+    <Card title="Local and encrypted" icon="seti:lock">
+      One vault file, sealed with AES-256-GCM and an scrypt key. Atomic saves, encrypted backups,
+      clipboard auto-clear and idle lock.
+    </Card>
+    <Card title="Keyfile and YubiKey" icon="approve-check">
+      Optionally require a keyfile, a YubiKey challenge-response, or both, mixed into key
+      derivation.
+    </Card>
+    <Card title="Browser fill, on your say" icon="laptop">
+      Fill logins in Chrome, Chromium or Brave from the running TUI. Exact-origin match, and every
+      fill needs <code>y</code> in the terminal.
+    </Card>
+    <Card title="Send to iPhone" icon="phone">
+      Move a password, or all of them, to the iPhone app with one QR scan, directly over local
+      Wi-Fi. iOS AutoFill included.
+    </Card>
+    <Card title="Agent Broker" icon="puzzle">
+      An AI agent calls an API through MCP with a token it never sees. One origin per
+      token, approved in the terminal.
+    </Card>
+    <Card title="Bring your vault" icon="download">
+      Import from Bitwarden, 1Password, KeePass, browser exports or CSV, with a preview before
+      anything is saved.
+    </Card>
+  </CardGrid>
+
+  <h2>How it compares</h2>
+  <table>
+    <thead>
+      <tr><th></th><th>Storage</th><th>Interface</th><th>License</th><th>Account</th></tr>
+    </thead>
+    <tbody>
+      <tr><th>Wardrune</th><td>Local file</td><td>Terminal UI + CLI</td><td>AGPL-3.0</td><td>No</td></tr>
+      <tr><th>KeePassXC</th><td>Local file</td><td>Desktop app</td><td>GPL</td><td>No</td></tr>
+      <tr><th>pass</th><td>Local GPG files</td><td>CLI</td><td>GPL-2.0+</td><td>No</td></tr>
+      <tr><th>Bitwarden</th><td>Cloud (self-hostable)</td><td>Apps + CLI</td><td>GPL / AGPL</td><td>Yes</td></tr>
+      <tr><th>1Password</th><td>Cloud</td><td>Apps + CLI</td><td>Proprietary</td><td>Yes</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Read more</h2>
+  <CardGrid>
+    <LinkCard title="Security model" href="/wardrune/security/" description="What's protected, what isn't, and how to report a vulnerability." />
+    <LinkCard title="Contribute" href={`${repo}/blob/main/CONTRIBUTING.md`} description="Open source under AGPL-3.0. PRs welcome." />
+  </CardGrid>
+
+  <p><small>This site has no analytics and sets no cookies.</small></p>
+</StarlightPage>

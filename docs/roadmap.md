@@ -1,4 +1,7 @@
-# Roadmap
+---
+title: Roadmap
+description: What Wardrune does today and what comes next.
+---
 
 Setup, unlock, typed entries, edit/delete on Home, search, scroll, masked secrets, clipboard copy (auto-clear), password generate, lock, idle auto-lock, change master password, CI, encrypted backup/restore (CLI), and a short README already work. Envelope stays AES-256-GCM + scrypt.
 
