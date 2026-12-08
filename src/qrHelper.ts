@@ -4,17 +4,21 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { openKeyRelease, type KeyReleaseResult } from "./qrListener.js";
 import {
+  encodeBatch,
+  encodeBatchOffer,
   encodeEntry,
   localAddresses,
   QrTransferError,
   type SendableEntry,
+  sealBatch,
   sealPassword,
 } from "./qrTransfer.js";
 
 const HELPER = "Wardrune QR Display";
 
+/** One entry rides in the QR; an array (Send all) goes over the TLS socket after the key. */
 export async function sendToIPhone(
-  entry: SendableEntry,
+  entry: SendableEntry | readonly SendableEntry[],
   code: string,
   signal: AbortSignal,
   onDisplay: () => void,
@@ -29,9 +33,18 @@ export async function sendToIPhone(
     throw new QrTransferError("Connect the Mac to the same Wi-Fi network as your iPhone.");
   }
 
-  const payload = encodeEntry(entry, secret);
+  const list = Array.isArray(entry) ? (entry as readonly SendableEntry[]) : null;
+  const batch = list ? encodeBatch(list) : null;
+  const payload = list
+    ? encodeBatchOffer(list.length)
+    : encodeEntry(entry as SendableEntry, secret);
   try {
-    const release = await openKeyRelease(code, signal);
+    const release = await openKeyRelease(
+      code,
+      signal,
+      batch ? (key, token) => sealBatch(batch, key, token) : undefined,
+    );
+    batch?.fill(0);
     try {
       const qr = sealPassword(payload, release.contentKey, { ...release, addresses });
       payload.fill(0);
@@ -41,6 +54,7 @@ export async function sendToIPhone(
     }
   } finally {
     payload.fill(0);
+    batch?.fill(0);
   }
 }
 

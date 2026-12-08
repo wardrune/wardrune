@@ -8,6 +8,7 @@ enum KeyClientError: Error {
 }
 
 enum KeyClient {
+    /// The 32-byte key, followed by the sealed batch when the Mac is sending all.
     static func fetch(_ offer: TransferOffer, code: String) async throws -> Data {
         let request = Data("WRK2".utf8) + offer.token + Data(code.utf8)
         var bestError = KeyClientError.unreachable
@@ -37,6 +38,7 @@ private final class KeyRequest: @unchecked Sendable {
     private var timeout: DispatchWorkItem?
     private var cancelled = false
     private var sent = false
+    private var received = Data()
 
     init(host: String, offer: TransferOffer, request: Data) {
         let tls = NWProtocolTLS.Options()
@@ -119,13 +121,17 @@ private final class KeyRequest: @unchecked Sendable {
         })
     }
 
+    /// Reads until the Mac closes: the key, then any batch. A wrong code closes with nothing.
     private func receive() {
-        connection.receive(minimumIncompleteLength: 32, maximumLength: 32) { [weak self] data, _, _, error in
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [weak self] data, _, isComplete, error in
             guard let self else { return }
-            if let data, data.count == 32 {
-                self.finish(.success(data))
+            if let data { self.received.append(data) }
+            if self.received.count > 32 + TransferWire.batchLimit || error != nil {
+                self.finish(.failure(KeyClientError.unreachable))
+            } else if isComplete {
+                self.finish(self.received.count >= 32 ? .success(self.received) : .failure(KeyClientError.rejected))
             } else {
-                self.finish(.failure(error == nil ? KeyClientError.rejected : KeyClientError.unreachable))
+                self.receive()
             }
         }
     }

@@ -45,6 +45,7 @@ export function HomeList({
   onRestore,
   onChangeMaster,
   onHealth,
+  onSendAll,
   onAgentActivity,
   onLock,
   onSecret,
@@ -73,6 +74,8 @@ export function HomeList({
   onRestore: () => void;
   onChangeMaster: () => void;
   onHealth: () => void;
+  /** Main vault on macOS only. */
+  onSendAll?: () => void;
   /** Agent Broker audit log; omit to hide the menu item. */
   onAgentActivity?: () => void;
   onLock: () => void;
@@ -217,6 +220,7 @@ export function HomeList({
             { label: "Change master password", run: onChangeMaster },
             { label: "Health check", run: onHealth },
             ...(onAgentActivity ? [{ label: "Agent activity", run: onAgentActivity }] : []),
+            ...(onSendAll ? [{ label: "Send all to iPhone", run: onSendAll }] : []),
           ]
         }
         onClose={() => setMenuOpen(false)}

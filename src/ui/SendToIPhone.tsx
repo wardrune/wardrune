@@ -3,7 +3,7 @@ import { useInput } from "./useInput.js";
 import { useEffect, useMemo, useState } from "react";
 import { sendToIPhone } from "../qrHelper.js";
 import type { KeyReleaseResult } from "../qrListener.js";
-import { encodeEntry, QrTransferError, type SendableEntry } from "../qrTransfer.js";
+import { encodeBatch, encodeEntry, QrTransferError, type SendableEntry } from "../qrTransfer.js";
 import { Action } from "./Action.js";
 import { Frame } from "./Frame.js";
 import { Field, TextInput } from "./TextInput.js";
@@ -22,12 +22,14 @@ export function SendToIPhone({
   onBack,
   onLock,
 }: {
-  entry: SendableEntry;
+  /** An array is Send all: every password and bookmark in one transfer. */
+  entry: SendableEntry | readonly SendableEntry[];
   secret?: boolean;
   onBack: () => void;
   onLock: () => void;
 }) {
   const { exit } = useApp();
+  const batch = Array.isArray(entry) ? (entry as readonly SendableEntry[]) : null;
   const [code, setCode] = useState("");
   const [submittedCode, setSubmittedCode] = useState<string | null>(null);
   const [showingQR, setShowingQR] = useState(false);
@@ -35,13 +37,14 @@ export function SendToIPhone({
   const [failure, setError] = useState<string | null>(null);
   // Size check up front, so a bookmark with too many links fails before the code is typed.
   const tooLarge = useMemo(() => {
+    if (batch?.length === 0) return "There are no passwords or bookmarks to send.";
     try {
-      encodeEntry(entry, secret).fill(0);
+      (batch ? encodeBatch(batch) : encodeEntry(entry as SendableEntry, secret)).fill(0);
       return null;
     } catch (err) {
       return err instanceof QrTransferError ? err.message : "Could not prepare this entry.";
     }
-  }, [entry, secret]);
+  }, [entry, batch, secret]);
   const error = tooLarge ?? failure;
 
   const submit = () => {
@@ -75,17 +78,30 @@ export function SendToIPhone({
   });
 
   return (
-    <Frame title="Send to iPhone" footer="Enter show QR  Esc back  l lock  q quit">
+    <Frame
+      title={batch ? "Send all to iPhone" : "Send to iPhone"}
+      footer="Enter show QR  Esc back  l lock  q quit"
+    >
       {error ? (
         <Text color={theme.danger}>✗ {error}</Text>
       ) : result ? (
-        <Text>{results[result]}</Text>
+        <Text>
+          {result === "received" && batch
+            ? "iPhone read the QR. Tap Add on the phone to save them."
+            : results[result]}
+        </Text>
       ) : submittedCode ? (
         <Text>
           {showingQR ? "On iPhone, tap Scan QR and scan the Mac window." : "Preparing the QR…"}
         </Text>
       ) : (
         <>
+          {batch ? (
+            <Text>
+              Sends {batch.length} {batch.length === 1 ? "entry" : "entries"} (passwords and
+              bookmarks). Entries already on the iPhone are updated.
+            </Text>
+          ) : null}
           <Text>Open Receive on iPhone and enter its eight-digit code.</Text>
           <Field label="code" active>
             <TextInput

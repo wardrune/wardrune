@@ -1,6 +1,6 @@
 # Wardrune on iPhone
 
-Wardrune for iPhone receives one password or bookmark at a time from the Mac TUI. Type the iPhone’s eight-digit receive code on the Mac, then scan a single QR with the iPhone. Both devices use the same local Wi-Fi network. The exchange runs directly between your devices, with no internet or backend service needed.
+Wardrune for iPhone receives passwords and bookmarks from the Mac TUI, one at a time or all at once. Type the iPhone’s eight-digit receive code on the Mac, then scan a single QR with the iPhone. Both devices use the same local Wi-Fi network. The exchange runs directly between your devices, with no internet or backend service needed.
 
 ## Install the companion apps
 
@@ -21,6 +21,16 @@ You'll need a Mac with macOS 14 or later, an iPhone with iOS 17 or later and a d
 Scan the QR directly from your Mac. The QR contains the encrypted login and the fingerprint of the Mac’s temporary TLS certificate. The Mac checks the eight-digit code inside that pinned TLS connection and releases the random decryption key once. Closing the Mac window or locking Wardrune ends that transfer. If the phone reports a connection error, check that both devices are on the same Wi-Fi network and that Wardrune has Local Network access in Settings.
 
 Wardrune preserves the name, username, password, URL, and tags. A transfer adds a new entry, and the total JSON size of those fields must fit within 512 UTF-8 bytes. Removing the iPhone passcode deletes the device-only vault key, so passwords saved to the iPhone vault become inaccessible.
+
+## Send all passwords
+
+In the Mac TUI's Vault menu, choose **Send all to iPhone**. It sends every password and bookmark in the vault you have open, in one transfer, with the same receive code and QR as a single entry. The QR carries only the entry count. The encrypted batch (up to 1 MiB) follows the key over the same pinned TLS connection.
+
+The iPhone shows how many entries are new and how many are updated, then tap **Add**. Each entry carries its Mac id, so sending again updates those entries in place instead of adding copies. An entry sent one at a time before is matched once by name and username. Sending is one-way: entries you remove on the Mac stay on the iPhone, and entries only on the iPhone are left alone.
+
+## Remove all from iPhone
+
+At the bottom of the list, **Remove all from this iPhone** asks for confirmation, then deletes every password and bookmark on the phone and clears its AutoFill suggestions. Entries stay on the Mac. **Send all to iPhone** puts them back.
 
 ## Fill passwords with AutoFill
 

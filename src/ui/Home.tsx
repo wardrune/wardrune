@@ -9,6 +9,7 @@ import { HealthCheck } from "./HealthCheck.js";
 import { HomeList, type ListFocus } from "./HomeList.js";
 import { SendToIPhone } from "./SendToIPhone.js";
 import { listedEntries } from "./list.js";
+import { sendableEntries } from "../qrTransfer.js";
 
 type View =
   | { kind: "list" }
@@ -16,6 +17,7 @@ type View =
   | { kind: "detail"; id: string }
   | { kind: "edit"; id: string; from?: "health" }
   | { kind: "send"; id: string }
+  | { kind: "send-all" }
   | { kind: "convert"; id: string }
   | { kind: "confirm-delete"; id: string };
 
@@ -94,11 +96,13 @@ export function Home({
   const [notice, setNotice] = useState<string | null>(null);
 
   const focused =
-    view.kind === "list" || view.kind === "health"
+    view.kind === "list" || view.kind === "health" || view.kind === "send-all"
       ? null
       : (entries.find((entry) => entry.id === view.id) ?? null);
 
   const filtered = useMemo(() => listedEntries(entries, filter), [entries, filter]);
+  // Stable between renders: SendToIPhone restarts its transfer when `entry` changes.
+  const sendable = useMemo(() => sendableEntries(entries), [entries]);
   const indexOf = (current: Selection | null) => {
     if (!current) {
       return 0;
@@ -181,6 +185,10 @@ export function Home({
     );
   }
 
+  if (view.kind === "send-all") {
+    return <SendToIPhone entry={sendable} onBack={() => show({ kind: "list" })} onLock={onLock} />;
+  }
+
   if (view.kind === "send" && (focused?.type === "password" || focused?.type === "bookmark")) {
     return (
       <SendToIPhone
@@ -244,6 +252,9 @@ export function Home({
       onRestore={onRestore}
       onChangeMaster={onChangeMaster}
       onHealth={() => show({ kind: "health" })}
+      onSendAll={
+        process.platform === "darwin" && !secret ? () => show({ kind: "send-all" }) : undefined
+      }
       onLock={onLock}
       onSecret={onSecret}
       secretSequence={secretSequence}

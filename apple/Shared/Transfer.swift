@@ -15,6 +15,13 @@ struct PasswordPayload: Codable, Equatable, Sendable {
     var links: [String]? = nil
     /// Passwords only: a Base32 secret or `otpauth://` URI; nil when the entry has no TOTP.
     var totp: String? = nil
+    /// The Mac vault entry's id, sent by Send all; a later Send all updates the entry by it.
+    var sourceId: String? = nil
+
+    private enum CodingKeys: String, CodingKey {
+        case name, username, password, url, tags, secret, kind, links, totp
+        case sourceId = "id"
+    }
 
     var isBookmark: Bool { kind == "bookmark" }
     /// The bookmark's links that open in a browser; anything not http(s) is dropped.
@@ -54,6 +61,7 @@ extension PasswordPayload {
         kind = try values.decodeIfPresent(String.self, forKey: .kind)
         links = try values.decodeIfPresent([String].self, forKey: .links)
         totp = try values.decodeIfPresent(String.self, forKey: .totp)
+        sourceId = try values.decodeIfPresent(String.self, forKey: .sourceId)
         guard kind == nil || isBookmark else {
             throw DecodingError.dataCorruptedError(forKey: .kind, in: values, debugDescription: "Unknown kind")
         }
@@ -69,6 +77,8 @@ enum TransferWire {
     static let lifetimeMilliseconds: Int64 = 120_000
     static let payloadLimit = 512
     static let responseLimit = 900
+    /// Send all: the sealed batch after the key on the TLS socket (`BATCH_LIMIT` in src/qrTransfer.ts).
+    static let batchLimit = 1_048_576 + 28
 
     static func encode(_ bytes: Data) -> String {
         bytes.base64EncodedString()
@@ -144,16 +154,50 @@ struct TransferOffer: Sendable {
     }
 
     func open(with key: Data) throws -> PasswordPayload {
-        guard key.count == 32 else { throw TransferError.invalidResponse }
+        guard case .entry(let fields) = try open(with: key, body: Data()) else {
+            throw TransferError.invalidResponse
+        }
+        return fields
+    }
+
+    /// `body` is what the Mac wrote after the key: empty for one entry, the sealed batch for Send all.
+    func open(with key: Data, body: Data) throws -> TransferContent {
+        guard key.count == 32, body.count <= TransferWire.batchLimit else { throw TransferError.invalidResponse }
+        let key = SymmetricKey(data: key)
         do {
-            let plaintext = try AES.GCM.open(
-                AES.GCM.SealedBox(combined: packet), using: SymmetricKey(data: key), authenticating: header
+            let plaintext = try AES.GCM.open(AES.GCM.SealedBox(combined: packet), using: key, authenticating: header)
+            guard let offer = try? JSONDecoder().decode(BatchOffer.self, from: plaintext), offer.kind == "batch" else {
+                guard body.isEmpty else { throw TransferError.invalidResponse }
+                return .entry(try JSONDecoder().decode(PasswordPayload.self, from: plaintext))
+            }
+            let sealed = try AES.GCM.open(
+                AES.GCM.SealedBox(combined: body), using: key, authenticating: Data("WRB1".utf8) + token
             )
-            return try JSONDecoder().decode(PasswordPayload.self, from: plaintext)
+            let batch = try JSONDecoder().decode(Batch.self, from: sealed)
+            // Send all never carries the hidden vault, and every entry has the id it upserts by.
+            guard batch.kind == "batch", batch.entries.count == offer.count,
+                  batch.entries.allSatisfy({ $0.secret == nil && $0.sourceId?.isEmpty == false })
+            else { throw TransferError.invalidResponse }
+            return .batch(batch.entries)
         } catch {
             throw TransferError.invalidResponse
         }
     }
+}
+
+enum TransferContent: Equatable {
+    case entry(PasswordPayload)
+    case batch([PasswordPayload])
+}
+
+private struct BatchOffer: Decodable {
+    let kind: String
+    let count: Int
+}
+
+private struct Batch: Decodable {
+    let kind: String
+    let entries: [PasswordPayload]
 }
 
 struct ReceiveSession {
@@ -161,6 +205,7 @@ struct ReceiveSession {
     let deadline: ContinuousClock.Instant
     var code: String?
     var pending: PasswordPayload?
+    var pendingBatch: [PasswordPayload]?
 
     init(now: ContinuousClock.Instant) {
         self.deadline = now.advanced(by: TransferWire.lifetime)

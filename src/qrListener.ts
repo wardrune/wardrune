@@ -46,13 +46,21 @@ async function certificate() {
   };
 }
 
-/** Release the QR's random content key once, through TLS authenticated by the scanned certificate. */
-export async function openKeyRelease(code: string, signal: AbortSignal) {
+/**
+ * Release the QR's random content key once, through TLS authenticated by the scanned certificate.
+ * `sealBody` (Send all) adds a sealed batch right after the key on the same socket.
+ */
+export async function openKeyRelease(
+  code: string,
+  signal: AbortSignal,
+  sealBody?: (contentKey: Buffer, token: Buffer) => Buffer,
+) {
   if (!/^\d{8}$/.test(code)) throw new Error("Invalid receive code");
   const credentials = await certificate();
   signal.throwIfAborted();
   const token = randomBytes(16);
   const contentKey = randomBytes(32);
+  const body = sealBody?.(contentKey, token) ?? Buffer.alloc(0);
   const codeBytes = Buffer.from(code, "ascii");
   const prefix = Buffer.concat([MAGIC, token]);
   const requestSize = prefix.length + codeBytes.length;
@@ -91,6 +99,7 @@ export async function openKeyRelease(code: string, signal: AbortSignal) {
     server.close();
     for (const socket of sockets) socket.destroy();
     contentKey.fill(0);
+    body.fill(0);
     codeBytes.fill(0);
     resolve(result);
   }
@@ -128,7 +137,7 @@ export async function openKeyRelease(code: string, signal: AbortSignal) {
 
       claimed = true;
       server.close();
-      const key = Buffer.from(contentKey);
+      const key = Buffer.concat([contentKey, body]);
       let sent = false;
       socket.once("close", () => {
         key.fill(0);

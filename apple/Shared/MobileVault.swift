@@ -14,6 +14,35 @@ struct ImportPreview: Equatable {
     var links: [URL]? = nil
 }
 
+/// What Send all would change: entries it adds, and saved entries whose fields it changes.
+struct BatchPreview: Equatable {
+    let added: Int
+    let updated: Int
+}
+
+/// Send all upserts by the Mac's entry id. An entry received before ids existed (one at a time)
+/// matches once by name and username, then keeps the id. Hidden-list entries are never touched.
+func merged(_ entries: [MobileEntry], with batch: [PasswordPayload]) -> (entries: [MobileEntry], preview: BatchPreview) {
+    var entries = entries
+    var added = 0
+    var updated = 0
+    for fields in batch {
+        let index = entries.firstIndex { $0.fields.secret != true && $0.fields.sourceId == fields.sourceId }
+            ?? entries.firstIndex {
+                $0.fields.secret != true && $0.fields.sourceId == nil && $0.fields.name == fields.name
+                    && $0.fields.username == fields.username && $0.fields.isBookmark == fields.isBookmark
+            }
+        if let index {
+            if entries[index].fields != fields { updated += 1 }
+            entries[index] = MobileEntry(id: entries[index].id, fields: fields, pinned: entries[index].pinned)
+        } else {
+            entries.append(MobileEntry(id: UUID(), fields: fields))
+            added += 1
+        }
+    }
+    return (entries, BatchPreview(added: added, updated: updated))
+}
+
 /// How long the unlocked app may sit untouched in the foreground; matches the TUI's `src/idleLock.ts`.
 /// `WARDRUNE_IDLE_LOCK_MS` in the launch environment overrides the 5-minute default.
 func idleLockTimeout(environment: [String: String] = ProcessInfo.processInfo.environment) -> Duration {
@@ -57,6 +86,11 @@ final class MobileVault {
                 links: $0.isBookmark ? $0.webLinks : nil
             )
         }
+    }
+
+    var batchPreview: BatchPreview? {
+        guard let batch = session?.pendingBatch, let vault else { return nil }
+        return merged(vault.entries, with: batch).preview
     }
 
     /// Index of the saved entry a received login replaces: same name and username, same list.
@@ -182,11 +216,21 @@ final class MobileVault {
             if session?.id == id { activeLookup = nil }
         }
         do {
-            let key = try await lookup.value
+            let reply = try await lookup.value
             guard session?.id == id else { return }
             expire()
             guard session?.id == id else { return }
-            let fields = try offer.open(with: key)
+            let content = try offer.open(with: Data(reply.prefix(32)), body: Data(reply.dropFirst(32)))
+            guard case .entry(let fields) = content else {
+                // Send all fills the main list only; the message never hints at the other.
+                guard case .batch(let batch) = content, !showingSecret else {
+                    importMessage = "Scan an active Wardrune password QR."
+                    return
+                }
+                session?.pendingBatch = batch
+                session?.code = nil
+                return
+            }
             // Each list takes only its own passwords; the message never hints at the other.
             guard (fields.secret == true) == showingSecret else {
                 importMessage = "Scan an active Wardrune password QR."
@@ -223,6 +267,21 @@ final class MobileVault {
         }
     }
 
+    /// Wipes every entry on this iPhone, the hidden list included; AutoFill follows through `persist`.
+    /// Send all from the Mac restores the main list.
+    func removeAll() {
+        guard var vault else { return }
+        cancelReceive()
+        vault.entries = []
+        do {
+            try persist(vault.entries, vault.key)
+            self.vault = vault
+            message = nil
+        } catch {
+            message = "Could not remove passwords. Try again."
+        }
+    }
+
     func setPinned(_ id: UUID, _ pinned: Bool) {
         guard var vault, let index = vault.entries.firstIndex(where: { $0.id == id }) else { return }
         vault.entries[index].pinned = pinned ? true : nil
@@ -237,12 +296,16 @@ final class MobileVault {
 
     func save(now: ContinuousClock.Instant = .now) -> Bool {
         expire(now: now)
-        guard var vault, let fields = session?.pending else { return false }
-        if let index = match(for: fields) {
+        guard var vault, session?.pending != nil || session?.pendingBatch != nil else { return false }
+        if let batch = session?.pendingBatch {
+            vault.entries = merged(vault.entries, with: batch).entries
+        } else if var fields = session?.pending, let index = match(for: fields) {
+            // Keep the Send all id, so the next Send all still updates this entry.
+            fields.sourceId = fields.sourceId ?? vault.entries[index].fields.sourceId
             vault.entries[index] = MobileEntry(
                 id: vault.entries[index].id, fields: fields, pinned: vault.entries[index].pinned
             )
-        } else {
+        } else if let fields = session?.pending {
             vault.entries.append(MobileEntry(id: UUID(), fields: fields))
         }
         do {

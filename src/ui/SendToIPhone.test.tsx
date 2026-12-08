@@ -99,3 +99,36 @@ it("rejects a bookmark with too many links before asking for the code", async ()
     app.unmount();
   }
 });
+
+it("sends every entry in one transfer for Send all", async () => {
+  vi.mocked(sendToIPhone).mockResolvedValue("received");
+  const both = [entry, { ...entry, id: "second", name: "second account" }];
+  const app = renderInTerminal(
+    <SendToIPhone entry={both} onBack={vi.fn()} onLock={vi.fn()} />,
+    80,
+    24,
+  );
+  try {
+    await vi.waitFor(() => expect(app.frame()).toContain("Sends 2 entries"));
+    app.stdin.write("12345678");
+    await vi.waitFor(() => expect(app.frame()).toContain("Show QR"));
+    app.stdin.write("\r");
+    await vi.waitFor(() => expect(app.frame()).toContain("save them"));
+    expect(vi.mocked(sendToIPhone).mock.calls.at(-1)?.[0]).toBe(both);
+  } finally {
+    app.unmount();
+  }
+});
+
+it("refuses Send all with nothing to send", async () => {
+  const app = renderInTerminal(
+    <SendToIPhone entry={[]} onBack={vi.fn()} onLock={vi.fn()} />,
+    80,
+    24,
+  );
+  try {
+    await vi.waitFor(() => expect(app.frame()).toContain("no passwords or bookmarks to send"));
+  } finally {
+    app.unmount();
+  }
+});

@@ -5,6 +5,8 @@ import type { BookmarkFields, PasswordFields, VaultEntry } from "./types.js";
 
 export const RECEIVE_WINDOW_MS = 120_000;
 export const PAYLOAD_LIMIT = 512;
+/** Send all: the sealed batch travels over the pinned TLS socket, not in the QR. */
+export const BATCH_LIMIT = 1024 * 1024;
 const MAX_ADDRESSES = 8;
 
 export class QrTransferError extends Error {
@@ -60,6 +62,48 @@ export function encodeEntry(entry: SendableEntry, secret = false): Buffer {
   return entry.type === "bookmark"
     ? encodeBookmark(entry, { secret })
     : encodePassword(entry, { secret });
+}
+
+export function sendableEntries(entries: readonly VaultEntry[]): SendableEntry[] {
+  return entries.filter(
+    (entry): entry is SendableEntry => entry.type === "password" || entry.type === "bookmark",
+  );
+}
+
+/**
+ * Every entry as the single-transfer JSON plus its vault `id`, which the iPhone
+ * upserts by. Callers pass the open vault only; nothing here is marked `secret`.
+ */
+export function encodeBatch(entries: readonly SendableEntry[]): Buffer {
+  const items = entries.map((entry) => {
+    const { name, tags = [] } = entry;
+    if (entry.type === "bookmark") {
+      const links = entry.links.flatMap((line) => linkUrl(entry.site, line, entry.template) ?? []);
+      return { id: entry.id, kind: "bookmark", name, links, tags };
+    }
+    const totp = entry.totp?.trim();
+    const { username, password, url } = entry;
+    return { id: entry.id, name, username, password, url, tags, ...(totp ? { totp } : {}) };
+  });
+  const payload = Buffer.from(JSON.stringify({ kind: "batch", entries: items }), "utf8");
+  if (payload.length > BATCH_LIMIT) {
+    payload.fill(0);
+    throw new QrTransferError("This vault is too large to send to iPhone in one transfer.");
+  }
+  return payload;
+}
+
+/** What the QR carries for a batch: the count, so the phone knows to read the socket. */
+export function encodeBatchOffer(count: number): Buffer {
+  return encode({ kind: "batch", count });
+}
+
+/** The batch sealed with the QR's content key, bound to this transfer's token. */
+export function sealBatch(payload: Buffer, key: Buffer, token: Buffer): Buffer {
+  const nonce = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, nonce);
+  cipher.setAAD(Buffer.concat([Buffer.from("WRB1"), token]));
+  return Buffer.concat([nonce, cipher.update(payload), cipher.final(), cipher.getAuthTag()]);
 }
 
 export function isPrivateIPv4(address: string): boolean {

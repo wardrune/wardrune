@@ -16,7 +16,9 @@ struct ReceiveView: View {
                     if let deadline = vault.deadline {
                         countdown(until: deadline)
                     }
-                    if let preview = vault.preview {
+                    if let preview = vault.batchPreview {
+                        batchConfirmation(preview)
+                    } else if let preview = vault.preview {
                         confirmation(preview)
                     } else if vault.isFetching {
                         HStack(spacing: 12) {
@@ -89,7 +91,7 @@ struct ReceiveView: View {
                 .accessibilityLabel("Receive code \(code)")
             }
             VStack(alignment: .leading, spacing: 14) {
-                Step(number: 1, text: "On your Mac, open the password or bookmark and choose Send to iPhone.")
+                Step(number: 1, text: "On your Mac, open the password or bookmark and choose Send to iPhone, or choose Send all to iPhone from the Vault menu.")
                 Step(number: 2, text: "Type this code and press Enter to show the QR.")
                 Step(number: 3, text: "Scan the QR before the timer runs out.")
             }
@@ -156,6 +158,23 @@ struct ReceiveView: View {
 
     private func showSettings() {
         if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+    }
+
+    private func batchConfirmation(_ preview: BatchPreview) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 6) {
+                SectionLabel(title: "Ready to sync")
+                Text("\(preview.added) new, \(preview.updated) updated")
+                    .font(.title2.bold())
+            }
+            Text("Passwords and bookmarks from your Mac. Saved entries with the same Mac entry are updated; anything else on this iPhone stays.")
+                .font(.footnote)
+                .foregroundStyle(Theme.label)
+            Button("Add", systemImage: "plus") {
+                if vault.save() { dismiss() }
+            }
+            .buttonStyle(AccentButtonStyle())
+        }
     }
 
     private func confirmation(_ preview: ImportPreview) -> some View {

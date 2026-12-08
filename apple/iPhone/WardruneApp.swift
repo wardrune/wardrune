@@ -8,6 +8,7 @@ struct WardruneApp: App {
     @State private var vault = MobileVault(store: .local())
     @State private var path: [UUID] = []
     @State private var receiving = false
+    @State private var confirmingRemoveAll = false
     @State private var lastTouch = ContinuousClock.now
     @State private var query = ""
 
@@ -195,6 +196,26 @@ struct WardruneApp: App {
                     SectionLabel(title: "Bookmarks", trailing: String(bookmarkEntries.count))
                 }
             }
+            if !vault.entries.isEmpty {
+                Section {
+                    Button("Remove all from this iPhone", role: .destructive) { confirmingRemoveAll = true }
+                        .frame(maxWidth: .infinity)
+                        .listRowBackground(Theme.surface)
+                }
+            }
+        }
+        // No count: it would reveal the hidden list, which this also clears.
+        .confirmationDialog(
+            "Remove all passwords and bookmarks from this iPhone?",
+            isPresented: $confirmingRemoveAll,
+            titleVisibility: .visible
+        ) {
+            Button("Remove all", role: .destructive) {
+                path.removeAll()
+                vault.removeAll()
+            }
+        } message: {
+            Text("They stay on your Mac. Send all to iPhone puts them back.")
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)

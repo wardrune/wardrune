@@ -282,6 +282,96 @@ final class TransferTests: XCTestCase {
         XCTAssertEqual(try VaultStore(directory: dir).load(using: key), entries)
         XCTAssertThrowsError(try store.load(using: SymmetricKey(size: .bits256)))
     }
+
+    @MainActor
+    func testSendAllUpsertsByMacIdAndRemoveAllClearsEverything() async throws {
+        let older = MobileEntry(id: UUID(), fields: sampleFields, pinned: true)
+        let hidden = MobileEntry(id: UUID(), fields: PasswordPayload(
+            name: sampleFields.name, username: "user", password: "h", url: "", tags: [], secret: true
+        ))
+        let login = PasswordPayload(
+            name: sampleFields.name, username: sampleFields.username, password: "new", url: sampleFields.url, tags: [],
+            sourceId: "p1"
+        )
+        let bookmark = PasswordPayload(
+            name: "Friends", username: "", password: "", url: "", tags: [], kind: "bookmark",
+            links: ["https://github.com/octocat"], sourceId: "b1"
+        )
+        let reply = SendAllReply()
+        var saved: [MobileEntry] = []
+        let model = MobileVault(
+            load: { UnlockedVault(key: SymmetricKey(size: .bits256), entries: [older, hidden]) },
+            fetchKey: { _, _ in try await reply.value() }
+        ) { entries, _ in saved = entries }
+        await model.unlock()
+
+        await reply.set(try sendAllReply([login, bookmark]))
+        XCTAssertTrue(model.startReceive())
+        await model.scan(try makeOffer(Data(#"{"kind":"batch","count":2}"#.utf8)))
+        XCTAssertEqual(model.batchPreview, BatchPreview(added: 1, updated: 1))
+        XCTAssertTrue(model.save())
+        XCTAssertEqual(saved.count, 3)
+        XCTAssertEqual(saved.first { $0.id == older.id }?.fields, login)
+        XCTAssertEqual(saved.first { $0.id == older.id }?.pinned, true)
+        XCTAssertEqual(saved.first { $0.id == hidden.id }, hidden)
+
+        // The same Send all again changes nothing; an edit on the Mac updates in place.
+        let edited = PasswordPayload(name: "Renamed", username: "user", password: "newer", url: "", tags: [], sourceId: "p1")
+        await reply.set(try sendAllReply([edited, bookmark]))
+        XCTAssertTrue(model.startReceive())
+        await model.scan(try makeOffer(Data(#"{"kind":"batch","count":2}"#.utf8)))
+        XCTAssertEqual(model.batchPreview, BatchPreview(added: 0, updated: 1))
+        XCTAssertTrue(model.save())
+        XCTAssertEqual(saved.count, 3)
+        XCTAssertEqual(saved.first { $0.id == older.id }?.fields.name, "Renamed")
+
+        // The hidden list never takes a Send all.
+        model.toggleSecret()
+        XCTAssertTrue(model.startReceive())
+        await model.scan(try makeOffer(Data(#"{"kind":"batch","count":2}"#.utf8)))
+        XCTAssertNil(model.batchPreview)
+        model.toggleSecret()
+
+        model.removeAll()
+        XCTAssertEqual(saved, [])
+        XCTAssertTrue(model.entries.isEmpty)
+    }
+
+    func testSendAllRejectsHiddenEntriesAndMismatchedCounts() throws {
+        let entry = PasswordPayload(name: "a", username: "", password: "p", url: "", tags: [], sourceId: "a")
+        var hidden = entry
+        hidden.secret = true
+        let offer = try TransferOffer(parsing: makeOffer(Data(#"{"kind":"batch","count":1}"#.utf8)))
+        let good = try sendAllReply([entry])
+        XCTAssertEqual(
+            try offer.open(with: Data(good.prefix(32)), body: Data(good.dropFirst(32))), .batch([entry])
+        )
+        let secret = try sendAllReply([hidden])
+        XCTAssertThrowsError(try offer.open(with: Data(secret.prefix(32)), body: Data(secret.dropFirst(32))))
+        let two = try sendAllReply([entry, entry])
+        XCTAssertThrowsError(try offer.open(with: Data(two.prefix(32)), body: Data(two.dropFirst(32))))
+        // A single-entry QR never accepts a trailing body.
+        XCTAssertThrowsError(try TransferOffer(parsing: makeOffer()).open(with: sampleKey, body: Data([1])))
+    }
+}
+
+private actor SendAllReply {
+    private var data = Data()
+    func set(_ next: Data) { data = next }
+    func value() -> Data { data }
+}
+
+/// What the Mac writes on the socket for Send all: the key, then the batch sealed like `sealBatch`.
+private func sendAllReply(_ entries: [PasswordPayload]) throws -> Data {
+    struct Batch: Encodable {
+        let kind = "batch"
+        let entries: [PasswordPayload]
+    }
+    let sealed = try AES.GCM.seal(
+        JSONEncoder().encode(Batch(entries: entries)), using: SymmetricKey(data: sampleKey),
+        authenticating: Data("WRB1".utf8) + Data(repeating: 2, count: 16)
+    )
+    return try sampleKey + XCTUnwrap(sealed.combined)
 }
 
 private let sampleKey = Data(repeating: 1, count: 32)
