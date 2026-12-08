@@ -113,3 +113,7 @@ After setup or unlock: browse, search, and pin entries (pinned rows stay at the 
 On macOS, open a password entry and press `s` to send it to Wardrune on iPhone. Enter the iPhone’s receive code, then scan one QR. The transfer uses local Wi-Fi without internet. See the [iPhone setup and transfer guide](docs/iphone.md).
 
 See [docs/roadmap.md](docs/roadmap.md) for what’s next.
+
+## License
+
+Wardrune is open source under the [GNU AGPL v3.0](LICENSE). Contributions need a signed [CLA](CLA.md); see [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues privately as described in [SECURITY.md](SECURITY.md).

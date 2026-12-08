@@ -1,0 +1,5 @@
+// Shared build settings. Set your own bundle ID in Local.xcconfig (git-ignored):
+//   WARDRUNE_BUNDLE_ID = com.yourname.wardrune
+// The AutoFill extension, App Group and shared keychain group derive from it.
+WARDRUNE_BUNDLE_ID = com.example.wardrune
+#include? "Local.xcconfig"

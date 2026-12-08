@@ -12,6 +12,7 @@
 				C000000000000000000000A0 /* AutoFill */,
 				C00000000000000000000005 /* Mac */,
 				C00000000000000000000006 /* Products */,
+				C000000000000000000000F7 /* Wardrune.xcconfig */,
 			); sourceTree = "<group>"; };
 		C00000000000000000000002 /* Shared */ = {isa = PBXGroup; children = (
 				C00000000000000000000015 /* Transfer.swift */,
@@ -65,6 +66,7 @@
 		C000000000000000000000A1 /* CredentialProviderViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CredentialProviderViewController.swift"; sourceTree = "<group>"; };
 		C000000000000000000000A2 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
 		C000000000000000000000A3 /* AutoFill.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "AutoFill.entitlements"; sourceTree = "<group>"; };
+		C000000000000000000000F7 /* Wardrune.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Wardrune.xcconfig"; sourceTree = "<group>"; };
 		C000000000000000000000A4 /* Wardrune.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Wardrune.entitlements"; sourceTree = "<group>"; };
 		C0000000000000000134A001 /* TOTP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TOTP.swift"; sourceTree = "<group>"; };
 		C0000000000000000134A002 /* TOTP.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000134A001 /* TOTP.swift */; };
@@ -96,7 +98,8 @@
 		C0000000000000000000004A /* KeyClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000001E /* KeyClient.swift */; };
 		C0000000000000000000004E /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000022 /* Theme.swift */; };
 		C0000000000000000000004C /* ReceiveView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000001B /* ReceiveView.swift */; };
-		C00000000000000000000007 /* Wardrune iPhone */ = {isa = PBXNativeTarget; buildConfigurationList = C0000000000000000000000D; buildPhases = (C0000000000000000000000F, C00000000000000000000011, C000000000000000000000B1); buildRules = (); dependencies = (C000000000000000000000B3); name = "Wardrune iPhone"; productName = "Wardrune"; productReference = C0000000000000000000001F; productType = "com.apple.product-type.application"; };
+		C00000000000000000000007 /* Wardrune iPhone */ = {isa = PBXNativeTarget; buildConfigurationList = C0000000000000000000000D; buildPhases = (C000000000000000000000F8, C0000000000000000000000F, C00000000000000000000011, C000000000000000000000B1); buildRules = (); dependencies = (C000000000000000000000B3); name = "Wardrune iPhone"; productName = "Wardrune"; productReference = C0000000000000000000001F; productType = "com.apple.product-type.application"; };
+		C000000000000000000000F8 /* Check bundle ID */ = {isa = PBXShellScriptBuildPhase; buildActionMask = 2147483647; files = (); inputPaths = (); outputPaths = (); name = "Check bundle ID"; runOnlyForDeploymentPostprocessing = 0; alwaysOutOfDate = 1; shellPath = /bin/sh; shellScript = "if [ \"$PLATFORM_NAME\" = iphoneos ] && [ \"${WARDRUNE_BUNDLE_ID#com.example.}\" != \"$WARDRUNE_BUNDLE_ID\" ]; then\n  echo \"error: Set WARDRUNE_BUNDLE_ID in apple/Local.xcconfig before building for a device (see docs/iphone.md).\"\n  exit 1\nfi\n"; };
 		C0000000000000000000000F /* Wardrune iPhone Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (
 				C00000000000000000000046 /* Transfer.swift in Sources */,
 				C00000000000000000000047 /* VaultStore.swift in Sources */,
@@ -120,19 +123,17 @@
 				C00000000000000000000053 /* QRDisplayApp.swift in Sources */,
 			); runOnlyForDeploymentPostprocessing = 0; };
 		C00000000000000000000012 /* Wardrune QR Display Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (C000000000000000000000F0 /* Assets.xcassets in Resources */); runOnlyForDeploymentPostprocessing = 0; };
-		C00000000000000000000078 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {
+		C00000000000000000000078 /* Debug */ = {isa = XCBuildConfiguration; baseConfigurationReference = C000000000000000000000F7 /* Wardrune.xcconfig */; buildSettings = {
 				CLANG_ENABLE_MODULES = "YES";
 				DEBUG_INFORMATION_FORMAT = "dwarf";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = "5.0";
-				WARDRUNE_BUNDLE_ID = "com.example.wardrune";
 			}; name = Debug; };
-		C00000000000000000000079 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {
+		C00000000000000000000079 /* Release */ = {isa = XCBuildConfiguration; baseConfigurationReference = C000000000000000000000F7 /* Wardrune.xcconfig */; buildSettings = {
 				CLANG_ENABLE_MODULES = "YES";
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				SWIFT_COMPILATION_MODE = "wholemodule";
 				SWIFT_VERSION = "5.0";
-				WARDRUNE_BUNDLE_ID = "com.example.wardrune";
 			}; name = Release; };
 		C0000000000000000000000C /* Build configurations */ = {isa = XCConfigurationList; buildConfigurations = (C00000000000000000000078, C00000000000000000000079); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		C00000000000000000000082 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {

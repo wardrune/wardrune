@@ -6,9 +6,10 @@ Wardrune for iPhone receives one password or bookmark at a time from the Mac TUI
 
 You'll need a Mac with macOS 14 or later, an iPhone with iOS 17 or later and a device passcode, and a version of Xcode that supports your iPhone. Run `npm ci` in the Wardrune checkout to install the desktop dependencies.
 
-1. Open `apple/Wardrune.xcodeproj` in Xcode. Select the **Wardrune iPhone** scheme and your connected iPhone. In **Signing & Capabilities**, select your Apple development team for both the **Wardrune iPhone** and **Wardrune AutoFill** targets. To use your own bundle identifier, set the project-level `WARDRUNE_BUNDLE_ID` build setting rather than the target's bundle identifier: the AutoFill extension (`<id>.autofill`), App Group (`group.<id>`) and shared keychain group (`<id>.shared`) all derive from it.
-2. Run the iPhone scheme from Xcode. Follow the prompts for Developer Mode and developer trust if required.
-3. Build the **Wardrune QR Display** scheme with **My Mac** selected. In Xcode's Products group, reveal **Wardrune QR Display.app** in Finder and copy it to `~/Applications` or `/Applications`. The TUI looks in those locations in that order.
+1. Create `apple/Local.xcconfig` (git-ignored) with your own bundle identifier, for example `WARDRUNE_BUNDLE_ID = com.yourname.wardrune`. The project's placeholder, `com.example.wardrune`, can't be signed, and device builds stop with an error until you set one. Set it here rather than in the target settings: the AutoFill extension (`<id>.autofill`), App Group (`group.<id>`) and shared keychain group (`<id>.shared`) all derive from it. Keep the same ID across checkouts, or the phone gets a second, empty app.
+2. Open `apple/Wardrune.xcodeproj` in Xcode. Select the **Wardrune iPhone** scheme and your connected iPhone. In **Signing & Capabilities**, select your Apple development team for both the **Wardrune iPhone** and **Wardrune AutoFill** targets.
+3. Run the iPhone scheme from Xcode. Follow the prompts for Developer Mode and developer trust if required.
+4. Build the **Wardrune QR Display** scheme with **My Mac** selected. In Xcode's Products group, reveal **Wardrune QR Display.app** in Finder and copy it to `~/Applications` or `/Applications`. The TUI looks in those locations in that order.
 
 ## Transfer a password
 
