@@ -223,4 +223,90 @@ describe("requestWithCredential fuzz", () => {
     // The generator must still reach curl often enough to test the success path.
     expect(ran).toBeGreaterThan(100);
   });
+
+  it("fills and redacts only the named credential, whatever the names look like (TIM-169)", async () => {
+    // Names that contain each other, differ only in case, or have regex and brace characters.
+    // Every secret is distinct and none contains another, so a leak shows up as a substring.
+    const named: [string, string, string][] = [
+      ["github", "api.github.com", "SECRET-github-0001"],
+      ["git", "api.github.com", "SECRET-git-000002"],
+      ["GitHub", "api.github.com", "SECRET-GitHub-003"],
+      ["a.b", "api.github.com", "SECRET-adotb-0004"],
+      ["x}}y", "api.github.com", "SECRET-braces-005"],
+      ["$1", "api.github.com", "SECRET-dollar-006"],
+      ["[0]", "api.github.com", "SECRET-bracket-07"],
+      ["a{{b", "api.github.com", "SECRET-openbr-008"],
+      ["other", "api.example.com", "SECRET-other-0009"],
+      ["dup", "api.github.com", "SECRET-dup-one-10"],
+      ["dup", "api.github.com", "SECRET-dup-two-11"],
+    ];
+    const many: VaultEntry[] = named.map(([name, url, key], index) => ({
+      createdAt: "2026-01-01T00:00:00.000Z",
+      id: `m${index}`,
+      type: "apiKey",
+      name,
+      key,
+      url,
+      tags: ["agent"],
+    }));
+    const secrets = named.map(([, , key]) => key);
+    const names = [...new Set(named.map(([name]) => name)), "missing", "GITHUB", "git ", ""];
+    const URLS = [
+      "https://api.github.com/x",
+      "https://api.example.com/x",
+      "https://evil.example/x",
+    ];
+
+    const next = rng(0x7169);
+    const pick = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)];
+    const ran = new Set<string>();
+    for (let i = 0; i < 20_000; i++) {
+      const placeholder = () => `{{${pick(names)}}}`;
+      const headers: Record<string, string> = {};
+      for (let h = Math.floor(next() * 3); h > 0; h--) {
+        const parts = Array.from({ length: 1 + Math.floor(next() * 3) }, () =>
+          next() < 0.7 ? placeholder() : pick(["Bearer ", "x", "}}", "{{", "{", "-"]),
+        );
+        headers[`${pick(["Authorization", "X-Api-Key", "X-Other"])}-${h}`] = parts.join("");
+      }
+      const request: UseRequest = {
+        credential: pick(names),
+        method: "GET",
+        url: pick(URLS),
+        headers,
+      };
+      const calls: { args: string[]; stdin: string }[] = [];
+      const reply = await requestWithCredential(many, request, async (args, stdin) => {
+        calls.push({ args, stdin });
+        return { code: 0, stdout: `${args.join(" ")}\n${stdin}\n200`, stderr: stdin };
+      });
+      const where = `case ${i}: ${JSON.stringify(request)}`;
+
+      // No secret of any credential comes back to the agent.
+      for (const secret of secrets) expect(JSON.stringify(reply), where).not.toContain(secret);
+      if (calls.length === 0) continue;
+      const [{ args, stdin }] = calls;
+
+      // Exactly one credential matched by name (duplicates are refused), and it went to its own origin.
+      const own = named.filter(([name]) => name === request.credential);
+      expect(own, where).toHaveLength(1);
+      const [[name, host, secret]] = own;
+      ran.add(name);
+      expect(new URL(args[args.indexOf("--url") + 1]).host, where).toBe(host);
+      // Only its own secret reached curl, only on stdin, and only where its own placeholder was.
+      for (const other of secrets) {
+        expect(args.join("\n"), where).not.toContain(other);
+        if (other !== secret) expect(stdin, where).not.toContain(other);
+      }
+      const asked = Object.values(headers).join("").split(`{{${name}}}`).length - 1;
+      expect(stdin.split(secret).length - 1, where).toBe(asked);
+    }
+    // Every uniquely named credential was used at least once, so each odd name was exercised.
+    expect([...ran].sort()).toEqual(
+      named
+        .map(([name]) => name)
+        .filter((name, _, all) => all.indexOf(name) === all.lastIndexOf(name))
+        .sort(),
+    );
+  });
 });
