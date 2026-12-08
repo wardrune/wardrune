@@ -4,6 +4,7 @@ import {
   filterEntries,
   listedEntries,
   listStatus,
+  nextType,
   sortPinnedFirst,
   visibleWindow,
   windowSize,
@@ -139,6 +140,18 @@ describe("listedEntries", () => {
     expect(listedEntries(mixed, "").map((e) => e.id)).toEqual(["4", "2", "1", "3"]);
   });
 
+  it("keeps only the chosen type, still filtered and pinned first", () => {
+    const mixed: VaultEntry[] = [
+      entry({ id: "1", name: "GitHub", type: "password" }),
+      entry({ id: "2", name: "OpenAI", type: "apiKey" }),
+      entry({ id: "3", name: "rapid notes", type: "note" }),
+      entry({ id: "4", name: "Anthropic", type: "apiKey", pinned: true }),
+    ];
+    expect(listedEntries(mixed, "", "apiKey").map((e) => e.id)).toEqual(["4", "2"]);
+    expect(listedEntries(mixed, "open", "apiKey").map((e) => e.id)).toEqual(["2"]);
+    expect(listedEntries(mixed, "", "bookmark")).toEqual([]);
+  });
+
   it("sorts A–Z ignoring case, numbers naturally", () => {
     const names = ["zeta", "Alpha", "beta", "Site 10", "Site 2"];
     const listed = listedEntries(
@@ -146,6 +159,16 @@ describe("listedEntries", () => {
       "",
     );
     expect(listed.map((e) => e.name)).toEqual(["Alpha", "beta", "Site 2", "Site 10", "zeta"]);
+  });
+});
+
+describe("nextType", () => {
+  it("steps all → pass → api → note → link → all", () => {
+    expect(nextType(null)).toBe("password");
+    expect(nextType("password")).toBe("apiKey");
+    expect(nextType("apiKey")).toBe("note");
+    expect(nextType("note")).toBe("bookmark");
+    expect(nextType("bookmark")).toBeNull();
   });
 });
 

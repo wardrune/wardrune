@@ -8,6 +8,13 @@ export const TYPE_LABEL: Record<EntryType, string> = {
   bookmark: "link",
 };
 
+/** Order the home list's `t` key steps through; null shows every type. */
+const TYPE_CYCLE: (EntryType | null)[] = [null, "password", "apiKey", "note", "bookmark"];
+
+export function nextType(type: EntryType | null): EntryType | null {
+  return TYPE_CYCLE[(TYPE_CYCLE.indexOf(type) + 1) % TYPE_CYCLE.length] ?? null;
+}
+
 /** Frame chrome lines: header, rule, gap, filter, actions, rule, footer. */
 export const LIST_CHROME_ROWS = 7;
 
@@ -86,9 +93,14 @@ export const byName = new Intl.Collator(undefined, {
   ignorePunctuation: true,
 }).compare;
 
-/** Filter, A–Z by name, then pin-sort (stable) — Home list order. */
-export function listedEntries(entries: VaultEntry[], query: string): VaultEntry[] {
-  return sortPinnedFirst(filterEntries(entries, query).sort((a, b) => byName(a.name, b.name)));
+/** Type, filter, A–Z by name, then pin-sort (stable) — Home list order. */
+export function listedEntries(
+  entries: VaultEntry[],
+  query: string,
+  type: EntryType | null = null,
+): VaultEntry[] {
+  const ofType = type ? entries.filter((entry) => entry.type === type) : entries;
+  return sortPinnedFirst(filterEntries(ofType, query).sort((a, b) => byName(a.name, b.name)));
 }
 
 /** Inclusive start, exclusive end — keeps `selected` inside the window. */

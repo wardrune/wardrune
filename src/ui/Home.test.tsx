@@ -83,6 +83,34 @@ describe("Home", () => {
     expect(frame()).toContain("github");
   });
 
+  it("steps through entry types with t, combines with the filter, and clears with Esc", async () => {
+    const { stdin, frame, unmount } = renderHome();
+    cleanup = unmount;
+    await tick();
+    expect(frame()).toContain("type all");
+
+    await type(stdin, "t");
+    expect(frame()).toContain("type pass");
+    expect(frame()).toContain("github");
+    expect(frame()).not.toContain("recovery codes");
+
+    await type(stdin, "t");
+    expect(frame()).toContain("type api");
+    expect(frame()).toContain("No matches.");
+
+    await type(stdin, "t");
+    expect(frame()).toContain("type note");
+    expect(frame()).toContain("recovery codes");
+
+    await type(stdin, "/", "g", "i", "t");
+    expect(frame()).toContain("No matches.");
+
+    await type(stdin, ESC, ESC);
+    expect(frame()).toContain("type all");
+    expect(frame()).toContain("github");
+    expect(frame()).toContain("recovery codes");
+  });
+
   it("opens detail masked, reveals with r, and goes back with Esc", async () => {
     const { stdin, frame, unmount } = renderHome();
     cleanup = unmount;

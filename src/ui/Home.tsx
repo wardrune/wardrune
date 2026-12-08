@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { customTemplates, guessSite, linesToLinks } from "../sites.js";
-import type { EntryFields, VaultEntry } from "../types.js";
+import type { EntryFields, EntryType, VaultEntry } from "../types.js";
 import type { MenuItem } from "./ActionMenu.js";
 import { AddEntry } from "./AddEntry.js";
 import { ConfirmDelete } from "./ConfirmDelete.js";
@@ -94,6 +94,7 @@ export function Home({
   const [selection, setSelection] = useState<Selection | null>(null);
   const [view, setView] = useState<View>({ kind: "list" });
   const [filter, setFilter] = useState("");
+  const [typeFilter, setTypeFilter] = useState<EntryType | null>(null);
   const [listFocus, setListFocus] = useState<ListFocus>("rows");
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -105,7 +106,10 @@ export function Home({
       ? null
       : (entries.find((entry) => entry.id === view.id) ?? null);
 
-  const filtered = useMemo(() => listedEntries(entries, filter), [entries, filter]);
+  const filtered = useMemo(
+    () => listedEntries(entries, filter, typeFilter),
+    [entries, filter, typeFilter],
+  );
   // Stable between renders: SendToIPhone restarts its transfer when `entry` changes.
   const sendable = useMemo(() => sendableEntries(entries), [entries]);
   const indexOf = (current: Selection | null) => {
@@ -248,6 +252,11 @@ export function Home({
       filter={filter}
       onFilterChange={(value) => {
         setFilter(value);
+        setSelection(null);
+      }}
+      typeFilter={typeFilter}
+      onTypeFilterChange={(type) => {
+        setTypeFilter(type);
         setSelection(null);
       }}
       selected={selected}

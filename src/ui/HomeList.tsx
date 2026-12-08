@@ -3,7 +3,7 @@ import { useInput } from "./useInput.js";
 import { type ReactNode, useRef, useState } from "react";
 import { DEFAULT_SEQUENCE, advance, arrowsOf, keyName } from "../secretSequence.js";
 import { siteLabel } from "../sites.js";
-import type { VaultEntry } from "../types.js";
+import type { EntryType, VaultEntry } from "../types.js";
 import { Action } from "./Action.js";
 import { ActionMenu, type MenuItem } from "./ActionMenu.js";
 import { Frame } from "./Frame.js";
@@ -17,6 +17,7 @@ import {
   fitRows,
   isPinned,
   listStatus,
+  nextType,
   visibleWindow,
   windowSize,
   wrappedLines,
@@ -30,6 +31,8 @@ export function HomeList({
   filtered,
   filter,
   onFilterChange,
+  typeFilter,
+  onTypeFilterChange,
   selected,
   onSelect,
   listFocus,
@@ -59,6 +62,9 @@ export function HomeList({
   filter: string;
   /** Accepts an updater so back-to-back keystrokes never read a stale filter. */
   onFilterChange: (value: string | ((previous: string) => string)) => void;
+  /** Only this entry type is listed; null lists all. `t` steps through them. */
+  typeFilter: EntryType | null;
+  onTypeFilterChange: (type: EntryType | null) => void;
   /** Index into `filtered`, already clamped. */
   selected: number;
   onSelect: (index: number | ((index: number) => number)) => void;
@@ -95,7 +101,8 @@ export function HomeList({
   const vaultFocused = listFocus === "vault";
   const footer = filterActive
     ? "a–z filter  Tab/↓ list  Esc clear"
-    : "↑↓ move  / filter  Enter open  Tab Vault  a add  l lock  q quit";
+    : "↑↓ move  / filter  t type  Enter open  Tab Vault  a add  l lock  q quit";
+  const cycleType = () => onTypeFilterChange(nextType(typeFilter));
   const size = Math.min(
     windowSize(rows),
     fitRows(
@@ -144,6 +151,13 @@ export function HomeList({
         if (filter) {
           onFilterChange("");
         }
+        if (typeFilter) {
+          onTypeFilterChange(null);
+        }
+        return;
+      }
+      if (input === "t") {
+        cycleType();
         return;
       }
       if (input === "l") {
@@ -232,7 +246,12 @@ export function HomeList({
     );
   }
 
-  const statusLine = total === 0 ? undefined : filter.trim() ? `${status} · filter` : status;
+  const statusLine =
+    total === 0
+      ? undefined
+      : [status, typeFilter ? TYPE_LABEL[typeFilter] : null, filter.trim() ? "filter" : null]
+          .filter(Boolean)
+          .join(" · ");
 
   return (
     <Frame
@@ -259,14 +278,23 @@ export function HomeList({
       ) : (
         <Box flexGrow={1}>
           <Box flexDirection="column" width={wide ? "45%" : "100%"} flexShrink={0}>
-            <Field label="filter" active={filterActive}>
-              <TextInput
-                value={filter}
-                onChange={onFilterChange}
-                focus={filterActive}
-                onSubmit={() => onFocus("rows")}
-              />
-            </Field>
+            <Box>
+              <Box flexGrow={1}>
+                <Field label="filter" active={filterActive}>
+                  <TextInput
+                    value={filter}
+                    onChange={onFilterChange}
+                    focus={filterActive}
+                    onSubmit={() => onFocus("rows")}
+                  />
+                </Field>
+              </Box>
+              <Clickable onClick={cycleType}>
+                <Text color={typeFilter ? theme.accent : undefined} dimColor={!typeFilter}>
+                  type {typeFilter ? TYPE_LABEL[typeFilter] : "all"}
+                </Text>
+              </Clickable>
+            </Box>
             <Box flexDirection="column" marginTop={1}>
               {filtered.length === 0 ? (
                 <Text dimColor>No matches.</Text>
