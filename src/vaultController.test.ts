@@ -650,7 +650,14 @@ describe("VaultController agent broker", () => {
     vault.agentGate.getPending()?.answer(null);
     expect(await reply).toEqual({ ok: false, error: "Denied in Wardrune" });
     expect(runs).toBe(0);
-    expect(vault.agentLog()).toEqual([]);
+    expect(vault.agentLog().map((item) => [item.path, item.status, item.via])).toEqual([
+      ["/user", null, "denied"],
+    ]);
+    // Kept across lock (the vault parser accepts refusals), and a cooldown refusal isn't logged.
+    expect(await use()).toMatchObject({ ok: false, error: expect.stringContaining("moments ago") });
+    vault.lock();
+    await vault.unlock("master");
+    expect(vault.agentLog().map((item) => item.via)).toEqual(["denied"]);
   });
 
   it("logs approved uses without secrets, keeps the log across lock, and lock ends the lease", async () => {
@@ -670,8 +677,9 @@ describe("VaultController agent broker", () => {
     expect(JSON.stringify(vault.agentLog())).not.toContain(TOKEN);
     expect(await readFile(path.join(home, "vault.json"), "utf8")).not.toContain("api.github.com");
 
-    void use();
+    const afterLock = use();
     await vi.waitFor(() => expect(vault.agentGate.getPending()).not.toBeNull());
     vault.agentGate.getPending()?.answer(null);
+    await afterLock;
   });
 });

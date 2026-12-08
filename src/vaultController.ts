@@ -106,17 +106,22 @@ export class VaultController {
     if (request.type === "agent-list") return { ok: true, credentials: listCredentials(entries) };
     if (this.#agentBusy) return { ok: false, error: "Another agent request is running; try again" };
     this.#agentBusy = true;
-    let ran: (AgentUse & { via: AgentLogItem["via"] }) | null = null;
+    let logged: (AgentUse & { via: AgentLogItem["via"] }) | null = null;
     try {
       const reply = await requestWithCredential(entries, request, this.#agentCurl, {
         signal: this.#agentAbort.signal,
         approve: async (use) => {
           const approval = await this.agentGate.approve(use);
-          if (approval.ok) ran = { ...use, via: approval.via };
-          return approval;
+          if (approval.ok) {
+            logged = { ...use, via: approval.via };
+            return approval;
+          }
+          // Busy and cooldown refusals aren't logged, so a retrying agent can't flood the log.
+          if (approval.refused) logged = { ...use, via: approval.refused };
+          return { ok: false, error: approval.error };
         },
       });
-      const used = ran as (AgentUse & { via: AgentLogItem["via"] }) | null;
+      const used = logged as (AgentUse & { via: AgentLogItem["via"] }) | null;
       if (used && this.#context.session) {
         // Spelled out so nothing else in AgentUse (the query, entry id) reaches the log.
         const item: AgentLogItem = {

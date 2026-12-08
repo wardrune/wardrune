@@ -37,7 +37,7 @@ The first `use_credential` call for a credential covers the TUI with **Agent req
 
 ## Agent activity
 
-Each request that ran is recorded in the encrypted vault: time, credential name, method, origin, path (no query), HTTP status, and whether it was approved at the prompt or ran under a lease. Never the secret, headers or response. See it from **Vault → Agent activity**. The last 500 are kept.
+Each request that ran, was denied or got no answer at the prompt is recorded in the encrypted vault: time, credential name, method, origin, path (no query), HTTP status, and whether it was approved at the prompt, ran under a lease, was denied or timed out. Refusals while another prompt is open or during the cooldown after a refusal aren't recorded. Never the secret, headers or response. See it from **Vault → Agent activity**. The last 500 are kept.
 
 ## Security model
 

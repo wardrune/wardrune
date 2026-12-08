@@ -79,10 +79,10 @@ export type AgentLogItem = {
   origin: string;
   method: string;
   path: string;
-  /** HTTP status, or null when curl failed. */
+  /** HTTP status, or null when curl failed or nothing ran. */
   status: number | null;
-  /** Approved at the prompt, or under an earlier lease. */
-  via: "prompt" | "lease";
+  /** Approved at the prompt or under an earlier lease; or refused there, so nothing ran. */
+  via: "prompt" | "lease" | "denied" | "timeout";
 };
 
 export type VaultPayload = {

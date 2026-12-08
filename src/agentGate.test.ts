@@ -59,7 +59,7 @@ describe("AgentGate", () => {
     const { g, tick } = gate();
     const first = g.approve(use);
     g.getPending()?.answer(null);
-    expect(await first).toEqual({ ok: false, error: "Denied in Wardrune" });
+    expect(await first).toEqual({ ok: false, error: "Denied in Wardrune", refused: "denied" });
     expect((await g.approve(use)).ok).toBe(false);
     expect(g.getPending()).toBeNull();
     tick(AGENT_DENY_COOLDOWN_MS);
@@ -79,7 +79,11 @@ describe("AgentGate", () => {
   it("times out, then refuses without asking during the cooldown", async () => {
     const { g, tick } = gate(10);
     const result = await g.approve(use);
-    expect(result).toMatchObject({ ok: false, error: expect.stringContaining("No answer") });
+    expect(result).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("No answer"),
+      refused: "timeout",
+    });
     expect(g.getPending()).toBeNull();
     expect((await g.approve(use)).ok).toBe(false);
     expect(g.getPending()).toBeNull();

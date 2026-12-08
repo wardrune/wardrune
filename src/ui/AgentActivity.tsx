@@ -7,7 +7,7 @@ import { fitRows, listStatus, visibleWindow, wrappedLines } from "./list.js";
 import { theme } from "./theme.js";
 import { useTerminalSize } from "./useTerminalSize.js";
 
-/** Agent Broker audit log, newest first. Names, origins and paths only; never values. */
+/** Agent Broker audit log (approved, denied and unanswered uses), newest first. Names, origins and paths only; never values. */
 export function AgentActivity({
   log,
   onBack,
@@ -40,7 +40,7 @@ export function AgentActivity({
       footer={footer}
     >
       {items.length === 0 ? (
-        <Text dimColor>No agent has used a credential yet.</Text>
+        <Text dimColor>No agent requests yet.</Text>
       ) : (
         <Box flexDirection="column">
           {items.slice(start, end).map((item, offset) => (
@@ -48,10 +48,16 @@ export function AgentActivity({
               <Text dimColor>{item.at.slice(0, 16).replace("T", " ")} </Text>
               <Text color={theme.accent}>{item.name}</Text> {item.method} {item.origin}
               {item.path}{" "}
-              <Text color={item.status && item.status < 400 ? theme.success : theme.danger}>
-                {item.status ?? "failed"}
-              </Text>
-              <Text dimColor> {item.via === "lease" ? "lease" : "approved"}</Text>
+              {item.via === "denied" || item.via === "timeout" ? (
+                <Text color={theme.danger}>{item.via === "denied" ? "denied" : "no answer"}</Text>
+              ) : (
+                <>
+                  <Text color={item.status && item.status < 400 ? theme.success : theme.danger}>
+                    {item.status ?? "failed"}
+                  </Text>
+                  <Text dimColor> {item.via === "lease" ? "lease" : "approved"}</Text>
+                </>
+              )}
             </Text>
           ))}
         </Box>

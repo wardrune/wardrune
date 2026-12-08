@@ -684,7 +684,7 @@ function parseAgentLog(raw: unknown): AgentLogItem[] {
         isText(item.method) &&
         isText(item.path) &&
         (item.status === null || typeof item.status === "number") &&
-        (item.via === "prompt" || item.via === "lease"),
+        ["prompt", "lease", "denied", "timeout"].includes(item.via as string),
     )
     .map(({ at, name, origin, method, path, status, via }) => ({
       at,

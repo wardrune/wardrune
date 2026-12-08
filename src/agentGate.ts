@@ -15,7 +15,10 @@ export type AgentPrompt = AgentUse & {
   answer: (leaseMs: number | null) => void;
 };
 
-export type Approval = { ok: true; via: "prompt" | "lease" } | { ok: false; error: string };
+export type Approval =
+  | { ok: true; via: "prompt" | "lease" }
+  /** `refused` is set when the user said no or let the prompt time out; those get logged. */
+  | { ok: false; error: string; refused?: "denied" | "timeout" };
 
 export const LEASE_CHOICES = [
   { label: "This request only", ms: 0 },
@@ -85,7 +88,7 @@ export class AgentGate {
         ...use,
         answer: (leaseMs) => {
           if (leaseMs === null) {
-            finish({ ok: false, error: "Denied in Wardrune" }, true);
+            finish({ ok: false, error: "Denied in Wardrune", refused: "denied" }, true);
             return;
           }
           if (leaseMs > 0) this.#leases.set(key, this.#now() + leaseMs);
@@ -98,6 +101,7 @@ export class AgentGate {
             {
               ok: false,
               error: `No answer in Wardrune within ${Math.round(this.#timeoutMs / 1_000)} s`,
+              refused: "timeout",
             },
             true,
           ),
