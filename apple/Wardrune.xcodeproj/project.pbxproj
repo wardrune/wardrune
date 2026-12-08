@@ -127,13 +127,13 @@
 				CLANG_ENABLE_MODULES = "YES";
 				DEBUG_INFORMATION_FORMAT = "dwarf";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
-				SWIFT_VERSION = "5.0";
+				SWIFT_VERSION = 6.0;
 			}; name = Debug; };
 		C00000000000000000000079 /* Release */ = {isa = XCBuildConfiguration; baseConfigurationReference = C000000000000000000000F7 /* Wardrune.xcconfig */; buildSettings = {
 				CLANG_ENABLE_MODULES = "YES";
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				SWIFT_COMPILATION_MODE = "wholemodule";
-				SWIFT_VERSION = "5.0";
+				SWIFT_VERSION = 6.0;
 			}; name = Release; };
 		C0000000000000000000000C /* Build configurations */ = {isa = XCConfigurationList; buildConfigurations = (C00000000000000000000078, C00000000000000000000079); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		C00000000000000000000082 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {

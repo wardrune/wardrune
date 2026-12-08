@@ -7,6 +7,7 @@ struct ReceiveView: View {
     @State private var scanning = false
     @State private var cameraIssue: CameraIssue?
     @Environment(\.openURL) private var openURL
+    @ScaledMetric(relativeTo: .largeTitle) private var codeSize: CGFloat = 40
 
     var body: some View {
         NavigationStack {
@@ -105,8 +106,10 @@ struct ReceiveView: View {
 
     private func codeGroup(_ digits: Substring) -> some View {
         Text(digits)
-            .font(.system(size: 40, weight: .bold, design: .rounded).monospacedDigit())
+            .font(.system(size: codeSize, weight: .bold, design: .rounded).monospacedDigit())
             .tracking(4)
+            .lineLimit(1)
+            .minimumScaleFactor(0.4)
             .foregroundStyle(Theme.accent)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 18)

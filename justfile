@@ -39,3 +39,7 @@ typecheck:
 # lint + typecheck + test, the same as GitHub Actions
 ci:
     npm run ci
+
+# Swift tests for the iPhone app's shared code
+test-apple:
+    cd apple && swift test

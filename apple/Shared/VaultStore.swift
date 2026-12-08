@@ -10,6 +10,22 @@ struct MobileEntry: Codable, Identifiable, Equatable {
     var pinned: Bool? = nil
 }
 
+/// The list's order and search, like `listedEntries` in src/ui/list.ts: pinned first, then A–Z by name.
+/// A query matches part of the name, username, website or a tag, ignoring case and accents.
+func listed(_ entries: [MobileEntry], matching query: String = "") -> [MobileEntry] {
+    let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    return entries
+        .filter { entry in
+            let fields = entry.fields
+            return query.isEmpty || ([fields.name, fields.username, fields.url] + fields.tags)
+                .contains { $0.localizedStandardContains(query) }
+        }
+        .sorted { a, b in
+            if (a.pinned == true) != (b.pinned == true) { return a.pinned == true }
+            return a.fields.name.localizedStandardCompare(b.fields.name) == .orderedAscending
+        }
+}
+
 struct UnlockedVault: Sendable {
     let key: SymmetricKey
     var entries: [MobileEntry]

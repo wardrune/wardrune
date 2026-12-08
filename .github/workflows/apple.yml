@@ -1,0 +1,13 @@
+# On demand only (Actions tab → Apple tests → Run workflow): macOS minutes bill at ~10x Linux.
+name: Apple tests
+
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+        working-directory: apple

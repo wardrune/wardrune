@@ -118,11 +118,7 @@ struct AutoFillList: View {
 
     @ViewBuilder
     private func section(_ title: String, _ entries: [MobileEntry]) -> some View {
-        let shown = query.isEmpty ? entries : entries.filter {
-            $0.fields.name.localizedCaseInsensitiveContains(query)
-                || $0.fields.username.localizedCaseInsensitiveContains(query)
-                || $0.fields.url.localizedCaseInsensitiveContains(query)
-        }
+        let shown = listed(entries, matching: query)
         if !shown.isEmpty {
             Section(title) {
                 ForEach(shown) { entry in
