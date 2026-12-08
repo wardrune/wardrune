@@ -27,6 +27,7 @@ Needs an interactive TTY. Vault file lives at `$WARDRUNE_HOME/vault.json`, or `~
 - `src/idleLock.ts` — idle timeout ms (`WARDRUNE_IDLE_LOCK_MS`)
 - `src/autoBackup.ts` — daily copy of the encrypted vault file to `WARDRUNE_BACKUP_DIR`, pruned to `WARDRUNE_BACKUP_KEEP`; run by `VaultController` after each save, never fails the save
 - `src/fillMatch.ts`, `src/fillSocket.ts`, `src/nativeHost.ts`, `extension/` — browser fill (TIM-131): exact-origin match, the TUI's Unix socket + `FillBroker` (user approves each fill in `ui/FillPrompt`), and the Chromium-family native messaging relay (Chrome, Chromium, Brave). See `docs/browser-fill.md`. Never widen what crosses the pipe beyond one approved username + password
+- `src/agentBroker.ts`, `src/mcp.ts` — Agent Broker spike (TIM-157): `wardrune mcp` relays MCP tool calls to the TUI socket; the TUI fills `{{name}}` into headers, runs curl, redacts the reply. Only `agent`-tagged entries, one https origin each, and only with `WARDRUNE_AGENT_BROKER=1`. See `docs/agent-broker.md`. Never return a secret value in any reply
 - `src/types.ts` — vault and entry types
 - `src/sites.ts` — bookmark site presets; `linkUrl` turns a handle or URL line into an http(s) link
 - `src/opener.ts` — open an http(s) URL in a Chrome incognito window, falling back to the system browser (`OpenerUnavailableError`, `UnsafeUrlError`)

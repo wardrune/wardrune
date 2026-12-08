@@ -6,6 +6,7 @@ import { render } from "ink";
 import { type Command, USAGE, parseCommand } from "./cli.js";
 import { clearClipboardNow } from "./clipboard.js";
 import { emergencyKit } from "./emergencyKit.js";
+import { agentBrokerEnabled } from "./agentBroker.js";
 import { startFillServer } from "./fillSocket.js";
 import { acquireInstanceLock } from "./instanceLock.js";
 import {
@@ -14,6 +15,7 @@ import {
   installBrowserFill,
   uninstallBrowserFill,
 } from "./nativeHost.js";
+import { runMcpServer } from "./mcp.js";
 import { App } from "./ui/App.js";
 import { disableMouseTracking, installMouseStdin } from "./ui/mouse.js";
 import { VaultController } from "./vaultController.js";
@@ -62,6 +64,12 @@ async function runCommand(cmd: Exclude<Command, { kind: "tui" }>): Promise<void>
 
   if (cmd.kind === "kit") {
     process.stdout.write(emergencyKit());
+    return;
+  }
+
+  if (cmd.kind === "mcp") {
+    // No key, no vault, no instance lock: relays to the running TUI.
+    await runMcpServer();
     return;
   }
 
@@ -249,11 +257,13 @@ async function launchTui(): Promise<void> {
   });
 
   const vault = new VaultController();
-  // Off until `wardrune browser install`; only the instance-lock holder gets here.
-  // A socket that can't start (path too long, odd permissions) only turns fill off.
-  const closeFill = browserFillInstalled()
-    ? await startFillServer(vault.fill).catch(() => async () => {})
-    : async () => {};
+  // Off until `wardrune browser install` or WARDRUNE_AGENT_BROKER=1; only the instance-lock
+  // holder gets here. A socket that can't start (path too long, odd permissions) only turns fill off.
+  const agent = agentBrokerEnabled() ? vault.agentRequest : undefined;
+  const closeFill =
+    browserFillInstalled() || agent
+      ? await startFillServer(vault.fill, agent).catch(() => async () => {})
+      : async () => {};
   const app = render(createElement(App, { controller: vault }), {
     stdin,
     alternateScreen: true,

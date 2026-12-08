@@ -8,6 +8,7 @@ import {
 import { autoBackupConfig, runAutoBackup } from "./autoBackup.js";
 import { DEFAULT_SEQUENCE, sequenceProblem } from "./secretSequence.js";
 import { clearClipboardNow } from "./clipboard.js";
+import { type AgentRequest, listCredentials, requestWithCredential } from "./agentBroker.js";
 import { FillBroker } from "./fillSocket.js";
 import { lockSession } from "./session.js";
 import type { EntryFields, VaultEntry, VaultSession } from "./types.js";
@@ -81,6 +82,24 @@ export class VaultController {
   #backupNotice: string | null = null;
   /** Browser fill requests; answered `locked` while there is no session. */
   readonly fill = new FillBroker(() => this.#context.session?.payload.entries ?? null);
+
+  /** Aborted on lock, which kills the running agent request's curl. */
+  #agentAbort = new AbortController();
+  #agentBusy = false;
+
+  /** Agent Broker requests (TIM-157), against the main vault only, one at a time. */
+  agentRequest = async (request: AgentRequest): Promise<unknown> => {
+    const entries = this.#context.session?.payload.entries;
+    if (!entries) return { ok: false, error: "Wardrune is locked" };
+    if (request.type === "agent-list") return { ok: true, credentials: listCredentials(entries) };
+    if (this.#agentBusy) return { ok: false, error: "Another agent request is running; try again" };
+    this.#agentBusy = true;
+    try {
+      return await requestWithCredential(entries, request, undefined, this.#agentAbort.signal);
+    } finally {
+      this.#agentBusy = false;
+    }
+  };
 
   constructor(deps: VaultControllerDeps = {}) {
     this.#clearClipboard = deps.clearClipboard ?? (() => clearClipboardNow());
@@ -384,6 +403,8 @@ export class VaultController {
   lock(): "unlock" {
     const next = lockSession();
     this.fill.cancel();
+    this.#agentAbort.abort();
+    this.#agentAbort = new AbortController();
     const key = this.#context.session?.key;
     const factor = this.#context.session?.factor?.bytes;
     this.#zeroSecretKeyWhenIdle(this.#context.secret);

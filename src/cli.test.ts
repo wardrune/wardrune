@@ -54,6 +54,12 @@ describe("parseCommand", () => {
     });
   });
 
+  it("parses mcp", () => {
+    expect(parseCommand(["mcp"])).toEqual({ kind: "mcp" });
+    expect(parseCommand(["mcp", "x"])).toBeNull();
+    expect(parseCommand(["mcp", "--force"])).toBeNull();
+  });
+
   it("parses browser install and uninstall", () => {
     expect(parseCommand(["browser", "install"])).toEqual({ kind: "browser", action: "install" });
     expect(parseCommand(["browser", "uninstall"])).toEqual({

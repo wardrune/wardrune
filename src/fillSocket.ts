@@ -1,6 +1,7 @@
 import { chmodSync, mkdirSync, unlinkSync } from "node:fs";
-import { createServer, type Socket } from "node:net";
+import { connect, createServer, type Socket } from "node:net";
 import path from "node:path";
+import { type AgentRequest, MAX_AGENT_REQUEST_BYTES, parseAgentRequest } from "./agentBroker.js";
 import { matchEntries, originKey, type PasswordEntry } from "./fillMatch.js";
 import type { VaultEntry } from "./types.js";
 import { getVaultDir } from "./vault.js";
@@ -104,6 +105,27 @@ export class FillBroker {
   }
 }
 
+/** Send one JSON request to the TUI and parse its reply; null if no TUI answered. */
+export function askTui(body: unknown, socketPath = getFillSocketPath()): Promise<unknown> {
+  return new Promise((resolve) => {
+    const socket = connect(socketPath);
+    let out = "";
+    socket.on("data", (chunk) => {
+      out += chunk.toString("utf8");
+    });
+    socket.on("error", () => resolve(null));
+    socket.on("close", () => {
+      try {
+        resolve(JSON.parse(out));
+      } catch {
+        resolve(null);
+      }
+    });
+    // Not end(): a half-closed client makes the server close before it can reply.
+    socket.write(`${JSON.stringify(body)}\n`);
+  });
+}
+
 export function getFillSocketPath(): string {
   return path.join(getVaultDir(), "wardrune.sock");
 }
@@ -133,7 +155,11 @@ export function parseFillRequest(text: string): string | null {
  * remove. One newline-terminated JSON request per connection, one reply.
  * Bodies are never logged. Resolves to a close function.
  */
-export async function startFillServer(broker: FillBroker): Promise<() => Promise<void>> {
+export async function startFillServer(
+  broker: FillBroker,
+  /** Agent Broker requests (TIM-157); omit to refuse them. */
+  agent?: (request: AgentRequest) => Promise<unknown>,
+): Promise<() => Promise<void>> {
   const file = getFillSocketPath();
   mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   try {
@@ -149,23 +175,28 @@ export async function startFillServer(broker: FillBroker): Promise<() => Promise
     socket.on("error", () => socket.destroy());
     let buffered = "";
     let handled = false;
+    // Agent requests carry bodies; fill requests are still parsed only up to MAX_REQUEST_BYTES.
+    const cap = agent ? MAX_AGENT_REQUEST_BYTES : MAX_REQUEST_BYTES;
     socket.on("data", (chunk: Buffer) => {
       if (handled) return;
       buffered += chunk.toString("utf8");
       const end = buffered.indexOf("\n");
       if (end < 0) {
-        if (buffered.length > MAX_REQUEST_BYTES) socket.destroy();
+        if (buffered.length > cap) socket.destroy();
         return;
       }
       handled = true;
-      const origin = end <= MAX_REQUEST_BYTES ? parseFillRequest(buffered.slice(0, end)) : null;
-      if (origin === null) {
+      const line = end <= cap ? buffered.slice(0, end) : "";
+      const origin = end <= MAX_REQUEST_BYTES ? parseFillRequest(line) : null;
+      const agentRequest = agent && origin === null ? parseAgentRequest(line) : null;
+      if (origin === null && !agentRequest) {
         socket.destroy();
         return;
       }
+      const reply = agent && agentRequest ? agent(agentRequest) : broker.request(origin as string);
       // ponytail: a client that hangs up mid-prompt still gets answered into a closed socket.
-      void broker.request(origin).then((reply) => {
-        if (!socket.destroyed) socket.end(`${JSON.stringify(reply)}\n`);
+      void reply.then((body) => {
+        if (!socket.destroyed) socket.end(`${JSON.stringify(body)}\n`);
       });
     });
   });

@@ -1,0 +1,217 @@
+import { describe, expect, it } from "vitest";
+import {
+  type CurlRunner,
+  listCredentials,
+  parseAgentRequest,
+  redact,
+  requestWithCredential,
+} from "./agentBroker.js";
+import type { VaultEntry } from "./types.js";
+
+const TOKEN = "ghp_SECRETvalue1234567890";
+
+const base = { createdAt: "2026-01-01T00:00:00.000Z" };
+const entries: VaultEntry[] = [
+  {
+    ...base,
+    id: "1",
+    type: "apiKey",
+    name: "github",
+    key: TOKEN,
+    url: "api.github.com",
+    tags: ["agent"],
+  },
+  { ...base, id: "2", type: "apiKey", name: "untagged", key: "nope-1", url: "api.github.com" },
+  {
+    ...base,
+    id: "3",
+    type: "password",
+    name: "plainhttp",
+    username: "u",
+    password: "nope-2",
+    url: "http://example.com",
+    tags: ["agent"],
+  },
+  { ...base, id: "4", type: "note", name: "note", body: "nope-3", tags: ["agent"] },
+];
+
+/** Fake curl that echoes the headers it was given, the way an echo server would. */
+function echoCurl(calls: { args: string[]; stdin: string }[] = []): CurlRunner {
+  return async (args, stdin) => {
+    calls.push({ args, stdin });
+    return { code: 0, stdout: `you sent:\n${stdin}\n200`, stderr: "" };
+  };
+}
+
+const get = (url: string, headers: Record<string, string> = {}) => ({
+  credential: "github",
+  method: "GET",
+  url,
+  headers,
+});
+
+describe("listCredentials", () => {
+  it("lists only agent-tagged https entries, names and hosts only", () => {
+    const list = listCredentials(entries);
+    expect(list).toEqual([{ name: "github", host: "https://api.github.com" }]);
+    expect(JSON.stringify(list)).not.toContain(TOKEN);
+  });
+});
+
+describe("requestWithCredential", () => {
+  it("fills the placeholder on curl's stdin, never argv, and redacts the reply", async () => {
+    const calls: { args: string[]; stdin: string }[] = [];
+    const reply = await requestWithCredential(
+      entries,
+      get("https://api.github.com/user", { Authorization: "Bearer {{github}}" }),
+      echoCurl(calls),
+    );
+    expect(calls[0].stdin).toBe(`Authorization: Bearer ${TOKEN}\n`);
+    expect(calls[0].args.join(" ")).not.toContain(TOKEN);
+    expect(calls[0].args).toEqual(expect.arrayContaining(["-q", "--proto", "=https", "@-"]));
+    expect(reply).toEqual({
+      ok: true,
+      status: 200,
+      output: "you sent:\nAuthorization: Bearer [redacted:github]\n",
+    });
+  });
+
+  it("refuses a host off the allowlist without running curl", async () => {
+    const calls: { args: string[]; stdin: string }[] = [];
+    for (const url of [
+      "https://evil.example/x",
+      "https://api.github.com.evil.example/",
+      "https://gist.github.com/",
+      "http://api.github.com/user",
+      "https://api.github.com:8443/",
+    ]) {
+      const reply = await requestWithCredential(
+        entries,
+        get(url, { Authorization: "{{github}}" }),
+        echoCurl(calls),
+      );
+      expect(reply).toEqual({
+        ok: false,
+        error: "github may only be sent to https://api.github.com",
+      });
+    }
+    expect(calls).toHaveLength(0);
+  });
+
+  it("refuses untagged, non-https and unknown credentials", async () => {
+    for (const credential of ["untagged", "plainhttp", "note", "missing"]) {
+      const reply = await requestWithCredential(
+        entries,
+        { ...get("https://api.github.com/"), credential },
+        echoCurl(),
+      );
+      expect(reply).toEqual({ ok: false, error: "No such agent credential" });
+    }
+  });
+
+  it("refuses placeholders outside header values and header injection", async () => {
+    const run = echoCurl();
+    const cases = [
+      get("https://api.github.com/?t={{github}}"),
+      { ...get("https://api.github.com/"), body: "{{github}}" },
+      get("https://api.github.com/", { X: "{{other}}" }),
+      get("https://api.github.com/", { X: "a\r\nHost: evil.example" }),
+      get("https://api.github.com/", { "Bad Name": "x" }),
+      { ...get("https://api.github.com/"), method: "CONNECT" },
+    ];
+    for (const request of cases) {
+      expect((await requestWithCredential(entries, request, run)).ok).toBe(false);
+    }
+  });
+
+  it("refuses routing headers and URLs with credentials", async () => {
+    const run = echoCurl();
+    for (const request of [
+      get("https://api.github.com/", { Host: "evil.example" }),
+      get("https://api.github.com/", { "X-Forwarded-Host": "evil.example" }),
+      get("https://user@api.github.com/"),
+      get("not a url"),
+    ]) {
+      expect((await requestWithCredential(entries, request, run)).ok).toBe(false);
+    }
+  });
+
+  it("gives curl the URL string that passed the check", async () => {
+    const calls: { args: string[]; stdin: string }[] = [];
+    await requestWithCredential(
+      entries,
+      get("https://api.github.com\\@evil.example/\tx"),
+      echoCurl(calls),
+    );
+    const url = calls[0].args[calls[0].args.indexOf("--url") + 1];
+    expect(url).toBe("https://api.github.com/@evil.example/x");
+  });
+
+  it("sends HEAD with --head, not -X", async () => {
+    const calls: { args: string[]; stdin: string }[] = [];
+    await requestWithCredential(
+      entries,
+      { ...get("https://api.github.com/"), method: "head" },
+      echoCurl(calls),
+    );
+    expect(calls[0].args).toContain("--head");
+    expect(calls[0].args).not.toContain("-X");
+  });
+
+  it("hides credentials with short secrets", () => {
+    const short = { ...entries[0], id: "9", name: "short", key: "abc1" } as VaultEntry;
+    expect(listCredentials([short])).toEqual([]);
+  });
+
+  it("reports a lock that aborts the request", async () => {
+    const abort = new AbortController();
+    const reply = await requestWithCredential(
+      entries,
+      get("https://api.github.com/"),
+      async () => {
+        abort.abort();
+        return { code: null, stdout: "", stderr: "aborted" };
+      },
+      abort.signal,
+    );
+    expect(reply).toEqual({ ok: false, error: "Wardrune locked during the request" });
+  });
+
+  it("redacts the secret from curl errors", async () => {
+    const reply = await requestWithCredential(
+      entries,
+      get("https://api.github.com/", { A: "{{github}}" }),
+      async () => ({ code: 6, stdout: "", stderr: `curl: failed ${TOKEN}` }),
+    );
+    expect(reply).toEqual({ ok: false, error: "curl: failed [redacted:github]" });
+  });
+});
+
+describe("parseAgentRequest", () => {
+  it("accepts list and use shapes only", () => {
+    expect(parseAgentRequest('{"v":1,"type":"agent-list"}')).toEqual({
+      v: 1,
+      type: "agent-list",
+    });
+    expect(
+      parseAgentRequest(
+        JSON.stringify({ v: 1, type: "agent-use", ...get("https://api.github.com/") }),
+      ),
+    ).toMatchObject({ credential: "github" });
+    for (const bad of [
+      "nope",
+      "[]",
+      '{"v":2,"type":"agent-list"}',
+      '{"v":1,"type":"agent-list","x":1}',
+      '{"v":1,"type":"agent-use","credential":"g","method":"GET","url":"u","headers":{"a":1}}',
+    ]) {
+      expect(parseAgentRequest(bad)).toBeNull();
+    }
+  });
+});
+
+describe("redact", () => {
+  it("replaces every occurrence", () => {
+    expect(redact("a S b S", "n", "S")).toBe("a [redacted:n] b [redacted:n]");
+  });
+});

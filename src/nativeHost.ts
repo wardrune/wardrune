@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { connect } from "node:net";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  askTui,
   type FillReply,
   getFillSocketPath,
   MAX_REQUEST_BYTES,
@@ -64,26 +64,11 @@ export function readMessage(stream: NodeJS.ReadableStream): Promise<string> {
 }
 
 /** Send one request to the TUI. No TUI (or it hung up) is `not-running`. */
-export function relay(message: string, socketPath = getFillSocketPath()): Promise<FillReply> {
+export async function relay(message: string, socketPath = getFillSocketPath()): Promise<FillReply> {
   const origin = parseFillRequest(message);
-  if (origin === null) return Promise.resolve({ ok: false, reason: "no-match" });
-  return new Promise((resolve) => {
-    const socket = connect(socketPath);
-    let out = "";
-    socket.on("data", (chunk) => {
-      out += chunk.toString("utf8");
-    });
-    socket.on("error", () => resolve({ ok: false, reason: "not-running" }));
-    socket.on("close", () => {
-      try {
-        resolve(JSON.parse(out) as FillReply);
-      } catch {
-        resolve({ ok: false, reason: "not-running" });
-      }
-    });
-    // Not end(): a half-closed client makes the server close before it can reply.
-    socket.write(`${JSON.stringify({ v: 1, type: "fill", origin })}\n`);
-  });
+  if (origin === null) return { ok: false, reason: "no-match" };
+  const reply = await askTui({ v: 1, type: "fill", origin }, socketPath);
+  return (reply as FillReply | null) ?? { ok: false, reason: "not-running" };
 }
 
 /** Chromium-family profile dirs (Chrome, Chromium, Brave); each has its own NativeMessagingHosts. */

@@ -1,0 +1,243 @@
+import { spawn } from "node:child_process";
+import { originKey } from "./fillMatch.js";
+import type { VaultEntry } from "./types.js";
+
+/**
+ * Agent Broker spike (TIM-157). An AI agent asks the running TUI to make one
+ * HTTPS request with a credential; the TUI fills `{{name}}` into the headers,
+ * runs curl, and returns the response with the secret redacted. The value
+ * never crosses the socket. Only main-vault API key and password entries
+ * tagged `agent` are visible, and each may reach only the origin of its own
+ * URL. Off unless the TUI runs with WARDRUNE_AGENT_BROKER=1.
+ * ponytail: no approval prompt, lease or audit log yet (TIM-152).
+ */
+
+export const AGENT_TAG = "agent";
+export const MAX_OUTPUT_BYTES = 64 * 1024;
+const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]);
+const HEADER_NAME = /^[A-Za-z0-9-]{1,64}$/;
+/** Headers that can route a request to another site behind a shared CDN or proxy. */
+const ROUTING_HEADERS = new Set([
+  "host",
+  "forwarded",
+  "x-forwarded-host",
+  "x-forwarded-server",
+  "x-host",
+  "x-original-url",
+  "x-rewrite-url",
+]);
+/** Shorter secrets are hidden from agents: exact-match redaction of them is a guessing oracle. */
+export const MIN_SECRET_LENGTH = 8;
+/** Socket request cap for agent requests (bodies included). */
+export const MAX_AGENT_REQUEST_BYTES = 64 * 1024;
+
+export function agentBrokerEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.WARDRUNE_AGENT_BROKER === "1";
+}
+
+type Credential = { name: string; origin: string; secret: string };
+
+function credentials(entries: readonly VaultEntry[]): Credential[] {
+  const found: Credential[] = [];
+  for (const entry of entries) {
+    if (!entry.tags?.includes(AGENT_TAG)) continue;
+    if (entry.type !== "apiKey" && entry.type !== "password") continue;
+    const origin = originKey(entry.url);
+    const secret = entry.type === "apiKey" ? entry.key : entry.password;
+    if (origin?.startsWith("https://") && secret.length >= MIN_SECRET_LENGTH)
+      found.push({ name: entry.name, origin, secret });
+  }
+  return found;
+}
+
+export type CredentialInfo = { name: string; host: string };
+
+/** Names and allowed hosts only, never values. */
+export function listCredentials(entries: readonly VaultEntry[]): CredentialInfo[] {
+  return credentials(entries).map(({ name, origin }) => ({ name, host: origin }));
+}
+
+export type UseRequest = {
+  credential: string;
+  method: string;
+  url: string;
+  headers: Record<string, string>;
+  body?: string;
+};
+
+export type AgentRequest =
+  | { v: 1; type: "agent-list" }
+  | ({ v: 1; type: "agent-use" } & UseRequest);
+
+/** A well-formed agent socket request, else null. Shape only; `requestWithCredential` checks policy. */
+export function parseAgentRequest(text: string): AgentRequest | null {
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+  const {
+    v,
+    type,
+    credential,
+    method,
+    url,
+    headers,
+    body: payload,
+  } = body as Record<string, unknown>;
+  if (v !== 1) return null;
+  if (type === "agent-list") return Object.keys(body).length === 2 ? { v, type } : null;
+  if (type !== "agent-use") return null;
+  const headersOk =
+    headers !== null &&
+    typeof headers === "object" &&
+    !Array.isArray(headers) &&
+    Object.values(headers).every((value) => typeof value === "string");
+  if (
+    typeof credential !== "string" ||
+    typeof method !== "string" ||
+    typeof url !== "string" ||
+    !headersOk ||
+    (payload !== undefined && typeof payload !== "string")
+  ) {
+    return null;
+  }
+  return {
+    v,
+    type,
+    credential,
+    method,
+    url,
+    headers: headers as Record<string, string>,
+    ...(payload === undefined ? {} : { body: payload }),
+  };
+}
+
+export type UseReply = { ok: true; status: number; output: string } | { ok: false; error: string };
+
+export type CurlResult = { code: number | null; stdout: string; stderr: string };
+export type CurlRunner = (
+  args: string[],
+  stdin: string,
+  signal?: AbortSignal,
+) => Promise<CurlResult>;
+
+/** Replace every occurrence of `secret` with a marker. */
+export function redact(text: string, name: string, secret: string): string {
+  return secret ? text.split(secret).join(`[redacted:${name}]`) : text;
+}
+
+/**
+ * Check policy, then run curl with the secret only in headers piped on stdin
+ * (`-H @-`), never in argv. Every string returned is redacted.
+ */
+export async function requestWithCredential(
+  entries: readonly VaultEntry[],
+  request: UseRequest,
+  run: CurlRunner = runCurl,
+  /** Aborting kills curl (the vault locked). */
+  signal?: AbortSignal,
+): Promise<UseReply> {
+  const matches = credentials(entries).filter((item) => item.name === request.credential);
+  if (matches.length !== 1) {
+    return {
+      ok: false,
+      error: matches.length ? "Two credentials share that name" : "No such agent credential",
+    };
+  }
+  const [credential] = matches;
+  const method = request.method.toUpperCase();
+  if (!METHODS.has(method)) return { ok: false, error: `Method ${request.method} not allowed` };
+  let url: URL;
+  try {
+    url = new URL(request.url);
+  } catch {
+    return { ok: false, error: "Bad URL" };
+  }
+  // curl gets `url.href`, the exact string checked here, so its URL parser can't disagree.
+  if (
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    originKey(url.href) !== credential.origin
+  ) {
+    return { ok: false, error: `${credential.name} may only be sent to ${credential.origin}` };
+  }
+  if (/[\r\n]/.test(credential.secret)) return { ok: false, error: "Secret has a line break" };
+  const placeholder = `{{${credential.name}}}`;
+  if (request.url.includes("{{") || request.body?.includes("{{")) {
+    return { ok: false, error: "Placeholders are only allowed in header values" };
+  }
+  const lines: string[] = [];
+  for (const [name, value] of Object.entries(request.headers)) {
+    if (!HEADER_NAME.test(name) || /[\r\n]/.test(value)) {
+      return { ok: false, error: `Bad header ${name}` };
+    }
+    if (ROUTING_HEADERS.has(name.toLowerCase())) {
+      return { ok: false, error: `Header ${name} is not allowed` };
+    }
+    const rest = value.split(placeholder).join("");
+    if (rest.includes("{{")) return { ok: false, error: "Unknown placeholder in headers" };
+    lines.push(`${name}: ${value.split(placeholder).join(credential.secret)}`);
+  }
+  const args = [
+    "-q", // ignore ~/.curlrc
+    "-sS",
+    "--proto",
+    "=https",
+    "--max-time",
+    "30",
+    // -X HEAD would wait for a body that never comes.
+    ...(method === "HEAD" ? ["--head"] : ["-X", method]),
+    "-H",
+    "@-",
+    "-w",
+    "\n%{http_code}",
+    ...(request.body === undefined ? [] : ["--data-raw", request.body]),
+    "--url",
+    url.href,
+  ];
+  const result = await run(args, lines.length ? `${lines.join("\n")}\n` : "", signal);
+  if (signal?.aborted) return { ok: false, error: "Wardrune locked during the request" };
+  const clean = (text: string) => redact(text, credential.name, credential.secret);
+  if (result.code !== 0) {
+    return { ok: false, error: clean(result.stderr.trim() || `curl exited ${result.code}`) };
+  }
+  const cut = result.stdout.lastIndexOf("\n");
+  const status = Number(result.stdout.slice(cut + 1));
+  let output = clean(result.stdout.slice(0, Math.max(cut, 0)));
+  if (Buffer.byteLength(output) > MAX_OUTPUT_BYTES) {
+    output = `${Buffer.from(output).subarray(0, MAX_OUTPUT_BYTES).toString("utf8")}\n[truncated]`;
+  }
+  return { ok: true, status, output };
+}
+
+/** curl as a child process; the agent never sees its argv, env or stdin. */
+export function runCurl(args: string[], stdin: string, signal?: AbortSignal): Promise<CurlResult> {
+  return new Promise((resolve) => {
+    const child = spawn("curl", args, { stdio: ["pipe", "pipe", "pipe"], signal });
+    const out: Buffer[] = [];
+    const err: Buffer[] = [];
+    // ponytail: unbounded until curl exits; --max-time caps how long it can grow.
+    child.stdout.on("data", (chunk: Buffer) => out.push(chunk));
+    child.stderr.on("data", (chunk: Buffer) => err.push(chunk));
+    child.on("error", (error) =>
+      resolve({
+        code: null,
+        stdout: "",
+        stderr: error.name === "AbortError" ? "aborted" : "curl is not installed",
+      }),
+    );
+    child.stdin.on("error", () => {}); // curl killed before reading stdin
+    child.on("close", (code) =>
+      resolve({
+        code,
+        stdout: Buffer.concat(out).toString("utf8"),
+        stderr: Buffer.concat(err).toString("utf8"),
+      }),
+    );
+    child.stdin.end(stdin);
+  });
+}
