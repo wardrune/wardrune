@@ -1,6 +1,7 @@
-import { readdir, stat, unlink } from "node:fs/promises";
+import { readFile, readdir, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { backupVault } from "./vault.js";
+import type { VaultSession } from "./types.js";
+import { InvalidMasterPasswordError, backupEntryCount, backupVault, getVaultDir } from "./vault.js";
 
 /** Keep this many daily copies unless WARDRUNE_BACKUP_KEEP says otherwise. */
 export const DEFAULT_BACKUP_KEEP = 7;
@@ -46,4 +47,48 @@ export async function runAutoBackup(
   } catch {
     return "Auto-backup failed: could not write folder";
   }
+}
+
+const VERIFIED_FILE = "backup-verified";
+const STALE_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * Once per UTC day, open the newest auto-backup with the session's key and compare its entry
+ * count with the vault. A pass is stamped in `backup-verified` next to the vault (a timestamp,
+ * nothing secret). Returns a warning when this check failed or none passed in 30 days, else null.
+ * Never throws.
+ */
+export async function verifyAutoBackup(
+  config: AutoBackupConfig,
+  session: VaultSession,
+  now = new Date(),
+): Promise<string | null> {
+  const stamp = path.join(getVaultDir(), VERIFIED_FILE);
+  const last = (await readFile(stamp, "utf8").catch(() => "")).trim();
+  if (last.slice(0, 10) === now.toISOString().slice(0, 10)) return null;
+
+  let failure: string | null = null;
+  const files = (await readdir(config.dir).catch(() => [])).filter((file) => NAME.test(file));
+  const newest = files.sort().at(-1);
+  if (newest) {
+    try {
+      const count = await backupEntryCount(path.join(config.dir, newest), session);
+      if (count === session.payload.entries.length) {
+        await writeFile(stamp, `${now.toISOString()}\n`, { mode: 0o600 }).catch(() => {});
+        return null;
+      }
+      failure = "Backup check failed: newest backup is out of date";
+    } catch (err) {
+      failure =
+        err instanceof InvalidMasterPasswordError
+          ? "Backup check failed: newest backup needs an old password"
+          : "Backup check failed: newest backup is damaged";
+    }
+  }
+  // ponytail: no stamp yet means never checked; the folder notice covers that, so no 30-day warning.
+  const lastMs = Date.parse(last);
+  if (!failure && lastMs && now.getTime() - lastMs >= STALE_MS) {
+    failure = "No backup verified in 30 days";
+  }
+  return failure;
 }

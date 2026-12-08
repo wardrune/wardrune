@@ -5,7 +5,7 @@ import {
   readImport,
   previewImport,
 } from "./importers/import.js";
-import { autoBackupConfig, runAutoBackup } from "./autoBackup.js";
+import { autoBackupConfig, runAutoBackup, verifyAutoBackup } from "./autoBackup.js";
 import { DEFAULT_SEQUENCE, sequenceProblem } from "./secretSequence.js";
 import { clearClipboardNow } from "./clipboard.js";
 import {
@@ -166,7 +166,7 @@ export class VaultController {
     this.#agentCurl = deps.agentCurl;
   }
 
-  /** Short status when the last auto-backup was skipped or failed; null when fine or off. */
+  /** Short status when the last auto-backup was skipped or failed, or its check warns; null when fine or off. */
   getBackupNotice = (): string | null => this.#backupNotice;
 
   subscribe = (listener: Listener): (() => void) => {
@@ -366,7 +366,7 @@ export class VaultController {
       } catch {
         throw new ImportWriteError();
       }
-      await this.#autoBackup();
+      await this.#autoBackup(next);
       this.#update(plan.context, next);
     });
   }
@@ -431,7 +431,7 @@ export class VaultController {
     return this.#enqueue(async () => {
       const previous = this.#require(context);
       const next = await changeMasterPassword(previous, currentPassword, newPassword, factors);
-      await this.#autoBackup();
+      await this.#autoBackup(next);
       this.#update(context, next);
       // Later tasks read the session when they run, so the old key has no users left.
       previous.key.fill(0);
@@ -546,14 +546,19 @@ export class VaultController {
 
   async #save(session: VaultSession): Promise<void> {
     await saveVault(session);
-    await this.#autoBackup();
+    await this.#autoBackup(session);
   }
 
   /** Runs inside the write queue so the copy matches the file just saved. Never throws. */
-  async #autoBackup(): Promise<void> {
+  async #autoBackup(session: VaultSession): Promise<void> {
     const config = autoBackupConfig();
     if (!config) return;
-    this.#backupNotice = await runAutoBackup(config, this.#now());
+    const now = this.#now();
+    const notices = [
+      await runAutoBackup(config, now),
+      await verifyAutoBackup(config, session, now),
+    ].filter(Boolean);
+    this.#backupNotice = notices.join("; ") || null;
   }
 
   #enqueue<T>(task: () => Promise<T>): Promise<T> {

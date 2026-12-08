@@ -765,34 +765,58 @@ async function openEnvelope(
 
   const kdf = kdfOf(envelope);
   const salt = Buffer.from(envelope.salt, "base64");
-  const iv = Buffer.from(envelope.iv, "base64");
-  const authTag = Buffer.from(envelope.authTag, "base64");
-  const data = Buffer.from(envelope.data, "base64");
   const key = await deriveMaster(password, factor, salt, kdf);
+  try {
+    return { payload: openWithKey(envelope, key, kdf), key, kdf };
+  } catch (err) {
+    key.fill(0);
+    throw err;
+  }
+}
 
+/** AES-GCM open with a derived key. Wrong key → InvalidMasterPasswordError; damage → VaultCorruptError. */
+function openWithKey(envelope: VaultEnvelope, key: Buffer, kdf: KdfParams): VaultPayload {
   let plaintext: Buffer;
   try {
-    const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
+    const decipher = crypto.createDecipheriv(
+      "aes-256-gcm",
+      key,
+      Buffer.from(envelope.iv, "base64"),
+    );
     if (envelope.version !== 1) {
       const factors = envelope.version === 3 ? envelope.factors : undefined;
       decipher.setAAD(headerAad(kdf, envelope.salt, factors));
     }
-    decipher.setAuthTag(authTag);
-    plaintext = Buffer.concat([decipher.update(data), decipher.final()]);
+    decipher.setAuthTag(Buffer.from(envelope.authTag, "base64"));
+    plaintext = Buffer.concat([
+      decipher.update(Buffer.from(envelope.data, "base64")),
+      decipher.final(),
+    ]);
   } catch {
-    key.fill(0);
     throw new InvalidMasterPasswordError();
   }
 
-  // Authenticated, so the password was right: anything wrong past here is damage.
+  // Authenticated, so the key was right: anything wrong past here is damage.
   try {
-    return { payload: normalizePayload(JSON.parse(plaintext.toString("utf8"))), key, kdf };
+    return normalizePayload(JSON.parse(plaintext.toString("utf8")));
   } catch {
-    key.fill(0);
     throw new VaultCorruptError();
   } finally {
     plaintext.fill(0);
   }
+}
+
+/**
+ * Entry count of a vault backup, opened with the session's key (no scrypt).
+ * A backup from before a master password change throws InvalidMasterPasswordError.
+ */
+export async function backupEntryCount(file: string, session: VaultSession): Promise<number> {
+  const envelope = parseEnvelope(await readFile(file, "utf8"));
+  const kdf = kdfOf(envelope);
+  if (envelope.salt !== session.salt || !sameKdf(kdf, session.kdf)) {
+    throw new InvalidMasterPasswordError();
+  }
+  return openWithKey(envelope, session.key, kdf).entries.length;
 }
 
 function sameKdf(a: KdfParams, b: KdfParams): boolean {
