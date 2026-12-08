@@ -29,7 +29,7 @@ const TOOLS = [
   {
     name: "list_credentials",
     description:
-      "List the Wardrune credentials this agent may use: names and the one HTTPS origin each may be sent to. Never returns secret values.",
+      "List the Wardrune credentials this agent may use: names, the one HTTPS origin each may be sent to, and any allowed methods and path patterns (* one segment, ** any). Requests outside those are refused. Never returns secret values.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {

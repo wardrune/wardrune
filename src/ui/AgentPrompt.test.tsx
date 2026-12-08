@@ -37,3 +37,17 @@ it("says when a client sent no relay id, and claims no lease", async () => {
   await vi.waitFor(() => expect(view.frame()).toContain("From an unidentified client"));
   expect(view.frame()).not.toContain("Same relay");
 });
+
+it("shows the entry's limits, and says a lease stays inside them (TIM-177)", async () => {
+  const view = renderInTerminal(
+    <AgentPrompt
+      prompt={{ ...prompt, methods: ["GET"], paths: ["/user", "/repos/me/*"] }}
+      onLock={vi.fn()}
+    />,
+    100,
+    30,
+  );
+  unmount = view.unmount;
+  await vi.waitFor(() => expect(view.frame()).toContain("Limited to GET on /user, /repos/me/*"));
+  expect(view.frame()).toMatch(/within its\s+path limits/);
+});

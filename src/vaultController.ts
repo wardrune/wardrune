@@ -15,7 +15,7 @@ import {
   listCredentials,
   requestWithCredential,
 } from "./agentBroker.js";
-import { type AgentUse, AgentGate } from "./agentGate.js";
+import { AGENT_DENY_COOLDOWN_MS, type AgentUse, AgentGate } from "./agentGate.js";
 import { FillBroker } from "./fillSocket.js";
 import { readFile } from "node:fs/promises";
 import { lockSession } from "./session.js";
@@ -123,6 +123,8 @@ export class VaultController {
   /** Approved agent requests run one at a time, in order; each waits for the previous one. */
   #agentQueue: Promise<void> = Promise.resolve();
   #agentCurl: CurlRunner | undefined;
+  /** Per entry id: when its next out-of-limits request may be logged again (TIM-177). */
+  readonly #blockedLogUntil = new Map<string, number>();
 
   /** Agent Broker requests (TIM-157), against the main vault only, one at a time. */
   agentRequest = async (request: AgentRequest): Promise<unknown> => {
@@ -150,6 +152,13 @@ export class VaultController {
           // Busy and cooldown refusals aren't logged, so a retrying agent can't flood the log.
           if (approval.refused) logged = { ...use, via: approval.refused };
           return { ok: false, error: approval.error };
+        },
+        blocked: (use) => {
+          // At most one blocked entry per cooldown, so a looping agent can't push older entries out.
+          const now = this.#now().getTime();
+          if (now < (this.#blockedLogUntil.get(use.entryId) ?? 0)) return;
+          this.#blockedLogUntil.set(use.entryId, now + AGENT_DENY_COOLDOWN_MS);
+          logged = { ...use, via: "blocked" };
         },
       });
       const used = logged as (AgentUse & { via: AgentLogItem["via"] }) | null;

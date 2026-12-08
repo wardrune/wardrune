@@ -9,6 +9,9 @@ export type AgentUse = {
   path: string;
   /** `?...` or empty; shown, never logged. */
   query: string;
+  /** The entry's limits (TIM-177), shown so the user knows what a lease can reach. */
+  methods?: string[];
+  paths?: string[];
   /** Fingerprint of the asking relay's id (TIM-167), if it sent one. A hint, not proof: shown, never logged. */
   relay?: string;
 };

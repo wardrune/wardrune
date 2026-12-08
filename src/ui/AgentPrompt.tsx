@@ -41,6 +41,12 @@ export function AgentPrompt({ prompt, onLock }: { prompt: Prompt; onLock: () => 
         {prompt.path}
         {prompt.query}
       </Text>
+      {prompt.methods || prompt.paths ? (
+        <Text dimColor>
+          Limited to {prompt.methods?.join(", ") ?? "any method"} on{" "}
+          {prompt.paths?.join(", ") ?? "any path"}
+        </Text>
+      ) : null}
       <Text dimColor>
         {prompt.relay
           ? `From wardrune mcp relay ${prompt.relay} (printed when it started)`
@@ -60,7 +66,7 @@ export function AgentPrompt({ prompt, onLock }: { prompt: Prompt; onLock: () => 
       <Box marginTop={1}>
         <Text dimColor>
           The agent never sees the value. A lease covers any {prompt.method} to this origin with
-          this entry, and ends when Wardrune locks.
+          this entry{prompt.paths ? " within its path limits" : ""}, and ends when Wardrune locks.
         </Text>
       </Box>
     </ConfirmAction>

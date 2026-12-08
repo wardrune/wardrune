@@ -3,7 +3,10 @@ import type { AgentUse } from "./agentGate.js";
 import {
   type CurlRunner,
   listCredentials,
+  parseAgentMethods,
+  parseAgentPaths,
   parseAgentRequest,
+  pathAllowed,
   redact,
   relayFingerprint,
   requestWithCredential,
@@ -347,5 +350,115 @@ describe("redact", () => {
     expect(redact("hello 1234567890abcdef world", "n", "longsecretvalue1")).toBe(
       "hello 1234567890abcdef world",
     );
+  });
+});
+
+describe("method and path limits (TIM-177)", () => {
+  const limited: VaultEntry[] = [
+    {
+      ...base,
+      id: "9",
+      type: "apiKey",
+      name: "github",
+      key: TOKEN,
+      url: "api.github.com",
+      tags: ["agent"],
+      agentMethods: ["GET"],
+      agentPaths: ["/user", "/repos/me/*", "/gists/**"],
+    },
+  ];
+  const ask = (method: string, url: string) =>
+    requestWithCredential(limited, { credential: "github", method, url, headers: {} }, echoCurl(), {
+      approve: async (use) => {
+        prompts.push(use);
+        return { ok: true, via: "prompt" };
+      },
+      blocked: (use) => blocked.push(use),
+    });
+  let prompts: AgentUse[] = [];
+  let blocked: AgentUse[] = [];
+
+  it("lists the limits with the credential", () => {
+    expect(listCredentials(limited)).toEqual([
+      {
+        name: "github",
+        host: "https://api.github.com",
+        methods: ["GET"],
+        paths: ["/user", "/repos/me/*", "/gists/**"],
+      },
+    ]);
+  });
+
+  it("refuses outside the limits without a prompt, and shows the limits in the prompt", async () => {
+    prompts = [];
+    blocked = [];
+    expect(await ask("DELETE", "https://api.github.com/user")).toEqual({
+      ok: false,
+      error: "github may only use GET",
+    });
+    expect(await ask("GET", "https://api.github.com/user/keys")).toMatchObject({ ok: false });
+    expect(prompts).toEqual([]);
+    expect(blocked.map((use) => `${use.method} ${use.path}`)).toEqual([
+      "DELETE /user",
+      "GET /user/keys",
+    ]);
+    expect(await ask("get", "https://api.github.com/repos/me/x?page=2")).toMatchObject({
+      ok: true,
+    });
+    expect(prompts[0]).toMatchObject({
+      methods: ["GET"],
+      paths: ["/user", "/repos/me/*", "/gists/**"],
+    });
+  });
+
+  it("matches * within a segment, ** across, and refuses path tricks", () => {
+    const patterns = ["/user", "/repos/me/*", "/gists/**"];
+    const ok = (url: string) => pathAllowed(new URL(url, "https://a.example").pathname, patterns);
+    for (const good of ["/user", "/repos/me/x", "/repos/me/", "/gists/a/b/c", "/repos/me/a%20b"]) {
+      expect(ok(good), good).toBe(true);
+    }
+    for (const bad of [
+      "/user/",
+      "/user/keys",
+      "/users",
+      "/USER",
+      "/repos/me/x/y",
+      "/repos/me/x%2fy",
+      "/repos/me/x%2Fy",
+      "/repos/me/x%5cy",
+      "/repos/me/x%252fy",
+      "/repos/me/x%00",
+      "/repos/me/../other/x",
+      "/repos/me/%2e%2e/other",
+      "/repos/me/x/..%2f..%2fadmin",
+      "/user/../admin",
+      "/user;/../admin",
+      "/repos/mex",
+      "/repos/me%2fx",
+      "/repos/me/%E0%A4%A",
+      "/gists",
+    ]) {
+      expect(ok(bad), bad).toBe(false);
+    }
+  });
+
+  it("parses the form's lists and rejects bad items", () => {
+    expect(parseAgentMethods(" get, post GET ")).toEqual(["GET", "POST"]);
+    expect(parseAgentMethods("")).toEqual([]);
+    expect(parseAgentMethods("GET CONNECT")).toMatch(/CONNECT/);
+    expect(parseAgentPaths("/user, /repos/me/*")).toEqual(["/user", "/repos/me/*"]);
+    expect(parseAgentPaths("user")).toMatch(/must start with \//);
+    expect(parseAgentPaths("/a?b")).toMatch(/must start/);
+    expect(parseAgentPaths("/a%2f")).toMatch(/must start/);
+  });
+
+  it("an empty list allows nothing", async () => {
+    const none: VaultEntry[] = [{ ...limited[0], agentMethods: [] } as VaultEntry];
+    const reply = await requestWithCredential(
+      none,
+      { credential: "github", method: "GET", url: "https://api.github.com/user", headers: {} },
+      echoCurl(),
+    );
+    expect(reply).toEqual({ ok: false, error: "github may only use no methods" });
   });
 });

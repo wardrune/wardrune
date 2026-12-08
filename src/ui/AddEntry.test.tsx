@@ -184,6 +184,44 @@ describe("AddEntry", () => {
     });
   });
 
+  it("edits Agent Broker limits and rejects a bad method (TIM-177)", async () => {
+    const onSave = vi.fn<(fields: EntryFields) => void>();
+    const { stdin, lastFrame, unmount } = render(
+      <AddEntry
+        initial={{
+          type: "apiKey",
+          name: "k",
+          key: "secret",
+          url: "api.github.com",
+          tags: ["agent"],
+          agentPaths: ["/user"],
+        }}
+        onCancel={vi.fn()}
+        onSave={onSave}
+      />,
+    );
+    cleanup = unmount;
+    await tick();
+    expect(lastFrame()).toMatch(/paths +\/user/);
+
+    // name → key → url → tags → methods
+    await type(stdin, TAB, TAB, TAB, TAB);
+    expect(lastFrame()).toContain("Agent Broker limits");
+    await type(stdin, "g", "e", "t", " ", "x", CTRL_S);
+    expect(lastFrame()).toContain("Unknown method X");
+    expect(onSave).not.toHaveBeenCalled();
+    await type(stdin, "\u007f", "\u007f", CTRL_S);
+    expect(onSave).toHaveBeenCalledWith({
+      type: "apiKey",
+      name: "k",
+      key: "secret",
+      url: "api.github.com",
+      tags: ["agent"],
+      agentMethods: ["GET"],
+      agentPaths: ["/user"],
+    });
+  });
+
   it("drops tags when the field is cleared", async () => {
     const onSave = vi.fn<(fields: EntryFields) => void>();
     const { stdin, unmount } = render(

@@ -24,9 +24,18 @@ It's on whenever the TUI is unlocked, but sees only entries you tag `agent`. Eve
 
    Use `node /path/to/wardrune/dist/index.js mcp` if `wardrune` isn't on your PATH. Set `WARDRUNE_HOME` for the server if your vault isn't in `~/.wardrune`.
 
+## Method and path limits
+
+An `agent` entry can also limit what it may be used for. Edit the entry and fill in:
+
+- **methods**: e.g. `GET` or `GET, POST`. Any of `GET HEAD POST PUT PATCH DELETE`; list `HEAD` too if the agent needs it, `GET` doesn't imply it.
+- **paths**: patterns, e.g. `/user /repos/me/*`. `*` matches within one path segment, `**` matches across segments (`/repos/me/**` covers `/repos/me/x/issues/1`). Everything else is literal and case-sensitive. The query string isn't checked.
+
+A blank field allows anything, as before limits existed: entries saved earlier keep working unchanged. A request outside the limits is refused without a prompt and recorded in Agent activity as **outside limits**. Limits are checked on every request, before any prompt or lease, so a lease never widens them. The path is checked after `.` and `..` segments are resolved, and a path holding an encoded `/`, `\`, `%` or NUL (`%2F`, `%5C`, `%25`, `%00`) is refused outright, since servers decode those differently. `list_credentials` and the Agent request prompt show the limits.
+
 ## Tools
 
-- `list_credentials`: the names and allowed origins of entries tagged `agent`. Never values.
+- `list_credentials`: the names, allowed origins and any method and path limits of entries tagged `agent`. Never values.
 - `use_credential`: `{credential, method, url, headers, body?}`. Waits for your approval in the TUI (up to 30 s) unless a lease covers it. Put `{{name}}` in a header value, e.g. `Authorization: Bearer {{github}}`. Returns `HTTP <status>` and the body (64 KB max), with every occurrence of the secret, and of its base64 (standard or URL-safe, padded or not, including inside a Basic auth string), percent-encoded and hex forms, replaced by `[redacted:name]`.
 
 ## Approval and leases
@@ -44,7 +53,7 @@ A lease belongs to the `wardrune mcp` process that asked. When you grant one, th
 
 ## Agent activity
 
-Each request that ran, was denied or got no answer at the prompt is recorded in the encrypted vault: time, credential name, method, origin, path (no query), HTTP status, and whether it was approved at the prompt, ran under a lease, was denied or timed out. Refusals while another prompt is open or during the cooldown after a refusal aren't recorded. Never the secret, headers or response. See it from **Vault → Agent activity**. The last 500 are kept.
+Each request that ran, was denied or got no answer at the prompt, or fell outside the entry's limits, is recorded in the encrypted vault: time, credential name, method, origin, path (no query), HTTP status, and whether it was approved at the prompt, ran under a lease, was denied, timed out or was blocked by limits. Refusals while another prompt is open or during the cooldown after a refusal aren't recorded, and at most one out-of-limits request per credential is recorded every 10 s. Never the secret, headers or response. See it from **Vault → Agent activity**. The last 500 are kept.
 
 To export it, for an audit or a spreadsheet:
 
@@ -69,6 +78,7 @@ Or **Vault → Leak scan** in the TUI. Each hit shows the entry name, file and l
 The full threat model, with attackers, mitigations and residual risks, is in [agent-broker-threat-model.md](agent-broker-threat-model.md).
 
 - **The value stays in the TUI.** `wardrune mcp` has no key and never opens the vault. It relays to the TUI's 0600 socket, the same one browser fill uses. The TUI runs `curl` with the filled headers on curl's stdin (`-H @-`), so the token is never in a process argument list or in anything sent back.
+- **Optional method and path limits.** Checked before the prompt and on every leased request; see [Method and path limits](#method-and-path-limits).
 - **One origin per credential.** The request URL must be `https://` and have exactly the entry URL's host and port, with no `user@` part. Subdomains and other ports don't match. Redirects aren't followed. curl gets the normalized URL that passed the check, so its parser can't read a different host. `Host`, `Forwarded` and `X-Forwarded-Host`-style headers are refused, so a shared CDN can't be steered to another site.
 - **Structured requests, not curl arguments.** The agent can't pass curl flags, so it can't use `--proxy`, `--config`, `-o` or `--connect-to` to send the token elsewhere. `~/.curlrc` is ignored. Placeholders work only in header values, not the URL or body. Header values with control characters (other than tab) are refused, so a value can't split or cut the header line.
 - **Opt-in per entry.** Only entries tagged `agent` are visible. Secrets shorter than 8 characters are never visible, because redaction would let an agent confirm guesses.
@@ -78,4 +88,4 @@ The full threat model, with attackers, mitigations and residual risks, is in [ag
 
 - **A lease trusts the process that holds it.** Leases are bound to one `wardrune mcp` process, not to the agent behind it. Malware running as you that can read that process's memory could take its token, but such malware can also read your terminal. The relay fingerprint in the prompt helps you tell agents apart, but another program could copy it, so grant a lease only when you just asked your agent to do something.
 - **Redaction covers the secret and its common encodings only.** Plain, base64 (standard and URL-safe, with or without padding, at any byte offset), percent-encoded and hex copies are scrubbed. A server that echoes the token split up, reversed, hashed, double-encoded or otherwise transformed would get past it. An attacker would need control of the allowed origin to do that.
-- **A response can still act on your behalf.** The agent can do anything the token allows on the allowed origin, such as delete a repo with a GitHub token. Scope tokens narrowly.
+- **A response can still act on your behalf.** Without limits, the agent can do anything the token allows on the allowed origin, such as delete a repo with a GitHub token. Set method and path limits, and scope tokens narrowly too: limits can't see the request body or query.

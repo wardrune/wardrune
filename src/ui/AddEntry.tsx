@@ -17,6 +17,7 @@ import {
   siteLabel,
   type SiteKey,
 } from "../sites.js";
+import { parseAgentMethods, parseAgentPaths } from "../agentBroker.js";
 import { formatTags, parseTags } from "../tags.js";
 import { parseTotp } from "../totp.js";
 import type { EntryFields, EntryType } from "../types.js";
@@ -37,6 +38,9 @@ const FORM_CHROME_ROWS = 7;
 
 const TOTP_WARNING =
   "2FA codes here sit in the same vault as the password, so one leak gives away both. Use an authenticator app on your phone instead, especially for important accounts.";
+
+const LIMITS_HINT =
+  "Agent Broker limits for agent-tagged entries. Blank allows any. Methods like GET POST; paths like /user /repos/me/* (* one segment, ** any).";
 
 const TYPE_LABEL: Record<EntryType, string> = {
   password: "password",
@@ -60,14 +64,28 @@ type FieldName =
   | "site"
   | "template"
   | "links"
-  | "tags";
+  | "tags"
+  | "methods"
+  | "paths";
 
 function fieldsForType(type: EntryType, lockType: boolean, site: SiteKey): FieldName[] {
   const rest: FieldName[] =
     type === "password"
-      ? ["name", "username", "password", "length", "charset", "url", "totp", "notes", "tags"]
+      ? [
+          "name",
+          "username",
+          "password",
+          "length",
+          "charset",
+          "url",
+          "totp",
+          "notes",
+          "tags",
+          "methods",
+          "paths",
+        ]
       : type === "apiKey"
-        ? ["name", "key", "url", "tags"]
+        ? ["name", "key", "url", "tags", "methods", "paths"]
         : type === "bookmark"
           ? ["name", "site", ...(site === "other" ? (["template"] as const) : []), "links", "tags"]
           : ["name", "body", "tags"];
@@ -89,8 +107,14 @@ function emptyValues(type: EntryType): Record<string, string> {
 
 function valuesFromInitial(initial: EntryFields): Record<string, string> {
   const tags = formatTags(initial.tags);
+  // Agent Broker limits (TIM-177); blank means any method / any path.
+  const limits = {
+    methods: initial.agentMethods?.join(" ") ?? "",
+    paths: initial.agentPaths?.join(" ") ?? "",
+  };
   if (initial.type === "password") {
     return {
+      ...limits,
       name: initial.name,
       username: initial.username,
       password: initial.password,
@@ -102,6 +126,7 @@ function valuesFromInitial(initial: EntryFields): Record<string, string> {
   }
   if (initial.type === "apiKey") {
     return {
+      ...limits,
       name: initial.name,
       key: initial.key,
       url: initial.url,
@@ -128,6 +153,22 @@ function withTags(fields: EntryFields, values: Record<string, string>): EntryFie
   return tags.length > 0 ? { ...fields, tags } : fields;
 }
 
+/** Password and API key entries: add the Agent Broker limits (TIM-177), or the field's error. */
+function withLimits(
+  fields: EntryFields,
+  values: Record<string, string>,
+): EntryFields | { error: string; field: FieldName } {
+  const methods = parseAgentMethods(values.methods ?? "");
+  if (typeof methods === "string") return { error: methods, field: "methods" };
+  const paths = parseAgentPaths(values.paths ?? "");
+  if (typeof paths === "string") return { error: paths, field: "paths" };
+  return {
+    ...fields,
+    ...(methods.length > 0 ? { agentMethods: methods } : {}),
+    ...(paths.length > 0 ? { agentPaths: paths } : {}),
+  };
+}
+
 function buildFields(
   type: EntryType,
   values: Record<string, string>,
@@ -145,16 +186,19 @@ function buildFields(
     if (totp && !parseTotp(totp)) {
       return { error: "TOTP must be a base32 secret or an otpauth://totp/ URI", field: "totp" };
     }
-    return withTags(
-      {
-        type: "password",
-        name,
-        username: (values.username ?? "").trim(),
-        password: values.password ?? "",
-        ...(values.notes ? { notes: values.notes } : {}),
-        url: (values.url ?? "").trim(),
-        ...(totp ? { totp } : {}),
-      },
+    return withLimits(
+      withTags(
+        {
+          type: "password",
+          name,
+          username: (values.username ?? "").trim(),
+          password: values.password ?? "",
+          ...(values.notes ? { notes: values.notes } : {}),
+          url: (values.url ?? "").trim(),
+          ...(totp ? { totp } : {}),
+        },
+        values,
+      ),
       values,
     );
   }
@@ -162,13 +206,11 @@ function buildFields(
     if (!values.key) {
       return { error: "Key is required", field: "key" };
     }
-    return withTags(
-      {
-        type: "apiKey",
-        name,
-        key: values.key ?? "",
-        url: (values.url ?? "").trim(),
-      },
+    return withLimits(
+      withTags(
+        { type: "apiKey", name, key: values.key ?? "", url: (values.url ?? "").trim() },
+        values,
+      ),
       values,
     );
   }
@@ -356,11 +398,13 @@ export function AddEntry({
   const { columns, rows } = useTerminalSize();
   const width = columns ? columns - 2 : undefined;
   const totpWarning = type === "password" && (field === "totp" || Boolean(values.totp));
+  const limitsHint = field === "methods" || field === "paths";
   const multilineRows = fitRows(
     rows,
     FORM_CHROME_ROWS +
       wrappedLines(footer, width) +
       (totpWarning ? 1 + wrappedLines(TOTP_WARNING, width) : 0) +
+      (limitsHint ? 1 + wrappedLines(LIMITS_HINT, width) : 0) +
       (lockType ? 2 : 0) +
       (fields.length - 1) +
       (type === "password" || type === "bookmark" ? 2 : 0) +
@@ -442,6 +486,11 @@ export function AddEntry({
       {totpWarning ? (
         <Box marginTop={1}>
           <Text color={theme.accent}>{TOTP_WARNING}</Text>
+        </Box>
+      ) : null}
+      {limitsHint ? (
+        <Box marginTop={1}>
+          <Text dimColor>{LIMITS_HINT}</Text>
         </Box>
       ) : null}
       {type === "bookmark" ? (

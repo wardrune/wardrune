@@ -310,3 +310,81 @@ describe("requestWithCredential fuzz", () => {
     );
   });
 });
+
+describe("method and path limits fuzz (TIM-177)", () => {
+  const limited: VaultEntry[] = [
+    { ...entries[0], agentMethods: ["GET"], agentPaths: ["/user", "/repos/me/*"] },
+  ];
+  // Pieces that combine into `..`, encoded slashes, extra and trailing segments, and lookalikes.
+  const PIECES = [
+    "/user",
+    "/repos",
+    "/me",
+    "/x",
+    "/",
+    "/..",
+    "/.",
+    "/%2e%2e",
+    "/%2E.",
+    "/.%2e",
+    "%2f",
+    "%2F",
+    "%5c",
+    "%252f",
+    "%25",
+    "%00",
+    "%0a",
+    "\\",
+    "//",
+    ";",
+    "/user;x",
+    "%75ser",
+    "/USER",
+    "?a=/user",
+    "#/user",
+    "/admin",
+    "/me%2f..%2fadmin",
+  ];
+  const ALLOWED = /^\/(user|repos\/me\/[^/]*)$/;
+
+  it("only GETs to /user or one segment under /repos/me/ ever reach the prompt or curl", async () => {
+    const next = rng(0x7177);
+    const pick = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)];
+    let ran = 0;
+    for (let i = 0; i < 20_000; i++) {
+      let path = "";
+      for (let n = 1 + Math.floor(next() * 5); n > 0; n--) path += pick(PIECES);
+      const method = pick(["GET", "get", "HEAD", "POST", "DELETE"]);
+      const request = { credential: "github", method, url: `${ORIGIN}${path}`, headers: {} };
+      const where = `case ${i}: ${JSON.stringify(request)}`;
+      const asked: string[] = [];
+      const calls: string[][] = [];
+      await requestWithCredential(
+        limited,
+        request,
+        async (args) => {
+          calls.push(args);
+          return { code: 0, stdout: "\n200", stderr: "" };
+        },
+        {
+          approve: async (use) => {
+            asked.push(use.path);
+            return { ok: true, via: "prompt" };
+          },
+        },
+      );
+      expect(calls.length, where).toBe(asked.length);
+      if (calls.length === 0) continue;
+      ran++;
+      const [args] = calls;
+      expect(args.slice(args.indexOf("-X"), args.indexOf("-X") + 2), where).toEqual(["-X", "GET"]);
+      // An independent parse, decoded the way a lenient server would, still lands inside the limits.
+      const sent = new URL(args[args.indexOf("--url") + 1]).pathname;
+      expect(sent, where).not.toMatch(/%(2f|5c|25|00)/i);
+      const decoded = decodeURIComponent(sent);
+      expect(decoded, where).toMatch(ALLOWED);
+      expect(decoded.split("/"), where).not.toContain("..");
+    }
+    expect(ran).toBeGreaterThan(100);
+  });
+});

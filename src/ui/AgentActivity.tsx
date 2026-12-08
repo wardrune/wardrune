@@ -48,8 +48,14 @@ export function AgentActivity({
               <Text dimColor>{item.at.slice(0, 16).replace("T", " ")} </Text>
               <Text color={theme.accent}>{item.name}</Text> {item.method} {item.origin}
               {item.path}{" "}
-              {item.via === "denied" || item.via === "timeout" ? (
-                <Text color={theme.danger}>{item.via === "denied" ? "denied" : "no answer"}</Text>
+              {item.via === "denied" || item.via === "timeout" || item.via === "blocked" ? (
+                <Text color={theme.danger}>
+                  {item.via === "denied"
+                    ? "denied"
+                    : item.via === "blocked"
+                      ? "outside limits"
+                      : "no answer"}
+                </Text>
               ) : (
                 <>
                   <Text color={item.status && item.status < 400 ? theme.success : theme.danger}>

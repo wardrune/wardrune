@@ -506,6 +506,26 @@ function withMeta<T extends object>(entry: T, raw: Record<string, unknown>): T {
 }
 
 function withPinAndTags<T extends object>(entry: T, raw: Record<string, unknown>): T {
+  return withAgentLimits(withPinAndTagsOnly(entry, raw), raw);
+}
+
+/**
+ * Carry the Agent Broker limits (TIM-177) as stored. Never dropped for being odd: a missing list
+ * means "any", so an item the broker can't read just matches nothing (deny by default).
+ */
+function withAgentLimits<T extends object>(entry: T, raw: Record<string, unknown>): T {
+  const list = (value: unknown) =>
+    Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : null;
+  const methods = list(raw.agentMethods)?.map((method) => method.toUpperCase()) ?? null;
+  const paths = list(raw.agentPaths);
+  return {
+    ...entry,
+    ...(methods ? { agentMethods: methods } : {}),
+    ...(paths ? { agentPaths: paths } : {}),
+  };
+}
+
+function withPinAndTagsOnly<T extends object>(entry: T, raw: Record<string, unknown>): T {
   const tags = tagsFromRaw(raw.tags);
   if (raw.pinned === true && tags) {
     return { ...entry, pinned: true, tags };
@@ -793,7 +813,7 @@ function parseAgentLog(raw: unknown): AgentLogItem[] {
         isText(item.method) &&
         isText(item.path) &&
         (item.status === null || typeof item.status === "number") &&
-        ["prompt", "lease", "denied", "timeout"].includes(item.via as string),
+        ["prompt", "lease", "denied", "timeout", "blocked"].includes(item.via as string),
     )
     .map(({ at, name, origin, method, path, status, via }) => ({
       at,

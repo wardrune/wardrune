@@ -49,7 +49,71 @@ export const MIN_SECRET_LENGTH = 8;
 /** Socket request cap for agent requests (bodies included). */
 export const MAX_AGENT_REQUEST_BYTES = 64 * 1024;
 
-type Credential = { id: string; name: string; origin: string; secret: string };
+/** What an entry allows (TIM-177). An omitted list allows anything, today's behaviour. */
+export type AgentLimits = { methods?: string[]; paths?: string[] };
+
+type Credential = { id: string; name: string; origin: string; secret: string } & AgentLimits;
+
+/** Method list for the form: space or comma separated, uppercased. A string is the error. */
+export function parseAgentMethods(input: string): string[] | string {
+  const methods = [
+    ...new Set(
+      input
+        .toUpperCase()
+        .split(/[\s,]+/)
+        .filter(Boolean),
+    ),
+  ];
+  const bad = methods.find((method) => !METHODS.has(method));
+  return bad ? `Unknown method ${bad}; use ${[...METHODS].join(", ")}` : methods;
+}
+
+/** Path patterns for the form: space or comma separated, each starting with `/`. A string is the error. */
+export function parseAgentPaths(input: string): string[] | string {
+  const paths = [...new Set(input.split(/[\s,]+/).filter(Boolean))];
+  const bad = paths.find(
+    (path) => !/^\/[A-Za-z0-9._~!$&'()*+;=:@/-]*$/.test(path) || /\*{3}/.test(path),
+  );
+  return bad ? `Path ${bad} must start with / and use plain URL path characters` : paths;
+}
+
+/** `*` is any run inside one segment, `**` any run across segments; everything else is literal. */
+function patternRegex(pattern: string): RegExp {
+  const body = pattern
+    .split(/(\*\*|\*)/)
+    .map((part) =>
+      part === "**" ? ".*" : part === "*" ? "[^/]*" : part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+    )
+    .join("");
+  return new RegExp(`^${body}$`);
+}
+
+/**
+ * Whether `pathname` (already `..`-resolved by `new URL`) matches a pattern. An encoded `/`,
+ * `\`, `%` or NUL is refused outright: servers decode those differently, so a path that looks
+ * like one segment here could be two there. Matching is on the decoded path.
+ */
+export function pathAllowed(pathname: string, patterns: readonly string[]): boolean {
+  if (/%(2f|5c|25|00)|\\/i.test(pathname)) return false;
+  let path: string;
+  try {
+    path = decodeURIComponent(pathname);
+  } catch {
+    return false;
+  }
+  return patterns.some((pattern) => patternRegex(pattern).test(path));
+}
+
+/** Why a request falls outside the entry's limits, or null when it fits. */
+function outsideLimits(credential: Credential, method: string, pathname: string): string | null {
+  if (credential.methods && !credential.methods.includes(method)) {
+    return `${credential.name} may only use ${credential.methods.join(", ") || "no methods"}`;
+  }
+  if (credential.paths && !pathAllowed(pathname, credential.paths)) {
+    return `${credential.name} may only reach ${credential.paths.join(", ") || "no paths"}`;
+  }
+  return null;
+}
 
 function credentials(entries: readonly VaultEntry[]): Credential[] {
   const found: Credential[] = [];
@@ -59,16 +123,28 @@ function credentials(entries: readonly VaultEntry[]): Credential[] {
     const origin = originKey(entry.url);
     const secret = entry.type === "apiKey" ? entry.key : entry.password;
     if (origin?.startsWith("https://") && secret.length >= MIN_SECRET_LENGTH)
-      found.push({ id: entry.id, name: entry.name, origin, secret });
+      found.push({
+        id: entry.id,
+        name: entry.name,
+        origin,
+        secret,
+        ...(entry.agentMethods ? { methods: entry.agentMethods } : {}),
+        ...(entry.agentPaths ? { paths: entry.agentPaths } : {}),
+      });
   }
   return found;
 }
 
-export type CredentialInfo = { name: string; host: string };
+export type CredentialInfo = { name: string; host: string } & AgentLimits;
 
-/** Names and allowed hosts only, never values. */
+/** Names, allowed hosts and limits only, never values. */
 export function listCredentials(entries: readonly VaultEntry[]): CredentialInfo[] {
-  return credentials(entries).map(({ name, origin }) => ({ name, host: origin }));
+  return credentials(entries).map(({ name, origin, methods, paths }) => ({
+    name,
+    host: origin,
+    ...(methods ? { methods } : {}),
+    ...(paths ? { paths } : {}),
+  }));
 }
 
 export type UseRequest = {
@@ -208,11 +284,14 @@ export async function requestWithCredential(
   {
     signal,
     approve,
+    blocked,
   }: {
     /** Aborting kills curl (the vault locked). */
     signal?: AbortSignal;
     /** Asked after every policy check passes, before curl runs. */
     approve?: (use: AgentUse) => Promise<Approval>;
+    /** Told when a request falls outside the entry's limits; refused with no prompt (TIM-177). */
+    blocked?: (use: AgentUse) => void;
   } = {},
 ): Promise<UseReply> {
   const matches = credentials(entries).filter((item) => item.name === request.credential);
@@ -259,17 +338,26 @@ export async function requestWithCredential(
     if (rest.includes("{{")) return { ok: false, error: "Unknown placeholder in headers" };
     lines.push(`${name}: ${value.split(placeholder).join(credential.secret)}`);
   }
+  const use: AgentUse = {
+    entryId: credential.id,
+    name: credential.name,
+    origin: credential.origin,
+    method,
+    path: url.pathname,
+    query: url.search,
+    ...(credential.methods ? { methods: credential.methods } : {}),
+    ...(credential.paths ? { paths: credential.paths } : {}),
+    ...(request.relay === undefined ? {} : { relay: relayFingerprint(request.relay) }),
+  };
+  // Before any prompt or lease, so no approval can widen the limits.
+  const outside = outsideLimits(credential, method, url.pathname);
+  if (outside) {
+    blocked?.(use);
+    return { ok: false, error: outside };
+  }
   let issued: string | undefined;
   if (approve) {
-    const approval = await approve({
-      entryId: credential.id,
-      name: credential.name,
-      origin: credential.origin,
-      method,
-      path: url.pathname,
-      query: url.search,
-      ...(request.relay === undefined ? {} : { relay: relayFingerprint(request.relay) }),
-    });
+    const approval = await approve(use);
     if (!approval.ok) return { ok: false, error: approval.error };
     issued = approval.client;
   }

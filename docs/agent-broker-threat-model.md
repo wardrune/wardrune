@@ -9,7 +9,7 @@ Scope: `wardrune mcp` and the TUI's handling of `list_credentials` and `use_cred
 
 1. **Secret values** of `agent`-tagged entries: an agent may use them, never read them.
 2. **Everything else in the vault**: other entries and the master key.
-3. **Where a secret goes**: only to the one https origin its entry names.
+3. **Where a secret goes**: only to the one https origin its entry names, and only for the methods and paths the entry allows, if it sets limits.
 4. **The user's say**: no request runs without the user's approval or a lease they granted.
 5. **The record**: what ran, or was refused at the prompt, is logged in the vault, where the agent can't edit or delete it (but see residual risk 7).
 
@@ -53,6 +53,7 @@ Out of scope: root, a debugger attached to the TUI or anything else that reads i
 | A1 puts the secret in the URL or body to leak it via logs or the origin's echo | `{{name}}` is filled only in header values. CR/LF and invalid header names are refused. | `requestWithCredential` |
 | Secret visible in process listings | Headers go to curl on stdin (`-H @-`), never argv. | `runCurl` |
 | A2 uses a credential the user didn't intend | Only entries tagged `agent`. Each use needs approval; the prompt shows entry, method, origin, path and query. | `credentials`, `src/agentGate.ts`, `src/ui/AgentPrompt.tsx` |
+| A1/A2 uses a credential beyond its intended API calls (e.g. DELETE with a read token) | Optional per-entry allowed methods and path patterns, checked before the prompt or a lease, so neither can widen them. Out-of-limits requests are refused without a prompt and logged as blocked (at most one per credential per 10 s). Paths are matched after `..` resolution; encoded `/`, `\`, `%` and NUL are refused so a server's decoding can't add segments. No limits means any method and path (entries made before TIM-177). | `outsideLimits`, `pathAllowed` in `src/agentBroker.ts` |
 | A2 stretches a lease | A lease covers one client, entry, origin and method, for 15 min or 1 h, in memory only. Lock, idle lock or quit ends all leases. Replacing the entry asks again. | `AgentGate` |
 | A1/A3 floods prompts so the user approves by reflex | One prompt at a time; a deny or timeout pauses prompts for 10 s; keys pressed in the first second don't approve. The screen underneath stays intact. | `AgentGate`, `FILL_ARM_MS`, `src/ui/useInput.ts` |
 | A3 connects to the socket | Socket is 0600 in a 0700 directory, so only the same user can connect. Every `use_credential` still needs approval or a lease. `list_credentials` does not: see residual risk 8. | `startFillServer` in `src/fillSocket.ts` |
@@ -66,12 +67,12 @@ Out of scope: root, a debugger attached to the TUI or anything else that reads i
 
 1. **A lease trusts the relay process (A3).** Leases are bound to the token the TUI issued one `wardrune mcp` process (TIM-165), not to the agent behind it. A same-user process that can read the relay's memory (a debugger, `/proc` on Linux) can take the token; that is residual risk 6. The prompt shows the asking relay's fingerprint (TIM-167), which the user can match against what `wardrune mcp` printed at start; a same-user process that has seen it could grind a relay id to match (48 bits), so a process that asks just before the real agent could still get the lease (residual risk 5). "Same relay as a lease you granted earlier" is shown only for a valid issued token, so it can't be faked. The MCP client's self-reported name is still not trusted or shown.
 2. **Redaction covers plain and common encodings only (A4).** Base64 (any byte offset, so Basic auth too), percent-encoded and hex copies are scrubbed (TIM-178). An origin that returns the token split, double-encoded or otherwise transformed gets it past redaction. This needs control of the allowed origin, which already holds the token.
-3. **The token's own power (A2).** Within its origin the agent can do anything the token allows, such as delete a repository. Scope tokens narrowly, and approve writes with **This request only** rather than a lease.
+3. **The token's own power (A2).** Without limits, within its origin the agent can do anything the token allows, such as delete a repository. Method and path limits (TIM-177) narrow this, but don't look at the query or body, so a `POST` allowed to `/graphql` can still run any mutation. Scope tokens narrowly too, and approve writes with **This request only** rather than a lease.
 4. **Response content (A1).** Response bodies go back to the agent unfiltered except for redaction. A hostile origin can inject instructions into them. The origin allowlist limits this to sites the user chose.
 5. **Approval fatigue (A2).** A user who always picks "1 hour" weakens the prompt. The Agent activity log makes it visible after the fact.
 6. **Same-user malware.** Anything running as the user can also read the terminal or inject keystrokes. The broker raises the cost (no value on disk, in env or argv) but does not stop it.
 
-7. **The log can be flushed (A2, A3).** It keeps the last 500 items, so under a lease an agent can make enough cheap requests to push older records out. Refusals during the 10 s cooldown, or while another prompt is open, aren't logged. Export the log regularly if you rely on it.
+7. **The log can be flushed (A2, A3).** It keeps the last 500 items, so under a lease an agent can make enough cheap requests to push older records out. Refusals during the 10 s cooldown, or while another prompt is open, aren't logged, and out-of-limits refusals are logged at most once per 10 s. Export the log regularly if you rely on it.
 8. **Credential names are visible without approval (A3).** While the TUI is unlocked, `list_credentials` gives any same-user process the names and origins of `agent`-tagged entries, without a prompt or a log entry. Never values.
 9. **Prompts without a lease can be crowded out (A3).** A same-user program can keep the prompt busy or keep the shared cooldown running, so an agent without a lease can't get a prompt. An agent holding a lease has its own cooldown and keeps running under its lease (TIM-168). Clients without a lease can't be told apart, so their cooldown stays shared on purpose.
 

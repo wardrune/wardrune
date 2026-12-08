@@ -40,6 +40,10 @@ export type BookmarkFields = {
 export type EntryFields = (PasswordFields | ApiKeyFields | NoteFields | BookmarkFields) & {
   /** Lowercase labels. Omitted when the entry has none. */
   tags?: string[];
+  /** Agent Broker (TIM-177): methods this credential may use. Omitted = any. */
+  agentMethods?: string[];
+  /** Agent Broker (TIM-177): path patterns (`*` one segment, `**` any) it may reach. Omitted = any. */
+  agentPaths?: string[];
 };
 
 /** A small file sealed inside the vault (recovery codes, SSH keys, licenses). */
@@ -88,8 +92,11 @@ export type AgentLogItem = {
   path: string;
   /** HTTP status, or null when curl failed or nothing ran. */
   status: number | null;
-  /** Approved at the prompt or under an earlier lease; or refused there, so nothing ran. */
-  via: "prompt" | "lease" | "denied" | "timeout";
+  /**
+   * Approved at the prompt or under an earlier lease; refused there; or `blocked` without a
+   * prompt for falling outside the entry's method/path limits (TIM-177). Refused: nothing ran.
+   */
+  via: "prompt" | "lease" | "denied" | "timeout" | "blocked";
 };
 
 export type VaultPayload = {

@@ -800,4 +800,48 @@ describe("VaultController agent broker", () => {
     vault.agentGate.getPending()?.answer(null);
     await afterLock;
   });
+
+  it("refuses outside an entry's limits with no prompt, logs it, and a lease can't widen them (TIM-177)", async () => {
+    const entry = vault.getSession()?.payload.entries[0];
+    if (entry?.type !== "apiKey") throw new Error("no entry");
+    const { id, createdAt: _c, ...fields } = entry;
+    await vault.update(id, { ...fields, agentMethods: ["GET"], agentPaths: ["/user"] });
+    vault.lock();
+    await vault.unlock("master");
+    expect(vault.getSession()?.payload.entries[0]).toMatchObject({
+      agentMethods: ["GET"],
+      agentPaths: ["/user"],
+    });
+
+    // A lease for GET /user...
+    const first = use();
+    await vi.waitFor(() => expect(vault.agentGate.getPending()?.paths).toEqual(["/user"]));
+    vault.agentGate.getPending()?.answer(15 * 60_000);
+    const { client } = (await first) as { client: string };
+    // ...doesn't reach another path or method, and neither asks.
+    const ask = (method: string, url: string) =>
+      vault.agentRequest({
+        v: 1,
+        type: "agent-use",
+        client,
+        credential: "github",
+        method,
+        url,
+        headers: {},
+      });
+    expect(await ask("GET", "https://api.github.com/user/../repos/x")).toMatchObject({
+      ok: false,
+      error: "github may only reach /user",
+    });
+    expect(await ask("DELETE", "https://api.github.com/user")).toMatchObject({ ok: false });
+    expect(vault.agentGate.getPending()).toBeNull();
+    expect(runs).toBe(1);
+    // The second refusal falls in the first one's cooldown, so a loop can't flood the log.
+    expect(vault.agentLog().map((item) => [item.method, item.path, item.status, item.via])).toEqual(
+      [
+        ["GET", "/user", 200, "prompt"],
+        ["GET", "/repos/x", null, "blocked"],
+      ],
+    );
+  });
 });
