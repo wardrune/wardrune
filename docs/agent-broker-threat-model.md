@@ -45,7 +45,7 @@ Out of scope: root, a debugger attached to the TUI or anything else that reads i
 
 | Threat | Mitigation | Where |
 |---|---|---|
-| A1 reads a value from a tool reply | Replies hold names, origins, status and a redacted body; never the value. Every exact occurrence of the secret becomes `[redacted:name]`. | `redact`, `requestWithCredential` in `src/agentBroker.ts` |
+| A1 reads a value from a tool reply | Replies hold names, origins, status and a redacted body; never the value. Every occurrence of the secret, or of its base64, base64url, percent-encoded or hex form, becomes `[redacted:name]`. | `redact`, `requestWithCredential` in `src/agentBroker.ts` |
 | A1 confirms a guessed short secret through redaction | Secrets under 8 characters are never offered. | `MIN_SECRET_LENGTH` |
 | A1 sends the secret to its own host | URL must be `https://`, exactly the entry's origin (host and port), no `user@`. curl gets the normalized URL that passed the check. No redirects. | `requestWithCredential`, `originKey` in `src/fillMatch.ts` |
 | A1 steers a shared CDN or proxy to another site | `Host`, `Forwarded`, `X-Forwarded-Host` and similar headers are refused. | `ROUTING_HEADERS` |
@@ -65,7 +65,7 @@ Out of scope: root, a debugger attached to the TUI or anything else that reads i
 ## Residual risks
 
 1. **A lease trusts the relay process (A3).** Leases are bound to the token the TUI issued one `wardrune mcp` process (TIM-165), not to the agent behind it. A same-user process that can read the relay's memory (a debugger, `/proc` on Linux) can take the token; that is residual risk 6. The prompt shows the asking relay's fingerprint (TIM-167), which the user can match against what `wardrune mcp` printed at start; a same-user process that has seen it could grind a relay id to match (48 bits), so a process that asks just before the real agent could still get the lease (residual risk 5). "Same relay as a lease you granted earlier" is shown only for a valid issued token, so it can't be faked. The MCP client's self-reported name is still not trusted or shown.
-2. **Redaction is exact-match (A4).** An origin that returns the token base64- or URL-encoded, split, or transformed gets it past redaction. This needs control of the allowed origin, which already holds the token.
+2. **Redaction covers plain and common encodings only (A4).** Base64 (any byte offset, so Basic auth too), percent-encoded and hex copies are scrubbed (TIM-178). An origin that returns the token split, double-encoded or otherwise transformed gets it past redaction. This needs control of the allowed origin, which already holds the token.
 3. **The token's own power (A2).** Within its origin the agent can do anything the token allows, such as delete a repository. Scope tokens narrowly, and approve writes with **This request only** rather than a lease.
 4. **Response content (A1).** Response bodies go back to the agent unfiltered except for redaction. A hostile origin can inject instructions into them. The origin allowlist limits this to sites the user chose.
 5. **Approval fatigue (A2).** A user who always picks "1 hour" weakens the prompt. The Agent activity log makes it visible after the fact.

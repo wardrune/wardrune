@@ -27,7 +27,7 @@ It's on whenever the TUI is unlocked, but sees only entries you tag `agent`. Eve
 ## Tools
 
 - `list_credentials`: the names and allowed origins of entries tagged `agent`. Never values.
-- `use_credential`: `{credential, method, url, headers, body?}`. Waits for your approval in the TUI (up to 30 s) unless a lease covers it. Put `{{name}}` in a header value, e.g. `Authorization: Bearer {{github}}`. Returns `HTTP <status>` and the body (64 KB max), with every occurrence of the secret replaced by `[redacted:name]`.
+- `use_credential`: `{credential, method, url, headers, body?}`. Waits for your approval in the TUI (up to 30 s) unless a lease covers it. Put `{{name}}` in a header value, e.g. `Authorization: Bearer {{github}}`. Returns `HTTP <status>` and the body (64 KB max), with every occurrence of the secret, and of its base64 (standard or URL-safe, padded or not, including inside a Basic auth string), percent-encoded and hex forms, replaced by `[redacted:name]`.
 
 ## Approval and leases
 
@@ -77,5 +77,5 @@ The full threat model, with attackers, mitigations and residual risks, is in [ag
 ## Known gaps (the rest of TIM-152)
 
 - **A lease trusts the process that holds it.** Leases are bound to one `wardrune mcp` process, not to the agent behind it. Malware running as you that can read that process's memory could take its token, but such malware can also read your terminal. The relay fingerprint in the prompt helps you tell agents apart, but another program could copy it, so grant a lease only when you just asked your agent to do something.
-- **Redaction is exact-match.** A server that echoes the token base64-encoded, URL-encoded or split up would get past it. An attacker would need control of the allowed origin to do that.
+- **Redaction covers the secret and its common encodings only.** Plain, base64 (standard and URL-safe, with or without padding, at any byte offset), percent-encoded and hex copies are scrubbed. A server that echoes the token split up, reversed, hashed, double-encoded or otherwise transformed would get past it. An attacker would need control of the allowed origin to do that.
 - **A response can still act on your behalf.** The agent can do anything the token allows on the allowed origin, such as delete a repo with a GitHub token. Scope tokens narrowly.

@@ -151,9 +151,50 @@ export type CurlRunner = (
   signal?: AbortSignal,
 ) => Promise<CurlResult>;
 
-/** Replace every occurrence of `secret` with a marker. */
+/**
+ * Base64 runs fixed by `bytes` alone when they sit at byte offset 0, 1 or 2 of
+ * a longer encoded string, such as `user:secret` in a Basic auth header.
+ */
+function base64Cores(bytes: Buffer): string[] {
+  return [0, 1, 2].map((shift) => {
+    const total = shift + bytes.length;
+    const b64 = Buffer.concat([Buffer.alloc(shift), bytes]).toString("base64");
+    // Skip chars that mix in the bytes before; keep whole groups plus the
+    // trailing chars not mixed with the bytes after.
+    return b64.slice([0, 2, 3][shift], Math.floor(total / 3) * 4 + (total % 3));
+  });
+}
+
+/**
+ * The secret plus its base64 (standard, URL-safe, padded or not, at any byte
+ * offset), percent-encoded and hex forms, and those with `/` JSON-escaped as
+ * `\/`, longest first.
+ */
+function secretForms(secret: string): string[] {
+  const bytes = Buffer.from(secret);
+  const padded = bytes.toString("base64");
+  const b64 = [padded, padded.replace(/=+$/, ""), ...base64Cores(bytes)];
+  const pct = [encodeURIComponent(secret), new URLSearchParams({ s: secret }).toString().slice(2)];
+  const hex = bytes.toString("hex");
+  const forms = [
+    ...b64,
+    ...b64.map((s) => s.replace(/\+/g, "-").replace(/\//g, "_")),
+    ...pct,
+    ...pct.map((s) => s.replace(/%[0-9A-F]{2}/g, (m) => m.toLowerCase())),
+    hex,
+    hex.toUpperCase(),
+  ].filter((f) => f.length >= MIN_SECRET_LENGTH);
+  const escaped = [secret, ...forms]
+    .filter((f) => f.includes("/"))
+    .map((f) => f.replaceAll("/", "\\/"));
+  return [...new Set([secret, ...forms, ...escaped])].sort((a, b) => b.length - a.length);
+}
+
+/** Replace every occurrence of `secret`, and of its encoded forms, with a marker. */
 export function redact(text: string, name: string, secret: string): string {
-  return secret ? text.split(secret).join(`[redacted:${name}]`) : text;
+  if (!secret) return text;
+  for (const form of secretForms(secret)) text = text.split(form).join(`[redacted:${name}]`);
+  return text;
 }
 
 /**

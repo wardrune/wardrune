@@ -225,6 +225,18 @@ describe("requestWithCredential", () => {
     );
     expect(reply).toEqual({ ok: false, error: "curl: failed [redacted:github]" });
   });
+
+  it("redacts a base64 echo of the secret in the body (TIM-178)", async () => {
+    const basic = Buffer.from(`me:${TOKEN}`).toString("base64");
+    const reply = await requestWithCredential(
+      entries,
+      get("https://api.github.com/", { A: "{{github}}" }),
+      async () => ({ code: 0, stdout: `{"auth":"Basic ${basic}"}\n200`, stderr: "" }),
+    );
+    expect(reply.ok && reply.output).toMatch(
+      /^\{"auth":"Basic .{0,6}\[redacted:github\].{0,3}"\}$/,
+    );
+  });
 });
 
 describe("parseAgentRequest", () => {
@@ -286,5 +298,54 @@ describe("parseAgentRequest", () => {
 describe("redact", () => {
   it("replaces every occurrence", () => {
     expect(redact("a S b S", "n", "S")).toBe("a [redacted:n] b [redacted:n]");
+  });
+
+  // TIM-178: encoded copies of the secret.
+  const secret = "?s3cr+t/val ue?&~é"; // base64 holds both + and /
+  const bytes = Buffer.from(secret);
+  const b64 = bytes.toString("base64");
+  const urlSafe = (s: string) => s.replace(/\+/g, "-").replace(/\//g, "_");
+  const pct = encodeURIComponent(secret);
+  const form = new URLSearchParams({ s: secret }).toString().slice(2);
+  const hex = bytes.toString("hex");
+
+  it.each([
+    ["base64", b64],
+    ["base64 unpadded", b64.replace(/=+$/, "")],
+    ["base64url", urlSafe(b64)],
+    ["base64url unpadded", urlSafe(b64).replace(/=+$/, "")],
+    ["percent-encoded", pct],
+    ["percent-encoded lowercase", pct.replace(/%[0-9A-F]{2}/g, (m) => m.toLowerCase())],
+    ["form-encoded", form],
+    ["hex", hex],
+    ["hex uppercase", hex.toUpperCase()],
+    ["JSON-escaped base64", b64.replaceAll("/", "\\/")],
+  ])("redacts the %s form", (_, encoded) => {
+    expect(encoded).not.toBe(secret);
+    expect(redact(`a ${encoded} b`, "n", secret)).toBe("a [redacted:n] b");
+  });
+
+  it.each(["u:", "us:", "use:"])(
+    "redacts the secret inside a Basic auth string after %j",
+    (user) => {
+      for (const enc of [
+        (b: Buffer) => b.toString("base64"),
+        (b: Buffer) => b.toString("base64url"),
+      ]) {
+        const basic = enc(Buffer.from(`${user}${secret}`));
+        const out = redact(`Authorization: Basic ${basic}`, "n", secret);
+        expect(out).toContain("[redacted:n]");
+        // Left over: the user's chars plus the few that mix user or padding with the secret.
+        expect(
+          out.replace(/^Authorization: Basic /, "").replace("[redacted:n]", "").length,
+        ).toBeLessThanOrEqual(Math.ceil((user.length * 4) / 3) + 1 + 2);
+      }
+    },
+  );
+
+  it("leaves unrelated text alone", () => {
+    expect(redact("hello 1234567890abcdef world", "n", "longsecretvalue1")).toBe(
+      "hello 1234567890abcdef world",
+    );
   });
 });
