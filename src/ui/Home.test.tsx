@@ -68,6 +68,26 @@ describe("Home", () => {
     cleanup = undefined;
   });
 
+  it("warns about an expired API key under the list (TIM-182)", async () => {
+    const { frame, unmount } = renderHome({
+      entries: [
+        ...entries,
+        {
+          id: "k",
+          createdAt: "2026-01-01T00:00:00.000Z",
+          type: "apiKey",
+          name: "openai",
+          key: "sk-test",
+          url: "",
+          expiresAt: "2000-01-01",
+        },
+      ],
+    });
+    cleanup = unmount;
+    await tick();
+    expect(frame()).toContain("⚠ API key openai expired");
+  });
+
   it("filters the list as you type", async () => {
     const { stdin, frame, unmount } = renderHome();
     cleanup = unmount;

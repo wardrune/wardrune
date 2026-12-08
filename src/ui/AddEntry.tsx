@@ -18,6 +18,7 @@ import {
   type SiteKey,
 } from "../sites.js";
 import { parseAgentMethods, parseAgentPaths, parseAgentReturns } from "../agentBroker.js";
+import { parseExpiry } from "../health.js";
 import { formatTags, parseTags } from "../tags.js";
 import { parseTotp } from "../totp.js";
 import type { EntryFields, EntryType } from "../types.js";
@@ -42,6 +43,9 @@ const TOTP_WARNING =
 const LIMITS_HINT =
   "Agent Broker limits for agent-tagged entries. Blank allows any. Methods like GET POST; paths like /user /repos/me/* (* one segment, ** any); returns: reply fields like access_token kept as short-lived credentials.";
 
+const EXPIRES_HINT =
+  "Optional date the key stops working, like 2027-03-31. Home warns 14 days ahead.";
+
 const TYPE_LABEL: Record<EntryType, string> = {
   password: "password",
   apiKey: "api key",
@@ -59,6 +63,7 @@ type FieldName =
   | "url"
   | "totp"
   | "key"
+  | "expires"
   | "body"
   | "notes"
   | "site"
@@ -87,7 +92,7 @@ function fieldsForType(type: EntryType, lockType: boolean, site: SiteKey): Field
           "returns",
         ]
       : type === "apiKey"
-        ? ["name", "key", "url", "tags", "methods", "paths", "returns"]
+        ? ["name", "key", "url", "expires", "tags", "methods", "paths", "returns"]
         : type === "bookmark"
           ? ["name", "site", ...(site === "other" ? (["template"] as const) : []), "links", "tags"]
           : ["name", "body", "tags"];
@@ -99,7 +104,7 @@ function emptyValues(type: EntryType): Record<string, string> {
     return { name: "", username: "", password: "", url: "", totp: "", notes: "", tags: "" };
   }
   if (type === "apiKey") {
-    return { name: "", key: "", url: "", tags: "" };
+    return { name: "", key: "", url: "", expires: "", tags: "" };
   }
   if (type === "bookmark") {
     return { name: "", template: "", links: "", tags: "" };
@@ -133,6 +138,7 @@ function valuesFromInitial(initial: EntryFields): Record<string, string> {
       name: initial.name,
       key: initial.key,
       url: initial.url,
+      expires: initial.expiresAt ?? "",
       tags,
     };
   }
@@ -212,9 +218,20 @@ function buildFields(
     if (!values.key) {
       return { error: "Key is required", field: "key" };
     }
+    const rawExpiry = (values.expires ?? "").trim();
+    const expiresAt = rawExpiry ? parseExpiry(rawExpiry) : null;
+    if (rawExpiry && !expiresAt) {
+      return { error: "Expires must be a date like 2027-03-31, or blank", field: "expires" };
+    }
     return withLimits(
       withTags(
-        { type: "apiKey", name, key: values.key ?? "", url: (values.url ?? "").trim() },
+        {
+          type: "apiKey",
+          name,
+          key: values.key ?? "",
+          url: (values.url ?? "").trim(),
+          ...(expiresAt ? { expiresAt } : {}),
+        },
         values,
       ),
       values,
@@ -405,12 +422,14 @@ export function AddEntry({
   const width = columns ? columns - 2 : undefined;
   const totpWarning = type === "password" && (field === "totp" || Boolean(values.totp));
   const limitsHint = field === "methods" || field === "paths" || field === "returns";
+  const expiresHint = field === "expires";
   const multilineRows = fitRows(
     rows,
     FORM_CHROME_ROWS +
       wrappedLines(footer, width) +
       (totpWarning ? 1 + wrappedLines(TOTP_WARNING, width) : 0) +
       (limitsHint ? 1 + wrappedLines(LIMITS_HINT, width) : 0) +
+      (expiresHint ? 1 + wrappedLines(EXPIRES_HINT, width) : 0) +
       (lockType ? 2 : 0) +
       (fields.length - 1) +
       (type === "password" || type === "bookmark" ? 2 : 0) +
@@ -497,6 +516,11 @@ export function AddEntry({
       {limitsHint ? (
         <Box marginTop={1}>
           <Text dimColor>{LIMITS_HINT}</Text>
+        </Box>
+      ) : null}
+      {expiresHint ? (
+        <Box marginTop={1}>
+          <Text dimColor>{EXPIRES_HINT}</Text>
         </Box>
       ) : null}
       {type === "bookmark" ? (

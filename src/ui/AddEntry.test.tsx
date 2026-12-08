@@ -206,8 +206,8 @@ describe("AddEntry", () => {
     expect(lastFrame()).toMatch(/paths +\/user/);
     expect(lastFrame()).toMatch(/returns +access_token/);
 
-    // name → key → url → tags → methods
-    await type(stdin, TAB, TAB, TAB, TAB);
+    // name → key → url → expires → tags → methods
+    await type(stdin, TAB, TAB, TAB, TAB, TAB);
     expect(lastFrame()).toContain("Agent Broker limits");
     await type(stdin, "g", "e", "t", " ", "x", CTRL_S);
     expect(lastFrame()).toContain("Unknown method X");
@@ -222,6 +222,33 @@ describe("AddEntry", () => {
       agentMethods: ["GET"],
       agentPaths: ["/user"],
       agentReturns: ["access_token"],
+    });
+  });
+
+  it("sets an optional expiry date on an API key and rejects a bad one (TIM-182)", async () => {
+    const onSave = vi.fn<(fields: EntryFields) => void>();
+    const { stdin, lastFrame, unmount } = render(
+      <AddEntry
+        initial={{ type: "apiKey", name: "k", key: "secret", url: "x.io" }}
+        onCancel={vi.fn()}
+        onSave={onSave}
+      />,
+    );
+    cleanup = unmount;
+    await tick();
+    // name → key → url → expires
+    await type(stdin, TAB, TAB, TAB);
+    expect(lastFrame()).toContain("Home warns 14 days ahead");
+    await type(stdin, ..."2027-02-30", CTRL_S);
+    expect(lastFrame()).toContain("Expires must be a date");
+    expect(onSave).not.toHaveBeenCalled();
+    await type(stdin, "\u007f", "\u007f", "2", "8", CTRL_S);
+    expect(onSave).toHaveBeenCalledWith({
+      type: "apiKey",
+      name: "k",
+      key: "secret",
+      url: "x.io",
+      expiresAt: "2027-02-28",
     });
   });
 

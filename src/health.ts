@@ -43,9 +43,63 @@ export type HealthIssue = {
   weak: boolean;
   /** Days since the password last changed, when over the limit. */
   oldDays?: number;
+  /** API keys (TIM-182): the expiry date, when it has passed. */
+  expiredOn?: string;
 };
 
-/** Reused, weak and old password entries, in vault order. Compares passwords in memory only. */
+/** API keys expiring within this many days get the home screen warning. */
+export const EXPIRY_WARNING_DAYS = 14;
+
+/** A real `YYYY-MM-DD` date, or null. */
+export function parseExpiry(input: string): string | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(input.trim());
+  if (!match) return null;
+  const [year, month, day] = match.slice(1).map(Number);
+  const date = new Date(year, month - 1, day);
+  return date.getMonth() === month - 1 && date.getDate() === day ? match[0] : null;
+}
+
+/** Whole local days from today until an API key's expiry date (negative once passed), or null without one. */
+export function daysUntilExpiry(entry: VaultEntry, now = Date.now()): number | null {
+  if (entry.type !== "apiKey" || !entry.expiresAt) return null;
+  const [year, month, day] = entry.expiresAt.split("-").map(Number);
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  // Round: a DST change makes the gap between two midnights 23 or 25 hours.
+  return Math.round((new Date(year, month - 1, day).getTime() - today.getTime()) / DAY_MS);
+}
+
+/** Expired after its last day: an entry expiring today still works today. */
+export function isExpired(entry: VaultEntry, now = Date.now()): boolean {
+  return (daysUntilExpiry(entry, now) ?? 0) < 0;
+}
+
+/** One line naming API keys that are expired or expire soon, or null when none do. Names and dates only. */
+export function expiryWarning(entries: VaultEntry[], now = Date.now()): string | null {
+  const soon = entries.flatMap((entry) => {
+    const days = daysUntilExpiry(entry, now);
+    if (days === null || days > EXPIRY_WARNING_DAYS) return [];
+    const when =
+      days < 0
+        ? "expired"
+        : days === 0
+          ? "expires today"
+          : `expires in ${days} day${days === 1 ? "" : "s"}`;
+    return [`${entry.name} ${when}`];
+  });
+  return soon.length > 0 ? `API key ${soon.join(", ")}` : null;
+}
+
+/** Expired, or expiring within `EXPIRY_WARNING_DAYS`. */
+export function expiresSoon(entry: VaultEntry, now = Date.now()): boolean {
+  const days = daysUntilExpiry(entry, now);
+  return days !== null && days <= EXPIRY_WARNING_DAYS;
+}
+
+/**
+ * Reused, weak and old password entries, then expired API keys (TIM-182), in vault order.
+ * Compares passwords in memory only.
+ */
 export function passwordHealth(
   entries: VaultEntry[],
   now = Date.now(),
@@ -75,6 +129,17 @@ export function passwordHealth(
         reusedWith,
         weak,
         ...(old ? { oldDays: days } : {}),
+      });
+    }
+  }
+  for (const entry of entries) {
+    if (entry.type === "apiKey" && entry.expiresAt && isExpired(entry, now)) {
+      issues.push({
+        id: entry.id,
+        name: entry.name,
+        reusedWith: [],
+        weak: false,
+        expiredOn: entry.expiresAt,
       });
     }
   }

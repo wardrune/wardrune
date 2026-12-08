@@ -45,6 +45,10 @@ An `agent` entry can also limit what it may be used for. Edit the entry and fill
 
 A blank field allows anything, as before limits existed: entries saved earlier keep working unchanged. A request outside the limits is refused without a prompt and recorded in Agent activity as **outside limits**. Limits are checked on every request, before any prompt or lease, so a lease never widens them. The path is checked after `.` and `..` segments are resolved, and a path holding an encoded `/`, `\`, `%` or NUL (`%2F`, `%5C`, `%25`, `%00`) is refused outright, since servers decode those differently. `list_credentials` and the Agent request prompt show the limits.
 
+## Expiry dates
+
+Give an API key entry an **expires** date (`YYYY-MM-DD`) and Wardrune warns on the home screen from 14 days before it. Once the date has passed, the health check lists the key and the Agent request prompt says it has expired. The request still runs if you allow it; Wardrune doesn't know whether the service has really revoked the key.
+
 ## Tokens in replies
 
 Some endpoints hand back another credential, such as an OAuth `access_token` or a session token. List those reply fields in the entry's **returns** field, e.g. `access_token` or `data.session.token` (dotted paths into a JSON reply; a form-encoded reply like `access_token=...&scope=repo` works for top-level fields).

@@ -2,7 +2,9 @@ import { Box, Text } from "ink";
 import { useInput } from "./useInput.js";
 import { useMemo, useState } from "react";
 import {
+  expiresSoon,
   type HealthIssue,
+  isExpired,
   MAX_PASSWORD_AGE_DAYS,
   type PasswordRating,
   passwordHealth,
@@ -21,8 +23,13 @@ const RATING_COLOR: Record<PasswordRating, string> = {
   great: theme.success,
 };
 
-/** Colored strength dot for a password entry; two blank columns for anything else, to keep rows aligned. */
+/** Colored strength dot for a password entry, `!` for an API key expiring soon; two blank columns for anything else, to keep rows aligned. */
 export function RatingDot({ entry, label }: { entry: VaultEntry; label?: boolean }) {
+  if (entry.type === "apiKey" && expiresSoon(entry)) {
+    const color = isExpired(entry) ? theme.danger : theme.accent;
+    if (!label) return <Text color={color}>{"! "}</Text>;
+    return <Text color={color}>{`  ! ${isExpired(entry) ? "expired" : "expires soon"}`}</Text>;
+  }
   if (entry.type !== "password" || !entry.password) {
     return label ? null : <Text>{"  "}</Text>;
   }
@@ -35,12 +42,13 @@ function reasons(issue: HealthIssue): string {
     issue.reusedWith.length > 0 ? `reused with ${issue.reusedWith.join(", ")}` : "",
     issue.weak ? "weak" : "",
     issue.oldDays !== undefined ? `${issue.oldDays} days old` : "",
+    issue.expiredOn ? `expired ${issue.expiredOn}` : "",
   ]
     .filter(Boolean)
     .join(" · ");
 }
 
-/** Reused, weak and old passwords. Shows names and reasons only; Enter edits the entry. */
+/** Reused, weak and old passwords, and expired API keys. Shows names and reasons only; Enter edits the entry. */
 export function HealthCheck({
   entries,
   onEdit,
@@ -74,7 +82,7 @@ export function HealthCheck({
       status={issues.length > 0 ? listStatus(selected, issues.length, start, end) : undefined}
     >
       {issues.length === 0 ? (
-        <Text dimColor>No reused, weak or old passwords.</Text>
+        <Text dimColor>No reused, weak or old passwords, or expired API keys.</Text>
       ) : (
         <Box flexDirection="column">
           <Box marginBottom={1}>

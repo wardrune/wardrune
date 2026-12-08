@@ -28,6 +28,7 @@ import type {
 } from "./types.js";
 import { parseSequence } from "./secretSequence.js";
 import { parseContacts, parseIdentity } from "./share.js";
+import { parseExpiry } from "./health.js";
 import { isSiteKey, parseTemplate } from "./sites.js";
 import { parseTags } from "./tags.js";
 import { challengeResponse } from "./yubikey.js";
@@ -499,6 +500,12 @@ function attachmentsFromRaw(raw: unknown): Attachment[] {
   });
 }
 
+/** API key expiry (TIM-182): kept only as a real `YYYY-MM-DD` date. */
+function expiryFromRaw(value: unknown): { expiresAt?: string } {
+  const expiresAt = typeof value === "string" ? parseExpiry(value) : null;
+  return expiresAt ? { expiresAt } : {};
+}
+
 function withMeta<T extends object>(entry: T, raw: Record<string, unknown>): T {
   const attachments = attachmentsFromRaw(raw.attachments);
   const base = attachments.length > 0 ? { ...entry, attachments } : entry;
@@ -631,6 +638,7 @@ export function normalizeEntry(raw: unknown): VaultEntry {
         name,
         key: asString(entry.key),
         url: asString(entry.url),
+        ...expiryFromRaw(entry.expiresAt),
         createdAt,
       },
       entry,

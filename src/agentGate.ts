@@ -12,6 +12,8 @@ export type AgentUse = {
   /** The entry's limits (TIM-177), shown so the user knows what a lease can reach. */
   methods?: string[];
   paths?: string[];
+  /** The key's expiry date (TIM-182), set only once it has passed. Shown as a note; the request still runs if allowed. */
+  expiredOn?: string;
   /** Fingerprint of the asking relay's id (TIM-167), if it sent one. A hint, not proof: shown, never logged. */
   relay?: string;
   /**

@@ -6,6 +6,7 @@ import type { MenuItem } from "./ActionMenu.js";
 import { AddEntry } from "./AddEntry.js";
 import { ConfirmDelete } from "./ConfirmDelete.js";
 import { EntryDetail } from "./EntryDetail.js";
+import { expiryWarning } from "../health.js";
 import { HealthCheck } from "./HealthCheck.js";
 import { HomeList, type ListFocus } from "./HomeList.js";
 import { LeakScan } from "./LeakScan.js";
@@ -125,6 +126,8 @@ export function Home({
     [entries, filter, typeFilter],
   );
   // Stable between renders: SendToIPhone restarts its transfer when `entry` changes.
+  // Not memoized: the day count changes with the clock, not just with entries.
+  const expiring = expiryWarning(entries);
   const sendable = useMemo(() => sendableEntries(entries), [entries]);
   const indexOf = (current: Selection | null) => {
     if (!current) {
@@ -319,6 +322,7 @@ export function Home({
       listFocus={listFocus}
       onFocus={setListFocus}
       notice={notice ?? backupNotice}
+      warning={expiring}
       onOpen={(entry) => {
         onDismissSaved?.();
         show({ kind: "detail", id: entry.id });

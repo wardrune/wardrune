@@ -45,6 +45,7 @@ export function detailFields(entry: VaultEntry, revealed: boolean): DetailField[
         secret: true,
       },
       { label: "url", value: entry.url || "—" },
+      ...(entry.expiresAt ? [{ label: "expires", value: entry.expiresAt }] : []),
     ];
   }
   if (entry.type === "bookmark") {

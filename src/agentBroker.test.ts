@@ -185,6 +185,23 @@ describe("requestWithCredential", () => {
     expect(reply).toEqual({ ok: false, error: "Wardrune locked during the request" });
   });
 
+  it("tells the approver when the key has expired (TIM-182)", async () => {
+    const seen: AgentUse[] = [];
+    const approve = async (use: AgentUse) => {
+      seen.push(use);
+      return { ok: true as const, via: "prompt" as const };
+    };
+    const dated = (expiresAt: string) =>
+      entries.map((entry) => (entry.id === "1" ? { ...entry, expiresAt } : entry));
+    await requestWithCredential(dated("2000-01-01"), get("https://api.github.com/"), echoCurl(), {
+      approve,
+    });
+    await requestWithCredential(dated("9999-01-01"), get("https://api.github.com/"), echoCurl(), {
+      approve,
+    });
+    expect(seen.map((use) => use.expiredOn)).toEqual(["2000-01-01", undefined]);
+  });
+
   it("shows the approver the relay's fingerprint, never its id (TIM-167)", async () => {
     const relay = "r".repeat(22);
     const seen: AgentUse[] = [];

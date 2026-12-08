@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import type { AgentUse, Approval } from "./agentGate.js";
 import { originKey } from "./fillMatch.js";
+import { isExpired } from "./health.js";
 import type { VaultEntry } from "./types.js";
 
 /**
@@ -64,6 +65,8 @@ export type Credential = {
   returns?: string[];
   /** Epoch ms; only on derived credentials, which live in memory. */
   expires?: number;
+  /** API key expiry date (TIM-182), set once it has passed; only on vault entries. */
+  expiredOn?: string;
 } & AgentLimits;
 
 /** Reply fields for the form: space or comma separated dotted paths (`access_token`, `data.token`). */
@@ -171,6 +174,9 @@ function credentials(entries: readonly VaultEntry[]): Credential[] {
         ...(entry.agentMethods ? { methods: entry.agentMethods } : {}),
         ...(entry.agentPaths ? { paths: entry.agentPaths } : {}),
         ...(entry.agentReturns?.length ? { returns: entry.agentReturns } : {}),
+        ...(entry.type === "apiKey" && entry.expiresAt && isExpired(entry)
+          ? { expiredOn: entry.expiresAt }
+          : {}),
       });
   }
   return found;
@@ -434,6 +440,7 @@ export async function requestWithCredential(
     query: url.search,
     ...(credential.methods ? { methods: credential.methods } : {}),
     ...(credential.paths ? { paths: credential.paths } : {}),
+    ...(credential.expiredOn ? { expiredOn: credential.expiredOn } : {}),
     ...(request.relay === undefined ? {} : { relay: relayFingerprint(request.relay) }),
   };
   // Before any prompt or lease, so no approval can widen the limits.

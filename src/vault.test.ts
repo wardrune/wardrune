@@ -156,6 +156,22 @@ describe("normalizeEntry", () => {
     });
   });
 
+  it("keeps a valid API key expiry date and drops a bad one (TIM-182)", () => {
+    const raw = {
+      id: "a",
+      type: "apiKey",
+      name: "openai",
+      key: "sk-test",
+      url: "",
+      createdAt: "2026-01-01T00:00:00.000Z",
+    };
+    expect(normalizeEntry({ ...raw, expiresAt: "2027-03-31" })).toMatchObject({
+      expiresAt: "2027-03-31",
+    });
+    expect(normalizeEntry({ ...raw, expiresAt: "soon" })).not.toHaveProperty("expiresAt");
+    expect(normalizeEntry(raw)).not.toHaveProperty("expiresAt");
+  });
+
   it("keeps pinned true and treats anything else as unpinned", () => {
     expect(
       normalizeEntry({

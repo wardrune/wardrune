@@ -18,6 +18,8 @@ export type ApiKeyFields = {
   name: string;
   key: string;
   url: string;
+  /** Local date `YYYY-MM-DD` the key stops working (TIM-182). Omitted = no expiry. */
+  expiresAt?: string;
 };
 
 export type NoteFields = {

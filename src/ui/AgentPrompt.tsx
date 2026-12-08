@@ -49,6 +49,11 @@ export function AgentPrompt({ prompt, onLock }: { prompt: Prompt; onLock: () => 
           {prompt.query}
         </Text>
       )}
+      {prompt.expiredOn ? (
+        <Text color={theme.danger}>
+          This key expired on {prompt.expiredOn}; the service may reject it.
+        </Text>
+      ) : null}
       {prompt.methods || prompt.paths ? (
         <Text dimColor>
           Limited to {prompt.methods?.join(", ") ?? "any method"} on{" "}

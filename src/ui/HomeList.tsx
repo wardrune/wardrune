@@ -38,6 +38,7 @@ export function HomeList({
   listFocus,
   onFocus,
   notice,
+  warning,
   onOpen,
   saved,
   onDismissSaved,
@@ -72,6 +73,8 @@ export function HomeList({
   listFocus: ListFocus;
   onFocus: (focus: ListFocus) => void;
   notice?: string | null;
+  /** Non-error line under the list, e.g. API keys about to expire (TIM-182). */
+  warning?: string | null;
   onOpen: (entry: VaultEntry) => void;
   saved?: boolean;
   onDismissSaved?: () => void;
@@ -110,7 +113,11 @@ export function HomeList({
     windowSize(rows),
     fitRows(
       rows,
-      8 + wrappedLines(footer, columns && columns - 2) + (saved ? 1 : 0) + (notice ? 2 : 0),
+      8 +
+        wrappedLines(footer, columns && columns - 2) +
+        (saved ? 1 : 0) +
+        (notice ? 2 : 0) +
+        (warning ? 2 : 0),
     ) ?? Infinity,
   );
   const { start, end } = visibleWindow(filtered.length, selected, size);
@@ -343,6 +350,13 @@ export function HomeList({
           {wide && selectedEntry ? <EntryPreview entry={selectedEntry} /> : null}
         </Box>
       )}
+      {warning ? (
+        <Box marginTop={1}>
+          <Text color={theme.accent} wrap="truncate-end">
+            ⚠ {warning}
+          </Text>
+        </Box>
+      ) : null}
       {notice ? (
         <Box marginTop={1}>
           <Text color={theme.danger}>✗ {notice}</Text>
@@ -398,6 +412,7 @@ function EntryPreview({ entry }: { entry: VaultEntry }) {
           <>
             {entry.url ? <PreviewLine label="url">{entry.url}</PreviewLine> : null}
             <PreviewLine label="key">{HIDDEN}</PreviewLine>
+            {entry.expiresAt ? <PreviewLine label="expires">{entry.expiresAt}</PreviewLine> : null}
           </>
         ) : null}
         {entry.type === "note" ? <PreviewLine label="body">{HIDDEN}</PreviewLine> : null}

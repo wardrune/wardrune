@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { passwordBits, passwordHealth, passwordRating } from "./health.js";
+import {
+  daysUntilExpiry,
+  expiryWarning,
+  parseExpiry,
+  passwordBits,
+  passwordHealth,
+  passwordRating,
+} from "./health.js";
 import type { VaultEntry } from "./types.js";
 import { addEntry, normalizeEntry, updateEntry } from "./vault.js";
 
@@ -69,6 +76,50 @@ describe("passwordHealth", () => {
       passwordHealth([login("a", "hunter2"), login("b", "hunter2")], NOW),
     );
     expect(report).not.toContain("hunter2");
+  });
+});
+
+describe("API key expiry (TIM-182)", () => {
+  // Local noon, so the test holds in any time zone.
+  const now = new Date(2026, 11, 6, 12).getTime();
+  const key = (id: string, expiresAt?: string): VaultEntry => ({
+    type: "apiKey",
+    id,
+    name: id,
+    key: "k",
+    url: "",
+    createdAt: RECENT,
+    ...(expiresAt ? { expiresAt } : {}),
+  });
+
+  it("parses real dates only", () => {
+    expect(parseExpiry(" 2027-03-31 ")).toBe("2027-03-31");
+    expect(parseExpiry("2027-02-30")).toBeNull();
+    expect(parseExpiry("31/03/2027")).toBeNull();
+  });
+
+  it("counts local days, with today still valid", () => {
+    expect(daysUntilExpiry(key("a", "2026-12-06"), now)).toBe(0);
+    expect(daysUntilExpiry(key("a", "2026-12-05"), now)).toBe(-1);
+    expect(daysUntilExpiry(key("a", "2026-12-20"), now)).toBe(14);
+    expect(daysUntilExpiry(key("a"), now)).toBeNull();
+  });
+
+  it("warns 14 days ahead and lists expired keys in the health check", () => {
+    const entries = [
+      key("old", "2026-12-01"),
+      key("today", "2026-12-06"),
+      key("soon", "2026-12-20"),
+      key("later", "2026-12-21"),
+      key("none"),
+    ];
+    expect(expiryWarning(entries, now)).toBe(
+      "API key old expired, today expires today, soon expires in 14 days",
+    );
+    expect(expiryWarning([key("later", "2026-12-21")], now)).toBeNull();
+    expect(passwordHealth(entries, now)).toEqual([
+      { id: "old", name: "old", reusedWith: [], weak: false, expiredOn: "2026-12-01" },
+    ]);
   });
 });
 

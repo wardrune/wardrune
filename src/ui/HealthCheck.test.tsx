@@ -46,7 +46,9 @@ it("says when nothing is flagged", async () => {
     24,
   );
   unmount = view.unmount;
-  await vi.waitFor(() => expect(view.frame()).toContain("No reused, weak or old passwords."));
+  await vi.waitFor(() =>
+    expect(view.frame()).toContain("No reused, weak or old passwords, or expired API keys."),
+  );
 });
 
 it("rates a password with a labeled dot and leaves other entries blank", async () => {
