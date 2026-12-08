@@ -12,7 +12,14 @@ import { createElement } from "react";
 import { render } from "ink";
 import { type Command, USAGE, parseCommand } from "./cli.js";
 import { clearClipboardNow } from "./clipboard.js";
-import { emergencyKit } from "./emergencyKit.js";
+import { emergencyKit, shareSheets } from "./emergencyKit.js";
+import {
+  NotEnoughSharesError,
+  type RecoveryShare,
+  makeShares,
+  parseShare,
+  recoverPassword,
+} from "./shamir.js";
 import { startFillServer } from "./fillSocket.js";
 import { startSshAgent } from "./sshAgent.js";
 import { acquireInstanceLock } from "./instanceLock.js";
@@ -34,6 +41,8 @@ import {
   exportVault,
   loadVault,
   restoreVault,
+  vaultFactors,
+  vaultFingerprint,
 } from "./vault.js";
 
 const command = parseCommand(process.argv.slice(2));
@@ -69,7 +78,13 @@ async function runCommand(cmd: Exclude<Command, { kind: "tui" }>): Promise<void>
   }
 
   if (cmd.kind === "kit") {
-    process.stdout.write(emergencyKit());
+    if (cmd.shares) await runKitShares(cmd.shares);
+    else process.stdout.write(emergencyKit());
+    return;
+  }
+
+  if (cmd.kind === "recover") {
+    await runRecover();
     return;
   }
 
@@ -303,9 +318,83 @@ async function runExport(cmd: { dest: string; force: boolean }): Promise<void> {
   }
 }
 
+/** Split the master password into K-of-N share sheets on stdout (TIM-187). */
+async function runKitShares({ k, n }: { k: number; n: number }): Promise<void> {
+  const password = await readMasterPassword();
+  const session = await loadVault(password, { keyfile: process.env.WARDRUNE_KEYFILE });
+  try {
+    const shares = makeShares(password, k, n, vaultFingerprint(session.salt));
+    process.stdout.write(shareSheets(shares, { factors: session.factor?.names ?? [] }));
+    process.stderr.write(
+      `Printed ${n} shares; any ${k} rebuild the master password. Changing the master password retires them.\n`,
+    );
+  } finally {
+    session.key.fill(0);
+    session.factor?.bytes.fill(0);
+  }
+}
+
+/** K shares in, new master password set. The recovered password is never shown (TIM-187). */
+async function runRecover(): Promise<void> {
+  if (!process.stdin.isTTY) throw new Error("Recover needs an interactive terminal.");
+  const release = acquireInstanceLock();
+  const vault = new VaultController();
+  try {
+    const fingerprint = vaultFingerprint();
+    const factors = vaultFactors();
+    const keyfile = factors.includes("keyfile") ? process.env.WARDRUNE_KEYFILE : undefined;
+    if (factors.includes("keyfile") && !keyfile) {
+      throw new Error("This vault needs its keyfile: set WARDRUNE_KEYFILE, then run recover.");
+    }
+    process.stderr.write(
+      `Vault fingerprint ${fingerprint}. Enter shares one at a time (input is hidden).\n`,
+    );
+    const shares: RecoveryShare[] = [];
+    let password: string | undefined;
+    while (password === undefined) {
+      try {
+        // A share typed line by line from the sheet: read on until the 8-hex checksum is in.
+        let text = await readMasterPassword(`Share ${shares.length + 1}`);
+        while (text.trim() && !/^[^-]+(-[^-]+){6}-[0-9a-f]{8}$/i.test(text.replace(/\s+/g, ""))) {
+          const more = await readMasterPassword("  rest of the share (blank line to stop)");
+          if (!more.trim()) break;
+          text += more;
+        }
+        const share = parseShare(text);
+        if (shares.some(({ x }) => x === share.x)) {
+          throw new Error(`Share ${share.x} was already entered`);
+        }
+        try {
+          password = recoverPassword([...shares, share], fingerprint);
+        } catch (err) {
+          if (!(err instanceof NotEnoughSharesError)) throw err;
+          shares.push(share);
+          process.stderr.write(`Share ${share.x} of ${share.n} accepted.\n`);
+        }
+      } catch (err) {
+        if (err instanceof Error && err.message === "Command canceled") throw err;
+        process.stderr.write(`${err instanceof Error ? err.message : "Invalid share"}\n`);
+      }
+    }
+    await vault.unlock(password, { keyfile });
+    process.stderr.write("Shares accepted and the vault opened. Choose a new master password.\n");
+    const next = await readMasterPassword("New master password");
+    if (next !== (await readMasterPassword("Repeat new master password"))) {
+      throw new Error("Passwords do not match. Nothing changed.");
+    }
+    await vault.changeMaster(password, next, { keyfile, yubikey: factors.includes("yubikey") });
+    process.stdout.write(
+      "Master password changed. The old shares no longer work: make new ones with wardrune kit --shares K/N.\n",
+    );
+  } finally {
+    vault.lock();
+    release();
+  }
+}
+
 /** Prompt on a TTY without echo. A pipe supplies one line and is not printed. */
-function readMasterPassword(): Promise<string> {
-  process.stderr.write("Master password: ");
+function readMasterPassword(label = "Master password"): Promise<string> {
+  process.stderr.write(`${label}: `);
   if (!process.stdin.isTTY) {
     return readPipedPassword();
   }

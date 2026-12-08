@@ -140,6 +140,14 @@ describe("parseCommand", () => {
     expect(parseCommand(["kit"])).toEqual({ kind: "kit" });
   });
 
+  it("parses kit --shares and recover", () => {
+    expect(parseCommand(["kit", "--shares", "2/3"])).toEqual({
+      kind: "kit",
+      shares: { k: 2, n: 3 },
+    });
+    expect(parseCommand(["recover"])).toEqual({ kind: "recover" });
+  });
+
   it.each([
     [["restore"]],
     [["restore", "a", "b"]],
@@ -152,6 +160,11 @@ describe("parseCommand", () => {
     [["unlock"]],
     [["kit", "out.txt"]],
     [["kit", "--force"]],
+    [["kit", "--shares", "1/3"]],
+    [["kit", "--shares", "3/2"]],
+    [["kit", "--shares", "2"]],
+    [["backup", "--shares", "2/3"]],
+    [["recover", "x"]],
   ])("rejects %j", (argv) => {
     expect(parseCommand(argv)).toBeNull();
   });
