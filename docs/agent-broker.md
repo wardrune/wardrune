@@ -82,7 +82,7 @@ A lease belongs to the `wardrune mcp` process that asked. When you grant one, th
 
 ## Agent activity
 
-Each request that ran, was denied or got no answer at the prompt, or fell outside the entry's limits, is recorded in the encrypted vault: time, credential name, method, origin, path (no query), HTTP status, and whether it was approved at the prompt, ran under a lease, was denied, timed out or was blocked by limits. Refusals while another prompt is open or during the cooldown after a refusal aren't recorded, and at most one out-of-limits request per credential is recorded every 10 s. Never the secret, headers or response. See it from **Vault → Agent activity**. The last 500 are kept.
+Each request that ran, was denied or got no answer at the prompt, or fell outside the entry's limits, is recorded in the encrypted vault: time, credential name, method, origin, path (no query), HTTP status, and whether it was approved at the prompt, ran under a lease, was denied, timed out or was blocked by limits. Refusals while another prompt is open or during the cooldown after a refusal aren't recorded, and at most one out-of-limits request per credential is recorded every 10 s. Never the secret, headers or response. See it from **Vault → Agent activity**. The last 500 are kept. Type (or press `/`) to filter by credential name, origin or path; `o` cycles the outcome shown (all, approved, leased, denied, timed out, outside limits); Esc clears both.
 
 To export it, for an audit or a spreadsheet:
 
