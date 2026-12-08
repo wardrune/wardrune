@@ -197,6 +197,7 @@ export function EntryDetail({
   onEdit,
   onConvert,
   onDelete,
+  onHistory,
   onTogglePin,
   onSend,
   onLock,
@@ -212,6 +213,8 @@ export function EntryDetail({
   /** Notes only: reopen this entry as a bookmark form prefilled from its lines. */
   onConvert?: () => void;
   onDelete: () => void;
+  /** Main vault, when the entry has saved versions (TIM-176). */
+  onHistory?: () => void;
   onTogglePin: () => void;
   onSend?: () => void;
   onLock: () => void;
@@ -498,6 +501,7 @@ export function EntryDetail({
           run: () => setFileMode({ kind: "remove", attachment }),
         });
     }
+    if (onHistory) items.push({ label: "Restore version", run: onHistory });
     items.push({ label: "Delete", run: onDelete });
     return (
       <ActionMenu title="More" items={items} onClose={() => setMenuOpen(false)} onLock={onLock} />

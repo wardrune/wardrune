@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { customTemplates, guessSite, linesToLinks } from "../sites.js";
-import type { EntryFields, EntryType, VaultEntry } from "../types.js";
+import type { EntryFields, EntryType, EntryVersion, VaultEntry } from "../types.js";
+import { ActionMenu } from "./ActionMenu.js";
 import type { MenuItem } from "./ActionMenu.js";
 import { AddEntry } from "./AddEntry.js";
 import { ConfirmDelete } from "./ConfirmDelete.js";
@@ -21,7 +22,12 @@ type View =
   | { kind: "send"; id: string }
   | { kind: "send-all" }
   | { kind: "convert"; id: string }
-  | { kind: "confirm-delete"; id: string };
+  | { kind: "confirm-delete"; id: string }
+  | { kind: "history"; id: string }
+  | { kind: "deleted" };
+
+/** `2026-12-01 14:03` (UTC). */
+const when = (version: EntryVersion) => version.savedAt.slice(0, 16).replace("T", " ");
 
 type Selection = { id: string; index: number };
 
@@ -62,6 +68,7 @@ export function Home({
   onAgentActivity,
   menuItems,
   secret,
+  history,
 }: {
   entries: VaultEntry[];
   onAdd: () => void;
@@ -90,6 +97,12 @@ export function Home({
   menuItems?: MenuItem[];
   /** Showing the inner vault: Send to iPhone marks the payload for its secret list. */
   secret?: boolean;
+  /** Main vault only (TIM-176): saved versions, newest first, and how to bring one back. */
+  history?: {
+    versions: EntryVersion[];
+    deleted: EntryVersion[];
+    restore: (version: EntryVersion) => Promise<void>;
+  };
 }) {
   const [selection, setSelection] = useState<Selection | null>(null);
   const [view, setView] = useState<View>({ kind: "list" });
@@ -102,7 +115,8 @@ export function Home({
     view.kind === "list" ||
     view.kind === "health" ||
     view.kind === "leaks" ||
-    view.kind === "send-all"
+    view.kind === "send-all" ||
+    view.kind === "deleted"
       ? null
       : (entries.find((entry) => entry.id === view.id) ?? null);
 
@@ -144,6 +158,42 @@ export function Home({
     setView(next);
   };
 
+  const restore = async (version: EntryVersion) => {
+    try {
+      await history?.restore(version);
+      show({ kind: "detail", id: version.entry.id });
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "Could not restore");
+    }
+  };
+
+  const pick = (title: string, versions: EntryVersion[], label: (v: EntryVersion) => string) => (
+    <ActionMenu
+      title={title}
+      items={versions.map((version) => ({
+        key: `${version.entry.id} ${version.savedAt}`,
+        label: label(version),
+        run: () => void restore(version),
+      }))}
+      onClose={() =>
+        setView(view.kind === "history" ? { kind: "detail", id: view.id } : { kind: "list" })
+      }
+      onLock={onLock}
+    />
+  );
+
+  if (view.kind === "history" && focused && history) {
+    return pick(
+      "Restore version",
+      history.versions.filter((v) => v.entry.id === focused.id),
+      (v) => `${when(v)} before ${v.reason}`,
+    );
+  }
+
+  if (view.kind === "deleted" && history) {
+    return pick("Restore deleted", history.deleted, (v) => `${when(v)} ${v.entry.name}`);
+  }
+
   if ((view.kind === "edit" || view.kind === "convert") && focused) {
     const converting = view.kind === "convert" && focused.type === "note";
     return (
@@ -181,7 +231,7 @@ export function Home({
   if (view.kind === "leaks") {
     return (
       <LeakScan
-        entries={entries}
+        entries={[...entries, ...(history?.versions.map((version) => version.entry) ?? [])]}
         defaultFolder={process.cwd()}
         onBack={() => show({ kind: "list" })}
         onLock={onLock}
@@ -230,6 +280,11 @@ export function Home({
         onEdit={() => show({ kind: "edit", id: focused.id })}
         onConvert={() => show({ kind: "convert", id: focused.id })}
         onDelete={() => show({ kind: "confirm-delete", id: focused.id })}
+        onHistory={
+          history?.versions.some((v) => v.entry.id === focused.id)
+            ? () => show({ kind: "history", id: focused.id })
+            : undefined
+        }
         onTogglePin={() => togglePin(focused)}
         onSend={
           process.platform === "darwin" &&
@@ -285,6 +340,7 @@ export function Home({
       onSecret={onSecret}
       secretSequence={secretSequence}
       onAgentActivity={onAgentActivity}
+      onDeleted={history?.deleted.length ? () => show({ kind: "deleted" }) : undefined}
       menuItems={menuItems}
     />
   );

@@ -110,6 +110,39 @@ describe("VaultController", () => {
     expect(reloaded.payload.entries.map((entry) => entry.name)).toEqual(["stripe"]);
   });
 
+  it("keeps no main-vault history of an entry moved to the inner vault", async () => {
+    await vault.create("master");
+    await vault.add(github);
+    const [entry] = entries();
+    await vault.update(entry.id, { ...github, username: "renamed" });
+    await vault.openSecret("inner");
+    await vault.moveToSecret(entry.id);
+    expect(vault.getSession()?.payload.versions).toBeUndefined();
+    expect((await loadVault("master")).payload.versions).toBeUndefined();
+  });
+
+  it("restores an edited and a deleted entry, and saves it", async () => {
+    await vault.create("master");
+    await vault.add(github);
+    const [entry] = entries();
+    await vault.update(entry.id, { ...github, password: "imported-junk" });
+    const [edit] = vault.getSession()?.payload.versions ?? [];
+    await vault.restoreVersion(edit);
+    expect(entries()[0]).toMatchObject({
+      id: entry.id,
+      createdAt: entry.createdAt,
+      password: github.password,
+    });
+
+    await vault.remove(entry.id);
+    const [deleted] = vault.getSession()?.payload.versions ?? [];
+    await vault.restoreVersion(deleted);
+    expect((await loadVault("master")).payload.entries[0]).toMatchObject({
+      id: entry.id,
+      password: github.password,
+    });
+  });
+
   it("saves a custom sequence only from inside the inner vault", async () => {
     const keys = ["left", "right", "up", "up", "down", "down", "z"];
     await vault.create("master");

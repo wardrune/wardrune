@@ -11,12 +11,14 @@ import {
 } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
 import os from "node:os";
+import { isDeepStrictEqual } from "node:util";
 import path from "node:path";
 import crypto from "node:crypto";
 import type {
   AgentLogItem,
   Attachment,
   EntryFields,
+  EntryVersion,
   Factor,
   SessionFactor,
   VaultEntry,
@@ -662,6 +664,7 @@ function normalizePayload(payload: unknown): VaultPayload {
   const agentLog = parseAgentLog((payload as { agentLog?: unknown }).agentLog);
   const identity = parseIdentity((payload as { identity?: unknown }).identity);
   const contacts = parseContacts((payload as { contacts?: unknown }).contacts);
+  const versions = parseVersions((payload as { versions?: unknown }).versions);
   return {
     entries: entries.map(normalizeEntry),
     ...(secret === undefined ? {} : { secret: parseEnvelope(JSON.stringify(secret)) }),
@@ -669,9 +672,107 @@ function normalizePayload(payload: unknown): VaultPayload {
     ...(agentLog.length > 0 ? { agentLog } : {}),
     ...(identity ? { identity } : {}),
     ...(contacts.length > 0 ? { contacts } : {}),
+    ...(versions.length > 0 ? { versions } : {}),
     ...((payload as { plainLook?: unknown }).plainLook === true
       ? { plainLook: true as const }
       : {}),
+  };
+}
+
+/** Per entry. Older versions, and any past `ENTRY_VERSION_MAX_AGE_MS`, are dropped on save. */
+export const ENTRY_VERSION_LIMIT = 10;
+export const ENTRY_VERSION_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
+
+// ponytail: drops malformed versions rather than refusing the vault; entries are what matter.
+function parseVersions(raw: unknown): EntryVersion[] {
+  if (!Array.isArray(raw)) return [];
+  const oldest = Date.now() - ENTRY_VERSION_MAX_AGE_MS;
+  return raw.flatMap((item) => {
+    if (
+      !item ||
+      typeof item.savedAt !== "string" ||
+      !(Date.parse(item.savedAt) >= oldest) ||
+      (item.reason !== "edit" && item.reason !== "delete")
+    ) {
+      return [];
+    }
+    try {
+      return [{ savedAt: item.savedAt, reason: item.reason, entry: normalizeEntry(item.entry) }];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/** Put `entry` at the head of the versions, then cap each entry's by count and age. */
+function withVersion(
+  payload: VaultPayload,
+  entry: VaultEntry,
+  reason: EntryVersion["reason"],
+  now = new Date(),
+): VaultPayload {
+  const oldest = now.getTime() - ENTRY_VERSION_MAX_AGE_MS;
+  const counts = new Map<string, number>();
+  const versions = [
+    { savedAt: now.toISOString(), reason, entry },
+    ...(payload.versions ?? []),
+  ].filter((version) => {
+    const count = counts.get(version.entry.id) ?? 0;
+    counts.set(version.entry.id, count + 1);
+    return count < ENTRY_VERSION_LIMIT && Date.parse(version.savedAt) >= oldest;
+  });
+  return { ...payload, versions };
+}
+
+/** Live entries plus every saved version, for scans that must see past secrets too. */
+export function entriesWithVersions(payload: VaultPayload): VaultEntry[] {
+  return [...payload.entries, ...(payload.versions ?? []).map((version) => version.entry)];
+}
+
+/** Saved versions of one entry, newest first. */
+export function entryVersions(payload: VaultPayload, id: string): EntryVersion[] {
+  return (payload.versions ?? []).filter((version) => version.entry.id === id);
+}
+
+/** Newest saved version of each entry that is no longer in the vault. */
+export function deletedVersions(payload: VaultPayload): EntryVersion[] {
+  const live = new Set(payload.entries.map((entry) => entry.id));
+  const seen = new Set<string>();
+  return (payload.versions ?? []).filter((version) => {
+    const { id } = version.entry;
+    if (live.has(id) || seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+}
+
+/** Drop every saved version of one entry (it moved somewhere history must not show). */
+export function forgetVersions(session: VaultSession, id: string): VaultSession {
+  const versions = (session.payload.versions ?? []).filter((version) => version.entry.id !== id);
+  const { versions: _versions, ...payload } = session.payload;
+  return { ...session, payload: versions.length > 0 ? { ...payload, versions } : payload };
+}
+
+/**
+ * Bring a saved version back. A live entry is edited to match it (its own state saved first,
+ * `id`, `createdAt`, pin and attachments kept); a deleted one comes back whole.
+ */
+export function restoreVersion(session: VaultSession, version: EntryVersion): VaultSession {
+  if (session.payload.entries.some((entry) => entry.id === version.entry.id)) {
+    const {
+      id: _id,
+      createdAt: _createdAt,
+      pinned: _pinned,
+      passwordChangedAt: _changedAt,
+      passwordHistory: _history,
+      attachments: _attachments,
+      ...fields
+    } = version.entry;
+    return updateEntry(session, version.entry.id, fields);
+  }
+  return {
+    ...session,
+    payload: { ...session.payload, entries: [...session.payload.entries, version.entry] },
   };
 }
 
@@ -1178,9 +1279,14 @@ export function updateEntry(session: VaultSession, id: string, fields: EntryFiel
     ...passwordChange(current, fields),
     ...(current.attachments ? { attachments: current.attachments } : {}),
   };
+  if (isDeepStrictEqual(entries[index], current)) {
+    return session;
+  }
+  // Edits never touch attachments, so the version leaves them out rather than copy them.
+  const { attachments: _attachments, ...before } = current;
   return {
     ...session,
-    payload: { ...session.payload, entries },
+    payload: { ...withVersion(session.payload, before, "edit"), entries },
   };
 }
 
@@ -1207,7 +1313,10 @@ export function deleteEntry(session: VaultSession, id: string): VaultSession {
   const entries = session.payload.entries.filter((entry) => entry.id !== id);
   return {
     ...session,
-    payload: { ...session.payload, entries },
+    payload: {
+      ...withVersion(session.payload, session.payload.entries[index], "delete"),
+      entries,
+    },
   };
 }
 

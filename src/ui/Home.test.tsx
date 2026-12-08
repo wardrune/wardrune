@@ -168,6 +168,39 @@ describe("Home", () => {
     await vi.waitFor(() => expect(frame()).toContain("Entries"));
   });
 
+  it("restores an earlier version from More and a deleted entry from the Vault menu", async () => {
+    const before = {
+      savedAt: "2026-02-01T10:30:00.000Z",
+      reason: "edit" as const,
+      entry: entries[0],
+    };
+    const gone = {
+      savedAt: "2026-02-02T09:00:00.000Z",
+      reason: "delete" as const,
+      entry: { ...entries[1], id: "c", name: "old wifi" },
+    };
+    const restore = vi.fn(() => Promise.resolve());
+    const { stdin, frame, unmount } = renderHome({
+      history: { versions: [gone, before], deleted: [gone], restore },
+    });
+    cleanup = unmount;
+    await tick();
+
+    await type(stdin, ENTER, TAB, ENTER, DOWN, ENTER);
+    expect(frame()).toContain("2026-02-01 10:30 before edit");
+    expect(frame()).not.toContain("hunter2");
+    await type(stdin, ENTER);
+    expect(restore).toHaveBeenCalledWith(before);
+
+    await type(stdin, ESC, TAB, ENTER);
+    expect(frame()).toContain("Restore deleted entry");
+    for (let i = 0; i < 7; i++) await type(stdin, DOWN);
+    await type(stdin, ENTER);
+    expect(frame()).toContain("2026-02-02 09:00 old wifi");
+    await type(stdin, ENTER);
+    expect(restore).toHaveBeenLastCalledWith(gone);
+  });
+
   it("cancels delete with n back to the detail", async () => {
     const { stdin, frame, props, unmount } = renderHome();
     cleanup = unmount;

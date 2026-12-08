@@ -66,6 +66,13 @@ export type VaultEntry = EntryFields & {
   passwordHistory?: PasswordHistoryItem[];
 };
 
+/** An entry as it was before an edit or delete (TIM-176). Capped; see `ENTRY_VERSION_LIMIT`. */
+export type EntryVersion = {
+  savedAt: string;
+  reason: "edit" | "delete";
+  entry: VaultEntry;
+};
+
 export type PasswordHistoryItem = {
   password: string;
   /** When this password was replaced. */
@@ -99,6 +106,8 @@ export type VaultPayload = {
   identity?: Identity;
   /** Public keys of people this vault shares with; see `src/share.ts`. */
   contacts?: Contact[];
+  /** Earlier entry versions, newest first; main vault only. See `updateEntry`/`deleteEntry`. */
+  versions?: EntryVersion[];
 };
 
 /** X25519 (sealing) and Ed25519 (signing) keys, base64url raw (JWK `d` / `x`). */

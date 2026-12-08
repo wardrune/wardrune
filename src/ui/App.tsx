@@ -21,7 +21,13 @@ import { enableMouseTracking, disableMouseTracking } from "./mouse.js";
 import { useIdleLock } from "./useIdleLock.js";
 import { useVaultController } from "./useVaultController.js";
 import { customTemplates } from "../sites.js";
-import { defaultBackupPath, defaultExportPath, vaultExists, vaultFactors } from "../vault.js";
+import {
+  defaultBackupPath,
+  defaultExportPath,
+  deletedVersions,
+  vaultExists,
+  vaultFactors,
+} from "../vault.js";
 import type { VaultController } from "../vaultController.js";
 
 type Screen =
@@ -315,6 +321,11 @@ export function App({ controller }: { controller?: VaultController }) {
         }}
         onDelete={(id) => vault.remove(id)}
         onTogglePin={(id) => vault.togglePin(id)}
+        history={{
+          versions: session.payload.versions ?? [],
+          deleted: deletedVersions(session.payload),
+          restore: (version) => vault.restoreVersion(version),
+        }}
         attachments={{
           attach: (id, path) => vault.attach(id, path),
           save: (id, aid, path) => vault.saveAttachment(id, aid, path),

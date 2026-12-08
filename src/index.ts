@@ -20,6 +20,7 @@ import {
   VaultLockedError,
   backupVault,
   defaultBackupPath,
+  entriesWithVersions,
   exportAgentLog,
   exportVault,
   loadVault,
@@ -116,7 +117,7 @@ async function runCommand(cmd: Exclude<Command, { kind: "tui" }>): Promise<void>
     });
     let report: Awaited<ReturnType<typeof scanForLeaks>>;
     try {
-      report = await scanForLeaks(session.payload.entries, [
+      report = await scanForLeaks(entriesWithVersions(session.payload), [
         ...defaultTranscriptDirs(),
         ...cmd.dirs,
       ]);

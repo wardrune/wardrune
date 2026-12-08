@@ -31,7 +31,14 @@ import {
   publicKeys,
   sealShare,
 } from "./share.js";
-import type { AgentLogItem, EntryFields, Identity, VaultEntry, VaultSession } from "./types.js";
+import type {
+  AgentLogItem,
+  EntryFields,
+  EntryVersion,
+  Identity,
+  VaultEntry,
+  VaultSession,
+} from "./types.js";
 import {
   EntryNotFoundError,
   AttachmentNotFoundError,
@@ -42,6 +49,8 @@ import {
   changeMasterPassword,
   createVault,
   deleteEntry,
+  forgetVersions,
+  restoreVersion,
   exportVault,
   type FactorInput,
   loadVault,
@@ -314,7 +323,8 @@ export class VaultController {
       if (!entry || !MOVABLE.has(entry.type)) throw new EntryNotFoundError();
       return {
         secret: { ...secret, payload: { entries: [...secret.payload.entries, entry] } },
-        main: deleteEntry(main, id),
+        // Its history would show the main vault an entry that left without a delete.
+        main: forgetVersions(deleteEntry(main, id), id),
       };
     });
   }
@@ -461,6 +471,11 @@ export class VaultController {
 
   remove(id: string): Promise<void> {
     return this.#commit((session) => deleteEntry(session, id));
+  }
+
+  /** Bring back a saved version of an entry, edited or deleted (TIM-176). */
+  restoreVersion(version: EntryVersion): Promise<void> {
+    return this.#commit((session) => restoreVersion(session, version));
   }
 
   /** Read a file from disk and seal it into the entry. */

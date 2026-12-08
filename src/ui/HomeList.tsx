@@ -51,6 +51,7 @@ export function HomeList({
   onLeakScan,
   onSendAll,
   onAgentActivity,
+  onDeleted,
   onLock,
   onSecret,
   secretSequence = DEFAULT_SEQUENCE,
@@ -86,6 +87,8 @@ export function HomeList({
   onSendAll?: () => void;
   /** Agent Broker audit log; omit to hide the menu item. */
   onAgentActivity?: () => void;
+  /** Saved versions of deleted entries; omit when there are none. */
+  onDeleted?: () => void;
   onLock: () => void;
   onSecret?: () => void;
   /** Keys that call `onSecret`; see `src/secretSequence.ts`. */
@@ -236,6 +239,7 @@ export function HomeList({
             { label: "Change master password", run: onChangeMaster },
             { label: "Health check", run: onHealth },
             { label: "Leak scan", run: onLeakScan },
+            ...(onDeleted ? [{ label: "Restore deleted entry", run: onDeleted }] : []),
             ...(onAgentActivity ? [{ label: "Agent activity", run: onAgentActivity }] : []),
             ...(onSendAll ? [{ label: "Send all to iPhone", run: onSendAll }] : []),
           ]

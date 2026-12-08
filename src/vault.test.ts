@@ -48,6 +48,12 @@ import {
   createVault,
   decryptPayload,
   deleteEntry,
+  deletedVersions,
+  ENTRY_VERSION_LIMIT,
+  ENTRY_VERSION_MAX_AGE_MS,
+  entryVersions,
+  forgetVersions,
+  restoreVersion,
   agentLogText,
   encryptPayload,
   exportAgentLog,
@@ -292,6 +298,89 @@ describe("normalizeEntry", () => {
         pinned: true,
       },
     ]);
+  });
+});
+
+describe("entry versions", () => {
+  const note = (body: string) => ({ type: "note" as const, name: "plan", body });
+  const start = (): VaultSession => ({
+    key: Buffer.alloc(32),
+    kdf: { N: 16_384, r: 8, p: 1 },
+    salt: "s",
+    payload: {
+      entries: [
+        { id: "n1", type: "note", name: "plan", body: "v0", createdAt: "2026-01-01T00:00:00.000Z" },
+      ],
+    },
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  it("keeps the last versions of each entry and drops old ones", () => {
+    let session = start();
+    for (let i = 1; i <= ENTRY_VERSION_LIMIT + 3; i++)
+      session = updateEntry(session, "n1", note(`v${i}`));
+    const bodies = entryVersions(session.payload, "n1").map(
+      (v) => v.entry.type === "note" && v.entry.body,
+    );
+    expect(bodies).toHaveLength(ENTRY_VERSION_LIMIT);
+    expect(bodies[0]).toBe(`v${ENTRY_VERSION_LIMIT + 2}`);
+
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.now() + ENTRY_VERSION_MAX_AGE_MS + 1000);
+    session = updateEntry(session, "n1", note("later"));
+    expect(entryVersions(session.payload, "n1")).toHaveLength(1);
+  });
+
+  it("saves nothing for an edit that changes nothing", () => {
+    expect(updateEntry(start(), "n1", note("v0")).payload.versions).toBeUndefined();
+  });
+
+  it("restores an edited entry with its id and createdAt, saving the current state", () => {
+    let session = updateEntry(start(), "n1", note("bad import"));
+    session = restoreVersion(session, entryVersions(session.payload, "n1")[0]);
+    expect(session.payload.entries).toEqual(start().payload.entries);
+    expect(
+      entryVersions(session.payload, "n1").map((v) => v.entry.type === "note" && v.entry.body),
+    ).toEqual(["bad import", "v0"]);
+  });
+
+  it("restores a deleted entry whole, attachments included", () => {
+    const attachment = {
+      id: "a1",
+      name: "codes.txt",
+      size: 1,
+      addedAt: "2026-01-01T00:00:00.000Z",
+      data: "eA==",
+    };
+    let session = start();
+    session.payload.entries[0] = { ...session.payload.entries[0], attachments: [attachment] };
+    session = deleteEntry(session, "n1");
+    expect(session.payload.entries).toEqual([]);
+    const [deleted] = deletedVersions(session.payload);
+    session = restoreVersion(session, deleted);
+    expect(session.payload.entries[0]).toMatchObject({ id: "n1", attachments: [attachment] });
+    expect(deletedVersions(session.payload)).toEqual([]);
+  });
+
+  it("forgets an entry's versions", () => {
+    const session = forgetVersions(deleteEntry(start(), "n1"), "n1");
+    expect(session.payload.versions).toBeUndefined();
+  });
+
+  it("round-trips versions through the envelope and loads vaults without them", async () => {
+    const session = deleteEntry(start(), "n1");
+    const payload = await decryptPayload(await encryptPayload(session.payload, "pw"), "pw");
+    expect(payload.versions).toEqual(session.payload.versions);
+    const old = await decryptPayload(await encryptPayload(start().payload, "pw"), "pw");
+    expect(old.versions).toBeUndefined();
+    const [saved] = session.payload.versions ?? [];
+    const stale = { ...saved, savedAt: "2020-01-01T00:00:00.000Z" };
+    const aged = await decryptPayload(
+      await encryptPayload({ ...session.payload, versions: [stale] }, "pw"),
+      "pw",
+    );
+    expect(aged.versions).toBeUndefined();
   });
 });
 
