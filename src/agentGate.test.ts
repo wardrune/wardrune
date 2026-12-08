@@ -96,6 +96,39 @@ describe("AgentGate", () => {
     expect(await deleteLease).toMatchObject({ client: token });
   });
 
+  it("one client's refusals don't cool down a client holding a lease (TIM-168)", async () => {
+    const { g, tick } = gate();
+    const token = await lease(g);
+    const DELETE = { ...use, method: "DELETE" };
+
+    // A client without a lease is denied: the shared cooldown starts...
+    const denied = g.approve(use);
+    g.getPending()?.answer(null);
+    expect(await denied).toMatchObject({ refused: "denied" });
+    expect((await g.approve(use)).ok).toBe(false);
+    expect(g.getPending()).toBeNull();
+    // ...but the lease holder still gets a prompt for a new method, and its lease still runs.
+    void g.approve(DELETE, token);
+    expect(g.getPending()).toMatchObject({ method: "DELETE", leaseHolder: true });
+    g.getPending()?.answer(null);
+    expect(await g.approve(use, token)).toMatchObject({ ok: true, via: "lease" });
+
+    // The lease holder's own deny cools down only the lease holder.
+    expect((await g.approve(DELETE, token)).ok).toBe(false);
+    expect(g.getPending()).toBeNull();
+    tick(AGENT_DENY_COOLDOWN_MS);
+    void g.approve(use);
+    expect(g.getPending()).not.toBeNull();
+  });
+
+  it("a lease holder isn't blocked by another client's open prompt (TIM-168)", async () => {
+    const { g } = gate();
+    const token = await lease(g);
+    void g.approve({ ...use, entryId: "e2" });
+    expect(g.getPending()).toMatchObject({ entryId: "e2" });
+    expect(await g.approve(use, token)).toMatchObject({ ok: true, via: "lease" });
+  });
+
   it("deny refuses, then refuses without asking during the cooldown", async () => {
     const { g, tick } = gate();
     const first = g.approve(use);

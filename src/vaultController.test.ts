@@ -644,6 +644,72 @@ describe("VaultController agent broker", () => {
       headers: { Authorization: "Bearer {{github}}" },
     });
 
+  it("runs a leased request while another client's prompt is open (TIM-168)", async () => {
+    const first = use();
+    await vi.waitFor(() => expect(vault.agentGate.getPending()).not.toBeNull());
+    vault.agentGate.getPending()?.answer(15 * 60_000);
+    const { client } = (await first) as { client: string };
+
+    // Another program asks and leaves its prompt open; the lease holder still runs.
+    const other = vault.agentRequest({
+      v: 1,
+      type: "agent-use",
+      credential: "github",
+      method: "DELETE",
+      url: "https://api.github.com/repos/x",
+      headers: {},
+    });
+    await vi.waitFor(() => expect(vault.agentGate.getPending()?.method).toBe("DELETE"));
+    expect(await use(client)).toMatchObject({ ok: true, status: 200 });
+    vault.agentGate.getPending()?.answer(null);
+    expect(await other).toMatchObject({ ok: false, error: "Denied in Wardrune" });
+    expect(runs).toBe(2);
+  });
+
+  it("an approved request waits for a running one instead of failing (TIM-168)", async () => {
+    let finishFirst = () => {};
+    const order: string[] = [];
+    vault = new VaultController({
+      clearClipboard: () => Promise.resolve(true),
+      agentCurl: async (args, stdin) => {
+        const url = args[args.length - 1];
+        order.push(`start ${url}`);
+        if (url.endsWith("/slow")) await new Promise<void>((resolve) => (finishFirst = resolve));
+        order.push(`end ${url}`);
+        return { code: 0, stdout: `${stdin}\n200`, stderr: "" };
+      },
+    });
+    await vault.unlock("master");
+    const ask = (path: string) =>
+      vault.agentRequest({
+        v: 1,
+        type: "agent-use",
+        credential: "github",
+        method: "GET",
+        url: `https://api.github.com${path}`,
+        headers: {},
+      });
+    const slow = ask("/slow");
+    await vi.waitFor(() => expect(vault.agentGate.getPending()).not.toBeNull());
+    vault.agentGate.getPending()?.answer(0);
+    await vi.waitFor(() => expect(order).toEqual(["start https://api.github.com/slow"]));
+
+    const next = ask("/next");
+    await vi.waitFor(() => expect(vault.agentGate.getPending()?.path).toBe("/next"));
+    vault.agentGate.getPending()?.answer(0);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(order).toHaveLength(1); // waiting, not refused
+    finishFirst();
+    expect(await slow).toMatchObject({ ok: true });
+    expect(await next).toMatchObject({ ok: true, status: 200 });
+    expect(order).toEqual([
+      "start https://api.github.com/slow",
+      "end https://api.github.com/slow",
+      "start https://api.github.com/next",
+      "end https://api.github.com/next",
+    ]);
+  });
+
   it("runs nothing until approved in the TUI", async () => {
     const reply = use();
     await vi.waitFor(() => expect(vault.agentGate.getPending()).not.toBeNull());

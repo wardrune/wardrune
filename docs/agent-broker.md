@@ -37,7 +37,7 @@ A lease belongs to the `wardrune mcp` process that asked. When you grant one, th
 
 **Which relay is asking.** `wardrune mcp` prints `wardrune mcp: relay xxxx-xxxx-xxxx` to stderr when it starts, and the prompt shows the same fingerprint. Where that line appears depends on the agent: usually its MCP server log or debug output. If you can see it, check they match before granting a lease. The fingerprint is a hint, not proof: a program running as you that has seen it could make another relay id with the same fingerprint. When the prompt also says **Same relay as a lease you granted earlier**, the request carries the lease token Wardrune issued, which can't be faked that way.
 
-`n` or Esc denies. After a deny or a 30 s timeout, further requests are refused without asking for 10 s, so a retrying agent can't keep the prompt up. Keys pressed in the first second don't approve, so a keystroke meant for another screen can't. Leases live in memory only: lock, idle lock or quitting ends them all.
+`n` or Esc denies. After a deny or a 30 s timeout, further requests are refused without asking for 10 s, so a retrying agent can't keep the prompt up. The pause applies to that relay if it holds a lease, and otherwise to every relay without one, so another program's refusals can't lock out an agent you already gave a lease. A relay with a lease also keeps running under it while another relay's prompt is open. Keys pressed in the first second don't approve, so a keystroke meant for another screen can't. Leases live in memory only: lock, idle lock or quitting ends them all.
 
 ## Agent activity
 
@@ -59,7 +59,7 @@ The full threat model, with attackers, mitigations and residual risks, is in [ag
 - **One origin per credential.** The request URL must be `https://` and have exactly the entry URL's host and port, with no `user@` part. Subdomains and other ports don't match. Redirects aren't followed. curl gets the normalized URL that passed the check, so its parser can't read a different host. `Host`, `Forwarded` and `X-Forwarded-Host`-style headers are refused, so a shared CDN can't be steered to another site.
 - **Structured requests, not curl arguments.** The agent can't pass curl flags, so it can't use `--proxy`, `--config`, `-o` or `--connect-to` to send the token elsewhere. `~/.curlrc` is ignored. Placeholders work only in header values, not the URL or body. Header values with control characters (other than tab) are refused, so a value can't split or cut the header line.
 - **Opt-in twice.** Only entries tagged `agent` are visible, and only when the TUI runs with `WARDRUNE_AGENT_BROKER=1`. Secrets shorter than 8 characters are never visible, because redaction would let an agent confirm guesses. Hidden-vault entries are never visible.
-- **Locking stops it.** A locked TUI refuses everything, and locking kills a request that is still running. One request runs at a time; others get a busy error.
+- **Locking stops it.** A locked TUI refuses everything, and locking kills a request that is still running. One approved request runs at a time; the next waits for it to finish.
 
 ## Known gaps (the rest of TIM-152)
 

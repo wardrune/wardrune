@@ -70,6 +70,7 @@ Out of scope: root, a debugger attached to the TUI or anything else that reads i
 
 7. **The log can be flushed (A2, A3).** It keeps the last 500 items, so under a lease an agent can make enough cheap requests to push older records out. Refusals during the 10 s cooldown, or while another prompt is open, aren't logged. Export the log regularly if you rely on it.
 8. **Credential names are visible without approval (A3).** While the broker is on and the TUI unlocked, `list_credentials` gives any same-user process the names and origins of `agent`-tagged entries, without a prompt or a log entry. Never values.
+9. **Prompts without a lease can be crowded out (A3).** A same-user program can keep the prompt busy or keep the shared cooldown running, so an agent without a lease can't get a prompt. An agent holding a lease has its own cooldown and keeps running under its lease (TIM-168). Clients without a lease can't be told apart, so their cooldown stays shared on purpose.
 
 ## Before leaving experimental
 

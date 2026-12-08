@@ -96,7 +96,8 @@ export class VaultController {
   readonly agentGate = new AgentGate();
   /** Aborted on lock, which kills the running agent request's curl. */
   #agentAbort = new AbortController();
-  #agentBusy = false;
+  /** Approved agent requests run one at a time, in order; each waits for the previous one. */
+  #agentQueue: Promise<void> = Promise.resolve();
   #agentCurl: CurlRunner | undefined;
 
   /** Agent Broker requests (TIM-157), against the main vault only, one at a time. */
@@ -104,8 +105,8 @@ export class VaultController {
     const entries = this.#context.session?.payload.entries;
     if (!entries) return { ok: false, error: "Wardrune is locked" };
     if (request.type === "agent-list") return { ok: true, credentials: listCredentials(entries) };
-    if (this.#agentBusy) return { ok: false, error: "Another agent request is running; try again" };
-    this.#agentBusy = true;
+    // Queued only once approved (TIM-168): a prompt open for one client mustn't block a leased one.
+    let release: (() => void) | undefined;
     let logged: (AgentUse & { via: AgentLogItem["via"] }) | null = null;
     try {
       const reply = await requestWithCredential(entries, request, this.#agentCurl, {
@@ -113,6 +114,12 @@ export class VaultController {
         approve: async (use) => {
           const approval = await this.agentGate.approve(use, request.client);
           if (approval.ok) {
+            const previous = this.#agentQueue;
+            this.#agentQueue = new Promise((resolve) => {
+              release = resolve;
+            });
+            // ponytail: no queue cap; every queued request needed an approval or a lease.
+            await previous;
             logged = { ...use, via: approval.via };
             return approval;
           }
@@ -144,7 +151,7 @@ export class VaultController {
       }
       return reply;
     } finally {
-      this.#agentBusy = false;
+      release?.();
     }
   };
 

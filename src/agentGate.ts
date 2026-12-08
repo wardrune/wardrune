@@ -44,14 +44,20 @@ export const AGENT_DENY_COOLDOWN_MS = 10_000;
 /**
  * Approval for agent credential use (TIM-161), modeled on `FillBroker`: one
  * prompt at a time, answered only in the TUI. An approval can grant a lease
- * for that client, entry, origin and method. A deny or timeout pauses prompts briefly, so a
- * retrying agent can't keep the prompt up. Leases live in memory; `cancel()` (on lock)
- * drops them and answers any open prompt.
+ * for that client, entry, origin and method. A deny or timeout pauses that client's
+ * prompts briefly (clients without a lease share one pause), so a retrying agent can't
+ * keep the prompt up. Leases live in memory; `cancel()` (on lock) drops them and
+ * answers any open prompt.
  */
 export class AgentGate {
   #pending: AgentPrompt | null = null;
   #cancel: () => void = () => {};
-  #deniedUntil = 0;
+  /**
+   * Cooldown end per lease token (TIM-168), "" for clients without one. A client
+   * without an issued token can't be told apart (it can send any relay id), so
+   * those share one cooldown and a retry loop still can't keep the prompt up.
+   */
+  readonly #deniedUntil = new Map<string, number>();
   readonly #leases = new Map<string, number>();
   /** Lease tokens this TUI issued; a client can't pick its own. */
   readonly #issued = new Set<string>();
@@ -94,7 +100,8 @@ export class AgentGate {
     if (this.#pending) {
       return Promise.resolve({ ok: false, error: "Another request is waiting for approval" });
     }
-    if (this.#now() < this.#deniedUntil) {
+    const bucket = token ?? "";
+    if (this.#now() < (this.#deniedUntil.get(bucket) ?? 0)) {
       return Promise.resolve({
         ok: false,
         error: "Wardrune refused a request moments ago; try again in a few seconds",
@@ -105,7 +112,7 @@ export class AgentGate {
         if (this.#pending !== prompt) return;
         clearTimeout(timer);
         this.#pending = null;
-        if (cooldown) this.#deniedUntil = this.#now() + AGENT_DENY_COOLDOWN_MS;
+        if (cooldown) this.#deniedUntil.set(bucket, this.#now() + AGENT_DENY_COOLDOWN_MS);
         resolve(result);
         this.#notify();
       };
@@ -150,6 +157,7 @@ export class AgentGate {
   cancel(): void {
     this.#leases.clear();
     this.#issued.clear();
+    this.#deniedUntil.clear();
     this.#cancel();
   }
 
