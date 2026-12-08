@@ -10,13 +10,14 @@ import type { VaultEntry } from "./types.js";
  * never crosses the socket. Only main-vault API key and password entries
  * tagged `agent` are visible, and each may reach only the origin of its own
  * URL. Off unless the TUI runs with WARDRUNE_AGENT_BROKER=1.
- * ponytail: no approval prompt, lease or audit log yet (TIM-152).
  */
 
 export const AGENT_TAG = "agent";
 export const MAX_OUTPUT_BYTES = 64 * 1024;
 const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]);
 const HEADER_NAME = /^[A-Za-z0-9-]{1,64}$/;
+/** Shape of a lease token the TUI issues (base64url of 32 random bytes). */
+const CLIENT_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 /** Headers that can route a request to another site behind a shared CDN or proxy. */
 const ROUTING_HEADERS = new Set([
   "host",
@@ -62,6 +63,8 @@ export function listCredentials(entries: readonly VaultEntry[]): CredentialInfo[
 }
 
 export type UseRequest = {
+  /** Lease token from an earlier approval's reply (TIM-165); absent until one is granted. Never logged. */
+  client?: string;
   credential: string;
   method: string;
   url: string;
@@ -85,6 +88,7 @@ export function parseAgentRequest(text: string): AgentRequest | null {
   const {
     v,
     type,
+    client,
     credential,
     method,
     url,
@@ -100,6 +104,7 @@ export function parseAgentRequest(text: string): AgentRequest | null {
     !Array.isArray(headers) &&
     Object.values(headers).every((value) => typeof value === "string");
   if (
+    (client !== undefined && (typeof client !== "string" || !CLIENT_TOKEN.test(client))) ||
     typeof credential !== "string" ||
     typeof method !== "string" ||
     typeof url !== "string" ||
@@ -111,6 +116,7 @@ export function parseAgentRequest(text: string): AgentRequest | null {
   return {
     v,
     type,
+    ...(client === undefined ? {} : { client }),
     credential,
     method,
     url,
@@ -119,7 +125,10 @@ export function parseAgentRequest(text: string): AgentRequest | null {
   };
 }
 
-export type UseReply = { ok: true; status: number; output: string } | { ok: false; error: string };
+/** `client`: the lease token for the relay to send next time, when the approval granted or used a lease. */
+export type UseReply =
+  | { ok: true; status: number; output: string; client?: string }
+  | { ok: false; error: string; client?: string };
 
 export type CurlResult = { code: number | null; stdout: string; stderr: string };
 export type CurlRunner = (
@@ -193,6 +202,7 @@ export async function requestWithCredential(
     if (rest.includes("{{")) return { ok: false, error: "Unknown placeholder in headers" };
     lines.push(`${name}: ${value.split(placeholder).join(credential.secret)}`);
   }
+  let issued: string | undefined;
   if (approve) {
     const approval = await approve({
       entryId: credential.id,
@@ -202,7 +212,8 @@ export async function requestWithCredential(
       path: url.pathname,
       query: url.search,
     });
-    if (!approval.ok) return approval;
+    if (!approval.ok) return { ok: false, error: approval.error };
+    issued = approval.client;
   }
   const args = [
     "-q", // ignore ~/.curlrc
@@ -222,10 +233,16 @@ export async function requestWithCredential(
     url.href,
   ];
   const result = await run(args, lines.length ? `${lines.join("\n")}\n` : "", signal);
+  // Locking cleared the lease, so the token is dropped too.
   if (signal?.aborted) return { ok: false, error: "Wardrune locked during the request" };
+  const lease = issued ? { client: issued } : {};
   const clean = (text: string) => redact(text, credential.name, credential.secret);
   if (result.code !== 0) {
-    return { ok: false, error: clean(result.stderr.trim() || `curl exited ${result.code}`) };
+    return {
+      ok: false,
+      error: clean(result.stderr.trim() || `curl exited ${result.code}`),
+      ...lease,
+    };
   }
   const cut = result.stdout.lastIndexOf("\n");
   const status = Number(result.stdout.slice(cut + 1));
@@ -233,7 +250,7 @@ export async function requestWithCredential(
   if (Buffer.byteLength(output) > MAX_OUTPUT_BYTES) {
     output = `${Buffer.from(output).subarray(0, MAX_OUTPUT_BYTES).toString("utf8")}\n[truncated]`;
   }
-  return { ok: true, status, output };
+  return { ok: true, status, output, ...lease };
 }
 
 /** curl as a child process; the agent never sees its argv, env or stdin. */

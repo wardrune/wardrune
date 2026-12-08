@@ -177,6 +177,27 @@ describe("requestWithCredential", () => {
     expect(reply).toEqual({ ok: false, error: "Wardrune locked during the request" });
   });
 
+  it("hands back the lease token from the approval, also when curl fails", async () => {
+    const token = "t".repeat(43);
+    const approve = async () => ({ ok: true as const, via: "prompt" as const, client: token });
+    const request = get("https://api.github.com/", { A: "{{github}}" });
+    expect(await requestWithCredential(entries, request, echoCurl(), { approve })).toMatchObject({
+      ok: true,
+      client: token,
+    });
+    const failing = async () => ({ code: 6, stdout: "", stderr: "no route" });
+    expect(await requestWithCredential(entries, request, failing, { approve })).toEqual({
+      ok: false,
+      error: "no route",
+      client: token,
+    });
+    // No lease, no token.
+    const once = async () => ({ ok: true as const, via: "prompt" as const });
+    expect(
+      await requestWithCredential(entries, request, echoCurl(), { approve: once }),
+    ).not.toHaveProperty("client");
+  });
+
   it("redacts the secret from curl errors", async () => {
     const reply = await requestWithCredential(
       entries,
@@ -198,12 +219,36 @@ describe("parseAgentRequest", () => {
         JSON.stringify({ v: 1, type: "agent-use", ...get("https://api.github.com/") }),
       ),
     ).toMatchObject({ credential: "github" });
+    const token = "t".repeat(43);
+    expect(
+      parseAgentRequest(
+        JSON.stringify({
+          v: 1,
+          type: "agent-use",
+          ...get("https://api.github.com/"),
+          client: token,
+        }),
+      ),
+    ).toMatchObject({ client: token });
     for (const bad of [
       "nope",
       "[]",
       '{"v":2,"type":"agent-list"}',
       '{"v":1,"type":"agent-list","x":1}',
       '{"v":1,"type":"agent-use","credential":"g","method":"GET","url":"u","headers":{"a":1}}',
+      // A lease token that isn't a string, or isn't the shape the TUI issues (TIM-165).
+      JSON.stringify({
+        v: 1,
+        type: "agent-use",
+        ...get("https://api.github.com/"),
+        client: 5,
+      }),
+      JSON.stringify({
+        v: 1,
+        type: "agent-use",
+        ...get("https://api.github.com/"),
+        client: "short",
+      }),
     ]) {
       expect(parseAgentRequest(bad)).toBeNull();
     }

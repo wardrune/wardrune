@@ -31,7 +31,9 @@ It's experimental and off by default. Every request needs your approval in the t
 The first `use_credential` call for a credential covers the TUI with **Agent request**: the credential, method, origin, path and query. The screen underneath stays open, so a half-typed form survives. Pick how long to allow it with ↑↓ and press `y`:
 
 - **This request only**
-- **15 minutes** or **1 hour**: later calls with the same entry, origin and method run without asking until the lease ends. A GET lease doesn't cover DELETE, and replacing the entry asks again.
+- **15 minutes** or **1 hour**: later calls from the same `wardrune mcp` process with the same entry, origin and method run without asking until the lease ends. A GET lease doesn't cover DELETE, and replacing the entry asks again.
+
+A lease belongs to the `wardrune mcp` process that asked. When you grant one, the TUI gives that process a random token, which it keeps in memory and sends with later requests; a lease covers only that token. Another program, or another agent session with its own `wardrune mcp`, is asked again. The TUI makes the token, so a program pretending to be the TUI's socket before it starts learns nothing it can use, and the TUI stops answering if its socket file is renamed or replaced while it runs.
 
 `n` or Esc denies. After a deny or a 30 s timeout, further requests are refused without asking for 10 s, so a retrying agent can't keep the prompt up. Keys pressed in the first second don't approve, so a keystroke meant for another screen can't. Leases live in memory only: lock, idle lock or quitting ends them all.
 
@@ -59,6 +61,6 @@ The full threat model, with attackers, mitigations and residual risks, is in [ag
 
 ## Known gaps (the rest of TIM-152)
 
-- **Leases aren't per agent.** During a lease, any program running as you can use that credential on its origin. The MCP client's name is self-reported, so it isn't shown or trusted.
+- **A lease trusts the process that holds it.** Leases are bound to one `wardrune mcp` process, not to the agent behind it. Malware running as you that can read that process's memory could take its token, but such malware can also read your terminal. The prompt doesn't show which process is asking, so approve a lease only when you just asked your agent to do something.
 - **Redaction is exact-match.** A server that echoes the token base64-encoded, URL-encoded or split up would get past it. An attacker would need control of the allowed origin to do that.
 - **A response can still act on your behalf.** The agent can do anything the token allows on the allowed origin, such as delete a repo with a GitHub token. Scope tokens narrowly.

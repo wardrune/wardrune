@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, unlinkSync } from "node:fs";
+import { chmodSync, mkdirSync, statSync, unlinkSync } from "node:fs";
 import { connect, createServer, type Socket } from "node:net";
 import path from "node:path";
 import {
@@ -174,6 +174,20 @@ export async function startFillServer(
     // No leftover socket.
   }
   const sockets = new Set<Socket>();
+  /** Inode of our socket file, set once listening. */
+  let ino = -1;
+  /**
+   * False if `wardrune.sock` is no longer our socket. A same-user process could
+   * rename ours and listen in its place to collect lease tokens from relays,
+   * then reach us through the renamed file (TIM-165); refuse that.
+   */
+  const stillOurs = () => {
+    try {
+      return statSync(file).ino === ino;
+    } catch {
+      return false;
+    }
+  };
   const server = createServer((socket) => {
     sockets.add(socket);
     socket.once("close", () => sockets.delete(socket));
@@ -194,6 +208,10 @@ export async function startFillServer(
         return;
       }
       handled = true;
+      if (!stillOurs()) {
+        socket.destroy();
+        return;
+      }
       const line = end <= cap ? buffered.slice(0, end) : "";
       const origin = end <= MAX_REQUEST_BYTES ? parseFillRequest(line) : null;
       const agentRequest = agent && origin === null ? parseAgentRequest(line) : null;
@@ -216,6 +234,7 @@ export async function startFillServer(
     });
   });
   chmodSync(file, 0o600);
+  ino = statSync(file).ino;
   return () =>
     new Promise<void>((resolve) => {
       broker.cancel();

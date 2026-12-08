@@ -28,12 +28,20 @@ describe("AgentGate", () => {
     expect(g.getPending()).not.toBeNull();
   });
 
-  it("a lease covers later requests to the same credential and origin until it expires", async () => {
-    const { g, tick } = gate();
-    const first = g.approve(use);
+  /** Ask, grant a 15 min lease, and return the token the gate issued. */
+  async function lease(g: AgentGate, client?: string): Promise<string> {
+    const first = g.approve(use, client);
     g.getPending()?.answer(FIFTEEN_MIN);
-    await first;
-    expect(await g.approve(use)).toEqual({ ok: true, via: "lease" });
+    const approval = await first;
+    if (!approval.ok || !approval.client) throw new Error("no lease token");
+    return approval.client;
+  }
+
+  it("a lease covers later requests with its token to the same credential and origin until it expires", async () => {
+    const { g, tick } = gate();
+    const token = await lease(g);
+    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(await g.approve(use, token)).toEqual({ ok: true, via: "lease", client: token });
     expect(g.getPending()).toBeNull();
 
     // Another method, or a replaced entry under the same name, asks again.
@@ -41,18 +49,36 @@ describe("AgentGate", () => {
       { ...use, method: "DELETE" },
       { ...use, entryId: "e2" },
     ]) {
-      void g.approve(other);
+      void g.approve(other, token);
       expect(g.getPending()).toMatchObject(other);
       g.getPending()?.answer(0);
     }
 
-    void g.approve({ ...use, origin: "https://other.example" });
+    void g.approve({ ...use, origin: "https://other.example" }, token);
     expect(g.getPending()).not.toBeNull();
     g.getPending()?.answer(null);
 
     tick(FIFTEEN_MIN + 1 + AGENT_DENY_COOLDOWN_MS);
-    void g.approve(use);
+    void g.approve(use, token);
     expect(g.getPending()).toMatchObject(use);
+  });
+
+  it("a lease covers only the token it issued, never one the client picked (TIM-165)", async () => {
+    const { g } = gate();
+    const token = await lease(g);
+    for (const other of [undefined, "a".repeat(43)]) {
+      const asked = g.approve(use, other);
+      expect(g.getPending()).toMatchObject(use);
+      g.getPending()?.answer(0);
+      expect(await asked).toEqual({ ok: true, via: "prompt" });
+    }
+    expect(await g.approve(use, token)).toMatchObject({ via: "lease" });
+
+    // A client-picked token is replaced by an issued one; an issued one is kept for the next lease.
+    expect(await lease(g, "a".repeat(43))).not.toBe("a".repeat(43));
+    const deleteLease = g.approve({ ...use, method: "DELETE" }, token);
+    g.getPending()?.answer(FIFTEEN_MIN);
+    expect(await deleteLease).toMatchObject({ client: token });
   });
 
   it("deny refuses, then refuses without asking during the cooldown", async () => {
@@ -92,15 +118,20 @@ describe("AgentGate", () => {
     expect(g.getPending()).not.toBeNull();
   });
 
-  it("lock ends leases and refuses the open prompt", async () => {
+  it("lock ends every lease and token and refuses the open prompt", async () => {
     const { g } = gate();
-    const first = g.approve(use);
-    g.getPending()?.answer(FIFTEEN_MIN);
-    await first;
+    const first = await lease(g);
+    const second = await lease(g);
+    expect(second).not.toBe(first);
     const waiting = g.approve({ ...use, entryId: "e2" });
     g.cancel();
     expect(await waiting).toEqual({ ok: false, error: "Wardrune is locked" });
-    void g.approve(use);
-    expect(g.getPending()).not.toBeNull();
+    for (const token of [first, second]) {
+      void g.approve(use, token);
+      expect(g.getPending()).not.toBeNull();
+      g.getPending()?.answer(FIFTEEN_MIN);
+    }
+    // An old token from before the lock is never reused: the new lease issues a fresh one.
+    expect(await lease(g, first)).not.toBe(first);
   });
 });

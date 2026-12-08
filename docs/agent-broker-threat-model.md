@@ -50,16 +50,18 @@ Out of scope: root, a debugger attached to the TUI or anything else that reads i
 | A1 puts the secret in the URL or body to leak it via logs or the origin's echo | `{{name}}` is filled only in header values. CR/LF and invalid header names are refused. | `requestWithCredential` |
 | Secret visible in process listings | Headers go to curl on stdin (`-H @-`), never argv. | `runCurl` |
 | A2 uses a credential the user didn't intend | Only entries tagged `agent`, and only with `WARDRUNE_AGENT_BROKER=1`. Hidden-vault entries are never visible. Each use needs approval; the prompt shows entry, method, origin, path and query. | `credentials`, `src/agentGate.ts`, `src/ui/AgentPrompt.tsx` |
-| A2 stretches a lease | A lease covers one entry, origin and method, for 15 min or 1 h, in memory only. Lock, idle lock or quit ends all leases. Replacing the entry asks again. | `AgentGate` |
+| A2 stretches a lease | A lease covers one client, entry, origin and method, for 15 min or 1 h, in memory only. Lock, idle lock or quit ends all leases. Replacing the entry asks again. | `AgentGate` |
 | A1/A3 floods prompts so the user approves by reflex | One prompt at a time; a deny or timeout pauses prompts for 10 s; keys pressed in the first second don't approve. The screen underneath stays intact. | `AgentGate`, `FILL_ARM_MS`, `src/ui/useInput.ts` |
 | A3 connects to the socket | Socket is 0600 in a 0700 directory, so only the same user can connect. Every `use_credential` still needs approval or a lease. `list_credentials` does not: see residual risk 8. | `startFillServer` in `src/fillSocket.ts` |
+| A3 rides another agent's lease | Granting a lease issues a 32-byte random token from the TUI to the relay that asked, held in memory only (not argv, env or a file) and sent back on later requests. A lease covers only that token, and a client can't choose its own, so a process without it is prompted. The token is never logged. | `AgentGate.approve`, `leaseToken` in `src/mcp.ts` |
+| A3 impersonates the socket to collect a lease token | Tokens exist only after the real TUI grants one, so a fake socket listening while the TUI is closed gets nothing. The TUI takes the socket path back at start, and refuses every request once its socket file was renamed or replaced, so a fake socket can't sit between a relay and the TUI. | `stillOurs` in `startFillServer`, `src/fillSocket.ts` |
 | Request keeps running after the user locks | Lock aborts the running curl and refuses an open prompt. | `VaultController.lock` |
 | A5 learns secrets from the log | The log holds time, entry name, method, origin, path (no query), status and outcome. Never values, headers, query or bodies. It is inside the encrypted vault; an export is written 0600. | `agentRequest` in `src/vaultController.ts`, `exportAgentLog` in `src/vault.ts` |
 | Spreadsheet runs a formula from an exported log | CSV cells starting with `=`, `+`, `-` or `@` are prefixed with `'`. | `agentLogText` |
 
 ## Residual risks
 
-1. **Leases aren't per agent (A3).** During a lease, any process running as the user can use that credential on that origin with that method. The MCP client's name is self-reported, so it isn't trusted. Fix needs a verifiable client identity, such as per-agent socket tokens issued at approval.
+1. **A lease trusts the relay process (A3).** Leases are bound to the token the TUI issued one `wardrune mcp` process (TIM-165), not to the agent behind it. A same-user process that can read the relay's memory (a debugger, `/proc` on Linux) can take the token; that is residual risk 6. The prompt doesn't say which process asked, so a process that asks just before the real agent could get the lease (residual risk 5). The MCP client's self-reported name is still not trusted or shown.
 2. **Redaction is exact-match (A4).** An origin that returns the token base64- or URL-encoded, split, or transformed gets it past redaction. This needs control of the allowed origin, which already holds the token.
 3. **The token's own power (A2).** Within its origin the agent can do anything the token allows, such as delete a repository. Scope tokens narrowly, and approve writes with **This request only** rather than a lease.
 4. **Response content (A1).** Response bodies go back to the agent unfiltered except for redaction. A hostile origin can inject instructions into them. The origin allowlist limits this to sites the user chose.
@@ -72,5 +74,4 @@ Out of scope: root, a debugger attached to the TUI or anything else that reads i
 ## Before leaving experimental
 
 - External review of this document and `src/agentBroker.ts`, `src/agentGate.ts`, `src/fillSocket.ts`.
-- Decide on per-agent identity (residual risk 1).
 - Fuzz `requestWithCredential` with hostile URLs and headers.

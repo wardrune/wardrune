@@ -1,4 +1,4 @@
-import { statSync, writeFileSync } from "node:fs";
+import { renameSync, statSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
@@ -119,9 +119,9 @@ describe("startFillServer", () => {
     await rm(home, { force: true, recursive: true });
   });
 
-  function send(text: string): Promise<string> {
+  function send(text: string, file = getFillSocketPath()): Promise<string> {
     return new Promise((resolve, reject) => {
-      const socket = connect(getFillSocketPath());
+      const socket = connect(file);
       let out = "";
       socket.on("data", (chunk) => {
         out += chunk.toString();
@@ -142,6 +142,20 @@ describe("startFillServer", () => {
       broker.getPending()?.answer("gh");
       expect(JSON.parse(await reply)).toEqual({ ok: true, username: "me", password: "hunter2" });
       expect(await send('{"v":1,"type":"dump"}\n')).toBe("");
+    } finally {
+      await close();
+    }
+  });
+
+  it("refuses requests once its socket file is renamed or replaced (TIM-165)", async () => {
+    const agent = vi.fn(async () => ({ ok: true }));
+    const close = await startFillServer(new FillBroker(() => entries), agent);
+    try {
+      // Another process moves our socket aside and would listen in its place.
+      const moved = join(home, "moved.sock");
+      renameSync(getFillSocketPath(), moved);
+      expect(await send('{"v":1,"type":"agent-list"}\n', moved)).toBe("");
+      expect(agent).not.toHaveBeenCalled();
     } finally {
       await close();
     }

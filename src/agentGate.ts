@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+
 /** What an agent asks to do; shown in the TUI prompt. The audit log keeps all but `entryId` and `query`. */
 export type AgentUse = {
   entryId: string;
@@ -16,7 +18,8 @@ export type AgentPrompt = AgentUse & {
 };
 
 export type Approval =
-  | { ok: true; via: "prompt" | "lease" }
+  /** `client` is the lease token the TUI issued (TIM-165); the relay sends it back on later requests. */
+  | { ok: true; via: "prompt" | "lease"; client?: string }
   /** `refused` is set when the user said no or let the prompt time out; those get logged. */
   | { ok: false; error: string; refused?: "denied" | "timeout" };
 
@@ -32,7 +35,7 @@ export const AGENT_DENY_COOLDOWN_MS = 10_000;
 /**
  * Approval for agent credential use (TIM-161), modeled on `FillBroker`: one
  * prompt at a time, answered only in the TUI. An approval can grant a lease
- * for that entry, origin and method. A deny or timeout pauses prompts briefly, so a
+ * for that client, entry, origin and method. A deny or timeout pauses prompts briefly, so a
  * retrying agent can't keep the prompt up. Leases live in memory; `cancel()` (on lock)
  * drops them and answers any open prompt.
  */
@@ -41,6 +44,8 @@ export class AgentGate {
   #cancel: () => void = () => {};
   #deniedUntil = 0;
   readonly #leases = new Map<string, number>();
+  /** Lease tokens this TUI issued; a client can't pick its own. */
+  readonly #issued = new Set<string>();
   readonly #listeners = new Set<() => void>();
   readonly #timeoutMs: number;
   readonly #now: () => number;
@@ -59,13 +64,23 @@ export class AgentGate {
     };
   };
 
-  approve(use: AgentUse): Promise<Approval> {
-    // By entry id, so a replaced token under the same name asks again; by method, so a GET lease can't DELETE.
-    const key = `${use.entryId}\n${use.origin}\n${use.method}`;
-    if ((this.#leases.get(key) ?? 0) > this.#now()) {
-      return Promise.resolve({ ok: true, via: "lease" });
+  /**
+   * `client` is the lease token a relay got from an earlier approval, if any
+   * (TIM-165). Granting a lease issues a random token (or keeps the client's,
+   * if this TUI issued it) and covers only that token, so another program
+   * running as the user can't ride the lease. Tokens are issued, never chosen
+   * by the client, so a fake socket listening before the TUI starts learns nothing usable.
+   */
+  approve(use: AgentUse, client?: string): Promise<Approval> {
+    const token = client && this.#issued.has(client) ? client : undefined;
+    // By token; by entry id, so a replaced token under the same name asks again; by method, so a GET lease can't DELETE.
+    const keyFor = (owner: string) => `${owner}\n${use.entryId}\n${use.origin}\n${use.method}`;
+    if (token) {
+      if ((this.#leases.get(keyFor(token)) ?? 0) > this.#now()) {
+        return Promise.resolve({ ok: true, via: "lease", client: token });
+      }
+      this.#leases.delete(keyFor(token));
     }
-    this.#leases.delete(key);
     if (this.#pending) {
       return Promise.resolve({ ok: false, error: "Another request is waiting for approval" });
     }
@@ -91,8 +106,14 @@ export class AgentGate {
             finish({ ok: false, error: "Denied in Wardrune", refused: "denied" }, true);
             return;
           }
-          if (leaseMs > 0) this.#leases.set(key, this.#now() + leaseMs);
-          finish({ ok: true, via: "prompt" });
+          if (leaseMs <= 0) {
+            finish({ ok: true, via: "prompt" });
+            return;
+          }
+          const owner = token ?? randomBytes(32).toString("base64url");
+          this.#issued.add(owner);
+          this.#leases.set(keyFor(owner), this.#now() + leaseMs);
+          finish({ ok: true, via: "prompt", client: owner });
         },
       };
       const timer = setTimeout(
@@ -116,6 +137,7 @@ export class AgentGate {
   /** On lock: end every lease and refuse any open prompt. */
   cancel(): void {
     this.#leases.clear();
+    this.#issued.clear();
     this.#cancel();
   }
 

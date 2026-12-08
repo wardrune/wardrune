@@ -110,6 +110,27 @@ describe("mcp", () => {
     expect(reply.result.isError).toBe(false);
   });
 
+  it("keeps the lease token the TUI issues, sends it back, and never shows it", async () => {
+    const LEASE = "L".repeat(43);
+    const sent: Record<string, unknown>[] = [];
+    const ask = async (body: unknown) => {
+      sent.push(body as Record<string, unknown>);
+      return { ok: true, status: 200, output: "fine", client: LEASE };
+    };
+    const args = { credential: "github", method: "GET", url: "https://api.github.com/user" };
+    const message = {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "use_credential", arguments: args },
+    };
+    const first = await handleMessage(message, ask);
+    await handleMessage(message, ask);
+    expect(sent[0]).not.toHaveProperty("client");
+    expect(sent[1]).toMatchObject({ client: LEASE });
+    expect(JSON.stringify(first)).not.toContain(LEASE);
+  });
+
   it("says when no TUI is listening", async () => {
     await close();
     const reply = (await call("list_credentials")) as { result: { isError: boolean } };

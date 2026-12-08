@@ -10,6 +10,12 @@ import { askTui } from "./fillSocket.js";
  */
 
 const PROTOCOL_VERSION = "2025-06-18";
+/**
+ * The lease token the TUI issued this relay when the user granted a lease
+ * (TIM-165). Sent with later requests so the lease covers only this process.
+ * In memory only; never in argv, env, a file or tool output.
+ */
+let leaseToken: string | undefined;
 
 const TOOLS = [
   {
@@ -75,6 +81,7 @@ async function callTool(params: unknown, ask: Ask) {
     const request = JSON.stringify({
       v: 1,
       type: "agent-use",
+      ...(leaseToken === undefined ? {} : { client: leaseToken }),
       credential,
       method,
       url,
@@ -92,10 +99,11 @@ async function callTool(params: unknown, ask: Ask) {
       return text(`Request too large (max ${MAX_AGENT_REQUEST_BYTES / 1024} KB).`, true);
     }
     const reply = (await ask(JSON.parse(request))) as
-      | { ok: true; status: number; output: string }
-      | { ok: false; error: string }
+      | { ok: true; status: number; output: string; client?: unknown }
+      | { ok: false; error: string; client?: unknown }
       | null;
     if (!reply) return text(NOT_RUNNING, true);
+    if (typeof reply.client === "string") leaseToken = reply.client;
     return reply.ok
       ? text(`HTTP ${reply.status}\n\n${reply.output}`, false)
       : text(reply.error, true);

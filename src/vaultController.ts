@@ -111,7 +111,7 @@ export class VaultController {
       const reply = await requestWithCredential(entries, request, this.#agentCurl, {
         signal: this.#agentAbort.signal,
         approve: async (use) => {
-          const approval = await this.agentGate.approve(use);
+          const approval = await this.agentGate.approve(use, request.client);
           if (approval.ok) {
             logged = { ...use, via: approval.via };
             return approval;

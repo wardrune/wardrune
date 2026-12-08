@@ -633,10 +633,11 @@ describe("VaultController agent broker", () => {
     await rm(home, { recursive: true, force: true });
   });
 
-  const use = () =>
+  const use = (client?: string) =>
     vault.agentRequest({
       v: 1,
       type: "agent-use",
+      ...(client === undefined ? {} : { client }),
       credential: "github",
       method: "GET",
       url: "https://api.github.com/user?per_page=1",
@@ -664,8 +665,9 @@ describe("VaultController agent broker", () => {
     const first = use();
     await vi.waitFor(() => expect(vault.agentGate.getPending()).not.toBeNull());
     vault.agentGate.getPending()?.answer(15 * 60_000);
-    expect(await first).toMatchObject({ ok: true, status: 200 });
-    expect(await use()).toMatchObject({ ok: true, status: 200 });
+    const granted = (await first) as { ok: true; status: number; client: string };
+    expect(granted).toMatchObject({ ok: true, status: 200, client: expect.any(String) });
+    expect(await use(granted.client)).toMatchObject({ ok: true, status: 200 });
     expect(vault.agentLog().map((item) => [item.path, item.status, item.via])).toEqual([
       ["/user", 200, "prompt"],
       ["/user", 200, "lease"],
@@ -677,7 +679,7 @@ describe("VaultController agent broker", () => {
     expect(JSON.stringify(vault.agentLog())).not.toContain(TOKEN);
     expect(await readFile(path.join(home, "vault.json"), "utf8")).not.toContain("api.github.com");
 
-    const afterLock = use();
+    const afterLock = use(granted.client);
     await vi.waitFor(() => expect(vault.agentGate.getPending()).not.toBeNull());
     vault.agentGate.getPending()?.answer(null);
     await afterLock;
