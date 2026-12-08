@@ -11,7 +11,9 @@ import { DEFAULT_SEQUENCE, sequenceProblem } from "./secretSequence.js";
 import { clearClipboardNow } from "./clipboard.js";
 import {
   type AgentRequest,
+  type Credential,
   type CurlRunner,
+  DERIVED_TTL_MS,
   listCredentials,
   requestWithCredential,
 } from "./agentBroker.js";
@@ -125,6 +127,15 @@ export class VaultController {
   #agentCurl: CurlRunner | undefined;
   /** Per entry id: when its next out-of-limits request may be logged again (TIM-177). */
   readonly #blockedLogUntil = new Map<string, number>();
+  /** Tokens kept from agent replies (TIM-181), by `<entry id>#<field>`. Memory only; dropped on lock or expiry. */
+  readonly #derived = new Map<string, Credential>();
+
+  #liveDerived(): Credential[] {
+    const now = this.#now().getTime();
+    for (const [id, item] of this.#derived)
+      if ((item.expires ?? 0) <= now) this.#derived.delete(id);
+    return [...this.#derived.values()];
+  }
 
   /** Names the broker already answers to; a second entry with one would break both (TIM-180). */
   agentCredentialNames(): Set<string> {
@@ -137,13 +148,23 @@ export class VaultController {
   agentRequest = async (request: AgentRequest): Promise<unknown> => {
     const entries = this.#context.session?.payload.entries;
     if (!entries) return { ok: false, error: "Wardrune is locked" };
-    if (request.type === "agent-list") return { ok: true, credentials: listCredentials(entries) };
+    if (request.type === "agent-list") {
+      return { ok: true, credentials: listCredentials(entries, this.#liveDerived()) };
+    }
     // Queued only once approved (TIM-168): a prompt open for one client mustn't block a leased one.
     let release: (() => void) | undefined;
     let logged: (AgentUse & { via: AgentLogItem["via"] }) | null = null;
     try {
       const reply = await requestWithCredential(entries, request, this.#agentCurl, {
         signal: this.#agentAbort.signal,
+        derived: () => this.#liveDerived(),
+        keep: (credential) => {
+          // Never called once the request was aborted by a lock (requestWithCredential returns first).
+          this.#derived.set(credential.id, {
+            ...credential,
+            expires: this.#now().getTime() + DERIVED_TTL_MS,
+          });
+        },
         approve: async (use) => {
           const approval = await this.agentGate.approve(use, request.client);
           if (approval.ok) {
@@ -586,6 +607,7 @@ export class VaultController {
     const next = lockSession();
     this.fill.cancel();
     this.agentGate.cancel();
+    this.#derived.clear();
     this.#agentAbort.abort();
     this.#agentAbort = new AbortController();
     const key = this.#context.session?.key;

@@ -518,10 +518,12 @@ function withAgentLimits<T extends object>(entry: T, raw: Record<string, unknown
     Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : null;
   const methods = list(raw.agentMethods)?.map((method) => method.toUpperCase()) ?? null;
   const paths = list(raw.agentPaths);
+  const returns = list(raw.agentReturns);
   return {
     ...entry,
     ...(methods ? { agentMethods: methods } : {}),
     ...(paths ? { agentPaths: paths } : {}),
+    ...(returns?.length ? { agentReturns: returns } : {}),
   };
 }
 

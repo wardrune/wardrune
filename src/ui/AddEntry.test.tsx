@@ -195,6 +195,7 @@ describe("AddEntry", () => {
           url: "api.github.com",
           tags: ["agent"],
           agentPaths: ["/user"],
+          agentReturns: ["access_token"],
         }}
         onCancel={vi.fn()}
         onSave={onSave}
@@ -203,6 +204,7 @@ describe("AddEntry", () => {
     cleanup = unmount;
     await tick();
     expect(lastFrame()).toMatch(/paths +\/user/);
+    expect(lastFrame()).toMatch(/returns +access_token/);
 
     // name → key → url → tags → methods
     await type(stdin, TAB, TAB, TAB, TAB);
@@ -219,7 +221,24 @@ describe("AddEntry", () => {
       tags: ["agent"],
       agentMethods: ["GET"],
       agentPaths: ["/user"],
+      agentReturns: ["access_token"],
     });
+  });
+
+  it("refuses a reply field that isn't a dotted path (TIM-181)", async () => {
+    const onSave = vi.fn<(fields: EntryFields) => void>();
+    const { stdin, lastFrame, unmount } = render(
+      <AddEntry
+        initial={{ type: "apiKey", name: "k", key: "secret", url: "x.io", agentReturns: ["a..b"] }}
+        onCancel={vi.fn()}
+        onSave={onSave}
+      />,
+    );
+    cleanup = unmount;
+    await tick();
+    await type(stdin, CTRL_S);
+    expect(lastFrame()).toContain("must be a dotted path");
+    expect(onSave).not.toHaveBeenCalled();
   });
 
   it("drops tags when the field is cleared", async () => {

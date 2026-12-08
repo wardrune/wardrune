@@ -17,7 +17,7 @@ import {
   siteLabel,
   type SiteKey,
 } from "../sites.js";
-import { parseAgentMethods, parseAgentPaths } from "../agentBroker.js";
+import { parseAgentMethods, parseAgentPaths, parseAgentReturns } from "../agentBroker.js";
 import { formatTags, parseTags } from "../tags.js";
 import { parseTotp } from "../totp.js";
 import type { EntryFields, EntryType } from "../types.js";
@@ -40,7 +40,7 @@ const TOTP_WARNING =
   "2FA codes here sit in the same vault as the password, so one leak gives away both. Use an authenticator app on your phone instead, especially for important accounts.";
 
 const LIMITS_HINT =
-  "Agent Broker limits for agent-tagged entries. Blank allows any. Methods like GET POST; paths like /user /repos/me/* (* one segment, ** any).";
+  "Agent Broker limits for agent-tagged entries. Blank allows any. Methods like GET POST; paths like /user /repos/me/* (* one segment, ** any); returns: reply fields like access_token kept as short-lived credentials.";
 
 const TYPE_LABEL: Record<EntryType, string> = {
   password: "password",
@@ -66,7 +66,8 @@ type FieldName =
   | "links"
   | "tags"
   | "methods"
-  | "paths";
+  | "paths"
+  | "returns";
 
 function fieldsForType(type: EntryType, lockType: boolean, site: SiteKey): FieldName[] {
   const rest: FieldName[] =
@@ -83,9 +84,10 @@ function fieldsForType(type: EntryType, lockType: boolean, site: SiteKey): Field
           "tags",
           "methods",
           "paths",
+          "returns",
         ]
       : type === "apiKey"
-        ? ["name", "key", "url", "tags", "methods", "paths"]
+        ? ["name", "key", "url", "tags", "methods", "paths", "returns"]
         : type === "bookmark"
           ? ["name", "site", ...(site === "other" ? (["template"] as const) : []), "links", "tags"]
           : ["name", "body", "tags"];
@@ -111,6 +113,7 @@ function valuesFromInitial(initial: EntryFields): Record<string, string> {
   const limits = {
     methods: initial.agentMethods?.join(" ") ?? "",
     paths: initial.agentPaths?.join(" ") ?? "",
+    returns: initial.agentReturns?.join(" ") ?? "",
   };
   if (initial.type === "password") {
     return {
@@ -162,10 +165,13 @@ function withLimits(
   if (typeof methods === "string") return { error: methods, field: "methods" };
   const paths = parseAgentPaths(values.paths ?? "");
   if (typeof paths === "string") return { error: paths, field: "paths" };
+  const returns = parseAgentReturns(values.returns ?? "");
+  if (typeof returns === "string") return { error: returns, field: "returns" };
   return {
     ...fields,
     ...(methods.length > 0 ? { agentMethods: methods } : {}),
     ...(paths.length > 0 ? { agentPaths: paths } : {}),
+    ...(returns.length > 0 ? { agentReturns: returns } : {}),
   };
 }
 
@@ -398,7 +404,7 @@ export function AddEntry({
   const { columns, rows } = useTerminalSize();
   const width = columns ? columns - 2 : undefined;
   const totpWarning = type === "password" && (field === "totp" || Boolean(values.totp));
-  const limitsHint = field === "methods" || field === "paths";
+  const limitsHint = field === "methods" || field === "paths" || field === "returns";
   const multilineRows = fitRows(
     rows,
     FORM_CHROME_ROWS +

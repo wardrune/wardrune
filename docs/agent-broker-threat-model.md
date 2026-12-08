@@ -46,6 +46,7 @@ Out of scope: root, a debugger attached to the TUI or anything else that reads i
 | Threat | Mitigation | Where |
 |---|---|---|
 | A1 reads a value from a tool reply | Replies hold names, origins, status and a redacted body; never the value. Every occurrence of the secret, or of its base64, base64url, percent-encoded or hex form, becomes `[redacted:name]`. | `redact`, `requestWithCredential` in `src/agentBroker.ts` |
+| A1 reads a token an allowed origin hands back (OAuth `access_token`, session token) | Fields the entry declares are redacted from the reply and kept in memory only, for 15 min or until lock, as a credential named `<entry>.<field>` with the parent's origin and limits. It needs its own approval and is logged like any credential. A declared field that can't be redacted withholds the whole body. Live derived tokens are redacted from every reply. | `replyField`, `requestWithCredential` in `src/agentBroker.ts`; `#derived` in `src/vaultController.ts` |
 | A1 confirms a guessed short secret through redaction | Secrets under 8 characters are never offered. | `MIN_SECRET_LENGTH` |
 | A1 sends the secret to its own host | URL must be `https://`, exactly the entry's origin (host and port), no `user@`. curl gets the normalized URL that passed the check. No redirects. | `requestWithCredential`, `originKey` in `src/fillMatch.ts` |
 | A1 steers a shared CDN or proxy to another site | `Host`, `Forwarded`, `X-Forwarded-Host` and similar headers are refused. | `ROUTING_HEADERS` |
@@ -75,6 +76,8 @@ Out of scope: root, a debugger attached to the TUI or anything else that reads i
 7. **The log can be flushed (A2, A3).** It keeps the last 500 items, so under a lease an agent can make enough cheap requests to push older records out. Refusals during the 10 s cooldown, or while another prompt is open, aren't logged, and out-of-limits refusals are logged at most once per 10 s. Export the log regularly if you rely on it.
 8. **Credential names are visible without approval (A3).** While the TUI is unlocked, `list_credentials` gives any same-user process the names and origins of `agent`-tagged entries, without a prompt or a log entry. Never values.
 9. **Prompts without a lease can be crowded out (A3).** A same-user program can keep the prompt busy or keep the shared cooldown running, so an agent without a lease can't get a prompt. An agent holding a lease has its own cooldown and keeps running under its lease (TIM-168). Clients without a lease can't be told apart, so their cooldown stays shared on purpose.
+
+10. **Undeclared tokens in replies (A1, A4).** Only fields the entry lists are kept back (TIM-181). A token in a field nobody declared, in a header (curl returns only the body), or in a derived credential's own reply reaches the agent. Declare every token field an endpoint returns.
 
 ## Open items
 

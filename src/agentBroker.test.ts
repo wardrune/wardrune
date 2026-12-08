@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { AgentUse } from "./agentGate.js";
 import {
+  type Credential,
   type CurlRunner,
   listCredentials,
   parseAgentMethods,
   parseAgentPaths,
   parseAgentRequest,
+  parseAgentReturns,
   pathAllowed,
   redact,
   relayFingerprint,
@@ -460,5 +462,233 @@ describe("method and path limits (TIM-177)", () => {
       echoCurl(),
     );
     expect(reply).toEqual({ ok: false, error: "github may only use no methods" });
+  });
+});
+
+describe("tokens returned in replies (TIM-181)", () => {
+  const ACCESS = "gho_ACCESStoken0987654321";
+  const oauth: VaultEntry[] = [
+    {
+      ...entries[0],
+      agentMethods: ["POST", "GET"],
+      agentPaths: ["/login/**", "/user"],
+      agentReturns: ["access_token", "data.session.token", "missing.field"],
+    },
+  ];
+  const replyWith =
+    (body: string): CurlRunner =>
+    async () => ({
+      code: 0,
+      stdout: `${body}\n200`,
+      stderr: "",
+    });
+  const post = {
+    credential: "github",
+    method: "POST",
+    url: "https://api.github.com/login/oauth",
+    headers: {},
+  };
+
+  it("redacts declared fields, nested ones too, and keeps them with the parent's limits", async () => {
+    const kept: Credential[] = [];
+    const body = JSON.stringify({
+      access_token: ACCESS,
+      data: { session: { token: "sess_NESTEDtoken12345" } },
+      scope: "repo",
+    });
+    const reply = await requestWithCredential(oauth, post, replyWith(body), {
+      keep: (credential) => kept.push(credential),
+    });
+    expect(JSON.stringify(reply)).not.toContain(ACCESS);
+    expect(JSON.stringify(reply)).not.toContain("sess_NESTEDtoken12345");
+    expect(reply).toEqual({
+      ok: true,
+      status: 200,
+      output: JSON.stringify({
+        access_token: "[redacted:github.access_token]",
+        data: { session: { token: "[redacted:github.data.session.token]" } },
+        scope: "repo",
+      }),
+      derived: ["github.access_token", "github.data.session.token"],
+    });
+    // The missing field is skipped; the kept ones inherit origin, methods and paths, not `returns`.
+    expect(kept).toEqual([
+      {
+        id: "1#access_token",
+        name: "github.access_token",
+        origin: "https://api.github.com",
+        secret: ACCESS,
+        methods: ["POST", "GET"],
+        paths: ["/login/**", "/user"],
+      },
+      expect.objectContaining({ name: "github.data.session.token", id: "1#data.session.token" }),
+    ]);
+  });
+
+  it("a derived token is used by name, limited like its parent, and redacted from every reply", async () => {
+    const derived = [
+      {
+        id: "1#access_token",
+        name: "github.access_token",
+        origin: "https://api.github.com",
+        secret: ACCESS,
+        expires: Date.now() + 60_000,
+      },
+    ];
+    const calls: { args: string[]; stdin: string }[] = [];
+    const uses: AgentUse[] = [];
+    const reply = await requestWithCredential(
+      oauth,
+      {
+        credential: "github.access_token",
+        method: "GET",
+        url: "https://api.github.com/user",
+        headers: { Authorization: "Bearer {{github.access_token}}" },
+      },
+      echoCurl(calls),
+      {
+        derived: () => derived,
+        approve: async (use) => {
+          uses.push(use);
+          return { ok: true, via: "prompt" };
+        },
+      },
+    );
+    expect(calls[0].stdin).toBe(`Authorization: Bearer ${ACCESS}\n`);
+    expect(reply).toMatchObject({
+      ok: true,
+      output: expect.stringContaining("[redacted:github.access_token]"),
+    });
+    expect(JSON.stringify(reply)).not.toContain(ACCESS);
+    expect(uses[0]).toMatchObject({ entryId: "1#access_token", name: "github.access_token" });
+    // Another origin and another path are refused, as for the parent.
+    expect(
+      await requestWithCredential(
+        oauth,
+        { ...get("https://evil.example/user"), credential: "github.access_token" },
+        echoCurl(),
+        { derived: () => derived },
+      ),
+    ).toMatchObject({ ok: false, error: expect.stringContaining("may only be sent to") });
+    expect(
+      await requestWithCredential(
+        oauth,
+        { ...get("https://api.github.com/repos"), credential: "github.access_token" },
+        echoCurl(),
+        { derived: () => derived },
+      ),
+    ).toMatchObject({ ok: false, error: "github.access_token may only reach /login/**, /user" });
+    // The parent's reply echoing the derived token is redacted too.
+    const echoed = await requestWithCredential(
+      oauth,
+      get("https://api.github.com/user"),
+      replyWith(`hi ${ACCESS}`),
+      { derived: () => derived },
+    );
+    expect(echoed).toMatchObject({ output: "hi [redacted:github.access_token]" });
+    // Untagging the parent, or dropping the field from it, ends the derived token at once.
+    for (const parent of [
+      { ...oauth[0], tags: [] },
+      { ...oauth[0], agentReturns: ["other"] },
+    ]) {
+      expect(
+        await requestWithCredential(
+          [parent],
+          { ...get("https://api.github.com/user"), credential: "github.access_token" },
+          echoCurl(),
+          { derived: () => derived },
+        ),
+      ).toEqual({ ok: false, error: "No such agent credential" });
+      expect(listCredentials([parent], derived).map((c) => c.name)).not.toContain(
+        "github.access_token",
+      );
+    }
+  });
+
+  it("refuses a derived token that expired or was replaced while approval waited", async () => {
+    let live = [
+      {
+        id: "1#access_token",
+        name: "github.access_token",
+        origin: "x",
+        secret: ACCESS,
+        expires: 1,
+      },
+    ];
+    const calls: { args: string[]; stdin: string }[] = [];
+    const reply = await requestWithCredential(
+      oauth,
+      { ...get("https://api.github.com/user"), credential: "github.access_token" },
+      echoCurl(calls),
+      {
+        derived: () => live,
+        approve: async () => {
+          live = [];
+          return { ok: true, via: "prompt" };
+        },
+      },
+    );
+    expect(reply).toEqual({ ok: false, error: "github.access_token expired; get a new one" });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("redacts a token kept by another request while this one waited", async () => {
+    let live: { id: string; name: string; origin: string; secret: string; expires: number }[] = [];
+    const reply = await requestWithCredential(
+      oauth,
+      get("https://api.github.com/user"),
+      replyWith(`new ${ACCESS}`),
+      {
+        derived: () => live,
+        approve: async () => {
+          live = [{ id: "1#access_token", name: "?", origin: "?", secret: ACCESS, expires: 1 }];
+          return { ok: true, via: "prompt" };
+        },
+      },
+    );
+    expect(reply).toMatchObject({ output: "new [redacted:github.access_token]" });
+  });
+
+  it("reads a form-encoded reply and withholds a body it can't redact", async () => {
+    const form = await requestWithCredential(
+      oauth,
+      post,
+      replyWith(`access_token=${ACCESS}&scope=repo`),
+    );
+    expect(form).toMatchObject({
+      output: "access_token=[redacted:github.access_token]&scope=repo",
+      derived: ["github.access_token"],
+    });
+    // A repeated form field: every copy is redacted, and the body withheld.
+    const twice = await requestWithCredential(
+      oauth,
+      post,
+      replyWith(`access_token=${ACCESS}&access_token=other_LEAKY_token`),
+    );
+    expect(JSON.stringify(twice)).not.toContain("LEAKY");
+    expect(JSON.stringify(twice)).not.toContain(ACCESS);
+    // An object where a token was declared: no body at all.
+    const odd = await requestWithCredential(
+      oauth,
+      post,
+      replyWith(JSON.stringify({ access_token: { v: ACCESS } })),
+    );
+    expect(odd).toEqual({
+      ok: true,
+      status: 200,
+      output: "[withheld: github.access_token could not be redacted]",
+    });
+    // A JSON escape the plain match misses: withheld, never leaked.
+    const escaped = await requestWithCredential(
+      oauth,
+      post,
+      replyWith('{"access_token":"gho_\\u0041CCESStoken0987654321"}'),
+    );
+    expect(JSON.stringify(escaped)).not.toContain("ACCESStoken");
+  });
+
+  it("parses the form field", () => {
+    expect(parseAgentReturns("access_token, data.token")).toEqual(["access_token", "data.token"]);
+    expect(parseAgentReturns("a..b")).toMatch(/dotted path/);
   });
 });

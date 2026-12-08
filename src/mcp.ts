@@ -1,6 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { createInterface } from "node:readline";
-import { MAX_AGENT_REQUEST_BYTES, parseAgentRequest, relayFingerprint } from "./agentBroker.js";
+import {
+  DERIVED_TTL_MS,
+  MAX_AGENT_REQUEST_BYTES,
+  parseAgentRequest,
+  relayFingerprint,
+} from "./agentBroker.js";
 import { askTui } from "./fillSocket.js";
 
 /**
@@ -35,7 +40,7 @@ const TOOLS = [
   {
     name: "use_credential",
     description:
-      "Make one HTTPS request with a credential you cannot see. Put {{name}} in a header value (e.g. Authorization: Bearer {{github}}); Wardrune fills it in, runs curl, and returns the status and body with the secret redacted. The URL must be on the credential's origin. No redirects are followed.",
+      "Make one HTTPS request with a credential you cannot see. Put {{name}} in a header value (e.g. Authorization: Bearer {{github}}); Wardrune fills it in, runs curl, and returns the status and body with the secret redacted. The URL must be on the credential's origin. No redirects are followed. Tokens a credential declares in the reply (e.g. access_token) are redacted and kept as short-lived credentials named <credential>.<field>.",
     inputSchema: {
       type: "object",
       properties: {
@@ -108,14 +113,16 @@ async function callTool(params: unknown, ask: Ask) {
       return text(`Request too large (max ${MAX_AGENT_REQUEST_BYTES / 1024} KB).`, true);
     }
     const reply = (await ask(JSON.parse(request))) as
-      | { ok: true; status: number; output: string; client?: unknown }
+      | { ok: true; status: number; output: string; client?: unknown; derived?: unknown }
       | { ok: false; error: string; client?: unknown }
       | null;
     if (!reply) return text(NOT_RUNNING, true);
     if (typeof reply.client === "string") leaseToken = reply.client;
-    return reply.ok
-      ? text(`HTTP ${reply.status}\n\n${reply.output}`, false)
-      : text(reply.error, true);
+    if (!reply.ok) return text(reply.error, true);
+    const kept = Array.isArray(reply.derived)
+      ? `\n\nKept as credentials you can use as {{name}} on this origin for ${DERIVED_TTL_MS / 60_000} minutes: ${reply.derived.join(", ")}`
+      : "";
+    return text(`HTTP ${reply.status}\n\n${reply.output}${kept}`, false);
   }
   return text(`Unknown tool ${String(name)}`, true);
 }

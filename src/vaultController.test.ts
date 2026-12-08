@@ -859,4 +859,76 @@ describe("VaultController agent broker", () => {
       ],
     );
   });
+
+  it("keeps a returned token as a short-lived credential that expires and is dropped on lock (TIM-181)", async () => {
+    const ACCESS = "gho_ACCESStoken0987654321";
+    let clock = Date.parse("2026-12-09T00:00:00Z");
+    const sent: string[] = [];
+    vault = new VaultController({
+      clearClipboard: () => Promise.resolve(true),
+      now: () => new Date(clock),
+      agentCurl: async (_args, stdin) => {
+        sent.push(stdin);
+        return { code: 0, stdout: `${JSON.stringify({ access_token: ACCESS })}\n200`, stderr: "" };
+      },
+    });
+    await vault.unlock("master");
+    const [entry] = vault.getSession()?.payload.entries ?? [];
+    await vault.update(entry.id, { ...entry, agentReturns: ["access_token"] });
+    const ask = (credential: string) => {
+      const reply = vault.agentRequest({
+        v: 1,
+        type: "agent-use",
+        credential,
+        method: "GET",
+        url: "https://api.github.com/user",
+        headers: { Authorization: `Bearer {{${credential}}}` },
+      });
+      return vi
+        .waitFor(() => expect(vault.agentGate.getPending()).not.toBeNull())
+        .then(() => vault.agentGate.getPending()?.answer(0))
+        .then(() => reply);
+    };
+    const first = await ask("github");
+    expect(JSON.stringify(first)).not.toContain(ACCESS);
+    expect(first).toMatchObject({ ok: true, derived: ["github.access_token"] });
+    expect(await vault.agentRequest({ v: 1, type: "agent-list" })).toMatchObject({
+      credentials: [
+        { name: "github" },
+        {
+          name: "github.access_token",
+          host: "https://api.github.com",
+          expires: "2026-12-09T00:15:00.000Z",
+        },
+      ],
+    });
+    expect(await ask("github.access_token")).toMatchObject({ ok: true });
+    expect(sent[1]).toBe(`Authorization: Bearer ${ACCESS}\n`);
+    expect(vault.agentLog().map((item) => item.name)).toEqual(["github", "github.access_token"]);
+    expect(JSON.stringify(vault.getSession()?.payload)).not.toContain(ACCESS);
+
+    // Expired: unknown again, before any prompt.
+    clock += 15 * 60_000;
+    expect(
+      await vault.agentRequest({
+        v: 1,
+        type: "agent-use",
+        credential: "github.access_token",
+        method: "GET",
+        url: "https://api.github.com/user",
+        headers: {},
+      }),
+    ).toEqual({ ok: false, error: "No such agent credential" });
+
+    // Lock drops a fresh one too.
+    clock += 20_000; // past the deny cooldown
+    await ask("github");
+    vault.lock();
+    await vault.unlock("master");
+    expect(vault.getSession()?.payload.entries[0].agentReturns).toEqual(["access_token"]);
+    expect(await vault.agentRequest({ v: 1, type: "agent-list" })).toEqual({
+      ok: true,
+      credentials: [{ name: "github", host: "https://api.github.com" }],
+    });
+  });
 });

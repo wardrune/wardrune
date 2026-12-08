@@ -44,6 +44,8 @@ export type EntryFields = (PasswordFields | ApiKeyFields | NoteFields | Bookmark
   agentMethods?: string[];
   /** Agent Broker (TIM-177): path patterns (`*` one segment, `**` any) it may reach. Omitted = any. */
   agentPaths?: string[];
+  /** Agent Broker (TIM-181): reply fields (dotted JSON paths) kept as short-lived credentials, never shown to the agent. */
+  agentReturns?: string[];
 };
 
 /** A small file sealed inside the vault (recovery codes, SSH keys, licenses). */

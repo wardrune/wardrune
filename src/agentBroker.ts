@@ -52,7 +52,47 @@ export const MAX_AGENT_REQUEST_BYTES = 64 * 1024;
 /** What an entry allows (TIM-177). An omitted list allows anything, today's behaviour. */
 export type AgentLimits = { methods?: string[]; paths?: string[] };
 
-type Credential = { id: string; name: string; origin: string; secret: string } & AgentLimits;
+/** How long a token kept from a reply lives (TIM-181); lock drops it sooner. */
+export const DERIVED_TTL_MS = 15 * 60_000;
+
+export type Credential = {
+  id: string;
+  name: string;
+  origin: string;
+  secret: string;
+  /** Reply fields kept as derived credentials (TIM-181); only on vault entries. */
+  returns?: string[];
+  /** Epoch ms; only on derived credentials, which live in memory. */
+  expires?: number;
+} & AgentLimits;
+
+/** Reply fields for the form: space or comma separated dotted paths (`access_token`, `data.token`). */
+export function parseAgentReturns(input: string): string[] | string {
+  const fields = [...new Set(input.split(/[\s,]+/).filter(Boolean))];
+  const bad = fields.find((field) => !/^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/.test(field));
+  return bad ? `Field ${bad} must be a dotted path like access_token or data.token` : fields;
+}
+
+/**
+ * The value at a dotted path of a JSON reply, else of a form-encoded one (top level only; a
+ * repeated form field gives an array). ponytail: a JSON reply with a duplicate key yields only
+ * the last value, so the others are not redacted; only a hostile origin, which holds the token
+ * anyway, would send one.
+ */
+function replyField(body: string, path: string): unknown {
+  let value: unknown;
+  try {
+    value = JSON.parse(body);
+  } catch {
+    const all = new URLSearchParams(body).getAll(path);
+    return all.length > 1 ? all : all[0];
+  }
+  for (const key of path.split(".")) {
+    if (!value || typeof value !== "object" || !Object.hasOwn(value, key)) return undefined;
+    value = (value as Record<string, unknown>)[key];
+  }
+  return value;
+}
 
 /** Method list for the form: space or comma separated, uppercased. A string is the error. */
 export function parseAgentMethods(input: string): string[] | string {
@@ -130,21 +170,53 @@ function credentials(entries: readonly VaultEntry[]): Credential[] {
         secret,
         ...(entry.agentMethods ? { methods: entry.agentMethods } : {}),
         ...(entry.agentPaths ? { paths: entry.agentPaths } : {}),
+        ...(entry.agentReturns?.length ? { returns: entry.agentReturns } : {}),
       });
   }
   return found;
 }
 
-export type CredentialInfo = { name: string; host: string } & AgentLimits;
+/**
+ * Derived tokens whose parent is still an agent credential that declares the field, with the
+ * parent's current name, origin and limits, so editing or untagging the parent takes effect at once.
+ */
+function withParents(entries: readonly VaultEntry[], derived: readonly Credential[]): Credential[] {
+  const parents = credentials(entries);
+  return derived.flatMap((item) => {
+    const cut = item.id.lastIndexOf("#");
+    const field = item.id.slice(cut + 1);
+    const parent = parents.find((p) => p.id === item.id.slice(0, cut));
+    if (!parent?.returns?.includes(field)) return [];
+    return [
+      {
+        id: item.id,
+        name: `${parent.name}.${field}`,
+        origin: parent.origin,
+        secret: item.secret,
+        ...(item.expires === undefined ? {} : { expires: item.expires }),
+        ...(parent.methods ? { methods: parent.methods } : {}),
+        ...(parent.paths ? { paths: parent.paths } : {}),
+      },
+    ];
+  });
+}
 
-/** Names, allowed hosts and limits only, never values. */
-export function listCredentials(entries: readonly VaultEntry[]): CredentialInfo[] {
-  return credentials(entries).map(({ name, origin, methods, paths }) => ({
-    name,
-    host: origin,
-    ...(methods ? { methods } : {}),
-    ...(paths ? { paths } : {}),
-  }));
+export type CredentialInfo = { name: string; host: string; expires?: string } & AgentLimits;
+
+/** Names, allowed hosts, limits and expiry only, never values. `derived`: live tokens kept from replies. */
+export function listCredentials(
+  entries: readonly VaultEntry[],
+  derived: readonly Credential[] = [],
+): CredentialInfo[] {
+  return [...credentials(entries), ...withParents(entries, derived)].map(
+    ({ name, origin, methods, paths, expires }) => ({
+      name,
+      host: origin,
+      ...(methods ? { methods } : {}),
+      ...(paths ? { paths } : {}),
+      ...(expires === undefined ? {} : { expires: new Date(expires).toISOString() }),
+    }),
+  );
 }
 
 export type UseRequest = {
@@ -215,9 +287,12 @@ export function parseAgentRequest(text: string): AgentRequest | null {
   };
 }
 
-/** `client`: the lease token for the relay to send next time, when the approval granted or used a lease. */
+/**
+ * `client`: the lease token for the relay to send next time, when the approval granted or used a lease.
+ * `derived`: names of tokens kept from this reply (TIM-181), usable as `{{name}}` until they expire.
+ */
 export type UseReply =
-  | { ok: true; status: number; output: string; client?: string }
+  | { ok: true; status: number; output: string; client?: string; derived?: string[] }
   | { ok: false; error: string; client?: string };
 
 export type CurlResult = { code: number | null; stdout: string; stderr: string };
@@ -285,6 +360,8 @@ export async function requestWithCredential(
     signal,
     approve,
     blocked,
+    derived = () => [],
+    keep,
   }: {
     /** Aborting kills curl (the vault locked). */
     signal?: AbortSignal;
@@ -292,9 +369,19 @@ export async function requestWithCredential(
     approve?: (use: AgentUse) => Promise<Approval>;
     /** Told when a request falls outside the entry's limits; refused with no prompt (TIM-177). */
     blocked?: (use: AgentUse) => void;
+    /**
+     * Live tokens kept from earlier replies (TIM-181); usable like entries, redacted from every reply.
+     * Read again after approval and after curl, since another request may have added or expired one.
+     */
+    derived?: () => readonly Credential[];
+    /** Given each token kept from this reply; the caller stores it in memory and sets `expires`. */
+    keep?: (credential: Credential) => void;
   } = {},
 ): Promise<UseReply> {
-  const matches = credentials(entries).filter((item) => item.name === request.credential);
+  const live = () => withParents(entries, derived());
+  const matches = [...credentials(entries), ...live()].filter(
+    (item) => item.name === request.credential,
+  );
   if (matches.length !== 1) {
     return {
       ok: false,
@@ -361,6 +448,17 @@ export async function requestWithCredential(
     if (!approval.ok) return { ok: false, error: approval.error };
     issued = approval.client;
   }
+  // A derived token may have expired, or been replaced, while the prompt or queue waited.
+  if (
+    credential.expires !== undefined &&
+    !derived().some((item) => item.id === credential.id && item.secret === credential.secret)
+  ) {
+    return {
+      ok: false,
+      error: `${credential.name} expired; get a new one`,
+      ...(issued ? { client: issued } : {}),
+    };
+  }
   const args = [
     "-q", // ignore ~/.curlrc
     "-sS",
@@ -382,7 +480,10 @@ export async function requestWithCredential(
   // Locking cleared the lease, so the token is dropped too.
   if (signal?.aborted) return { ok: false, error: "Wardrune locked during the request" };
   const lease = issued ? { client: issued } : {};
-  const clean = (text: string) => redact(text, credential.name, credential.secret);
+  // Every live derived token too, so a reply echoing one can't leak it.
+  const known = [credential, ...live(), ...derived()];
+  const clean = (text: string) =>
+    known.reduce((out, { name, secret }) => redact(out, name, secret), text);
   if (result.code !== 0) {
     return {
       ok: false,
@@ -392,11 +493,47 @@ export async function requestWithCredential(
   }
   const cut = result.stdout.lastIndexOf("\n");
   const status = Number(result.stdout.slice(cut + 1));
-  let output = clean(result.stdout.slice(0, Math.max(cut, 0)));
+  const body = result.stdout.slice(0, Math.max(cut, 0));
+  let output = clean(body);
+  const kept: string[] = [];
+  for (const field of credential.returns ?? []) {
+    const value = replyField(body, field);
+    if (value === undefined || value === null) continue; // missing: nothing to keep or hide
+    const name = `${credential.name}.${field}`;
+    for (const copy of Array.isArray(value) ? value : [])
+      output = redact(output, name, String(copy));
+    if (typeof value === "string" && value) {
+      output = redact(output, name, value);
+      if (value.length >= MIN_SECRET_LENGTH && !/[\r\n]/.test(value)) {
+        keep?.({
+          id: `${credential.id}#${field}`,
+          name,
+          origin: credential.origin,
+          secret: value,
+          ...(credential.methods ? { methods: credential.methods } : {}),
+          ...(credential.paths ? { paths: credential.paths } : {}),
+        });
+        kept.push(name);
+      }
+    }
+    // Not a string, or an escape the redaction missed: the agent gets no body at all.
+    if (
+      replyField(output, field) !== undefined &&
+      replyField(output, field) !== `[redacted:${name}]`
+    ) {
+      return {
+        ok: true,
+        status,
+        output: `[withheld: ${name} could not be redacted]`,
+        ...lease,
+        ...(kept.length ? { derived: kept } : {}),
+      };
+    }
+  }
   if (Buffer.byteLength(output) > MAX_OUTPUT_BYTES) {
     output = `${Buffer.from(output).subarray(0, MAX_OUTPUT_BYTES).toString("utf8")}\n[truncated]`;
   }
-  return { ok: true, status, output, ...lease };
+  return { ok: true, status, output, ...lease, ...(kept.length ? { derived: kept } : {}) };
 }
 
 /** curl as a child process; the agent never sees its argv, env or stdin. */

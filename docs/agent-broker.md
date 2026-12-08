@@ -45,9 +45,22 @@ An `agent` entry can also limit what it may be used for. Edit the entry and fill
 
 A blank field allows anything, as before limits existed: entries saved earlier keep working unchanged. A request outside the limits is refused without a prompt and recorded in Agent activity as **outside limits**. Limits are checked on every request, before any prompt or lease, so a lease never widens them. The path is checked after `.` and `..` segments are resolved, and a path holding an encoded `/`, `\`, `%` or NUL (`%2F`, `%5C`, `%25`, `%00`) is refused outright, since servers decode those differently. `list_credentials` and the Agent request prompt show the limits.
 
+## Tokens in replies
+
+Some endpoints hand back another credential, such as an OAuth `access_token` or a session token. List those reply fields in the entry's **returns** field, e.g. `access_token` or `data.session.token` (dotted paths into a JSON reply; a form-encoded reply like `access_token=...&scope=repo` works for top-level fields).
+
+When a reply has one of those fields, Wardrune replaces its value with `[redacted:github.access_token]` (credential name, a dot, the field) and keeps it in memory as a credential of that name. The agent is told the name and can put `{{github.access_token}}` in a header of a later call. A derived credential:
+
+- may only be sent to its parent's origin, with the parent's current method and path limits. Untagging the parent, or removing the field from **returns**, ends it at once;
+- needs its own approval or lease, like any credential, and its uses are logged under its own name;
+- is redacted from every later reply, whichever credential made it;
+- expires after 15 minutes, and lock, idle lock or quitting drops it sooner. A newer reply replaces it. It is never written to the vault.
+
+A field missing from a reply is skipped. If a declared field holds something other than a string, or a copy Wardrune can't redact (an unusual JSON escape), the agent gets `[withheld: ...]` instead of the body. Values shorter than 8 characters or with a line break are redacted but not kept. Don't name another `agent` entry like a derived one (`github.access_token`): two credentials with one name both stop working. Derived credentials don't derive more; a token in their own replies reaches the agent unless their parent's redaction or another live token's covers it.
+
 ## Tools
 
-- `list_credentials`: the names, allowed origins and any method and path limits of entries tagged `agent`. Never values.
+- `list_credentials`: the names, allowed origins and any method and path limits of entries tagged `agent`, plus live [tokens kept from replies](#tokens-in-replies) with their expiry. Never values.
 - `use_credential`: `{credential, method, url, headers, body?}`. Waits for your approval in the TUI (up to 30 s) unless a lease covers it. Put `{{name}}` in a header value, e.g. `Authorization: Bearer {{github}}`. Returns `HTTP <status>` and the body (64 KB max), with every occurrence of the secret, and of its base64 (standard or URL-safe, padded or not, including inside a Basic auth string), percent-encoded and hex forms, replaced by `[redacted:name]`.
 
 ## Approval and leases
