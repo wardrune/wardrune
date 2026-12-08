@@ -1,4 +1,5 @@
-import { Box, Text, useApp, useInput } from "ink";
+import { Box, Text, useApp } from "ink";
+import { useInput } from "./useInput.js";
 import { type ReactNode, useRef, useState } from "react";
 import { DEFAULT_SEQUENCE, advance, arrowsOf, keyName } from "../secretSequence.js";
 import { siteLabel } from "../sites.js";
@@ -44,6 +45,7 @@ export function HomeList({
   onRestore,
   onChangeMaster,
   onHealth,
+  onAgentActivity,
   onLock,
   onSecret,
   secretSequence = DEFAULT_SEQUENCE,
@@ -71,6 +73,8 @@ export function HomeList({
   onRestore: () => void;
   onChangeMaster: () => void;
   onHealth: () => void;
+  /** Agent Broker audit log; omit to hide the menu item. */
+  onAgentActivity?: () => void;
   onLock: () => void;
   onSecret?: () => void;
   /** Keys that call `onSecret`; see `src/secretSequence.ts`. */
@@ -212,6 +216,7 @@ export function HomeList({
             { label: "Export plaintext", run: onExport },
             { label: "Change master password", run: onChangeMaster },
             { label: "Health check", run: onHealth },
+            ...(onAgentActivity ? [{ label: "Agent activity", run: onAgentActivity }] : []),
           ]
         }
         onClose={() => setMenuOpen(false)}

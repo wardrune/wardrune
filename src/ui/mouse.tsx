@@ -1,6 +1,7 @@
 import { PassThrough } from "node:stream";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useContext, useEffect, useRef, type ReactNode } from "react";
 import { Box, measureElement, type DOMElement } from "ink";
+import { InputPaused } from "./useInput.js";
 
 export type MouseEvent = {
   x: number;
@@ -116,17 +117,18 @@ export function installMouseStdin(): NodeJS.ReadStream {
 }
 
 export function useMouse(onEvent: MouseHandler, enabled = true): void {
+  const active = !useContext(InputPaused) && enabled;
   const callback = useRef(onEvent);
   callback.current = onEvent;
 
   useEffect(() => {
-    if (!enabled) {
+    if (!active) {
       return;
     }
     return subscribeMouse((event) => {
       callback.current(event);
     });
-  }, [enabled]);
+  }, [active]);
 }
 
 export function Clickable({ onClick, children }: { onClick: () => void; children: ReactNode }) {

@@ -1,7 +1,8 @@
 import { useState } from "react";
 import type { Factor } from "../types.js";
 import type { FactorInput } from "../vault.js";
-import { Box, Text, useInput } from "ink";
+import { Box, Text } from "ink";
+import { useInput } from "./useInput.js";
 import { MASTER_PASSWORD_TOO_SHORT, MIN_MASTER_PASSWORD_LENGTH } from "../password.js";
 import { Busy, Frame } from "./Frame.js";
 import { Field, TextInput } from "./TextInput.js";

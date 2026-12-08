@@ -27,12 +27,13 @@ Needs an interactive TTY. Vault file lives at `$WARDRUNE_HOME/vault.json`, or `~
 - `src/idleLock.ts` — idle timeout ms (`WARDRUNE_IDLE_LOCK_MS`)
 - `src/autoBackup.ts` — daily copy of the encrypted vault file to `WARDRUNE_BACKUP_DIR`, pruned to `WARDRUNE_BACKUP_KEEP`; run by `VaultController` after each save, never fails the save
 - `src/fillMatch.ts`, `src/fillSocket.ts`, `src/nativeHost.ts`, `extension/` — browser fill (TIM-131): exact-origin match, the TUI's Unix socket + `FillBroker` (user approves each fill in `ui/FillPrompt`), and the Chromium-family native messaging relay (Chrome, Chromium, Brave). See `docs/browser-fill.md`. Never widen what crosses the pipe beyond one approved username + password
-- `src/agentBroker.ts`, `src/mcp.ts` — Agent Broker spike (TIM-157): `wardrune mcp` relays MCP tool calls to the TUI socket; the TUI fills `{{name}}` into headers, runs curl, redacts the reply. Only `agent`-tagged entries, one https origin each, and only with `WARDRUNE_AGENT_BROKER=1`. See `docs/agent-broker.md`. Never return a secret value in any reply
+- `src/agentBroker.ts`, `src/mcp.ts` — Agent Broker spike (TIM-157): `wardrune mcp` relays MCP tool calls to the TUI socket; the TUI fills `{{name}}` into headers, runs curl, redacts the reply. Only `agent`-tagged entries, one https origin each, and only with `WARDRUNE_AGENT_BROKER=1`. `src/agentGate.ts` + `ui/AgentPrompt` approve each use or grant an in-memory lease (TIM-161); runs are logged in `VaultPayload.agentLog` (`ui/AgentActivity`). See `docs/agent-broker.md`. Never return or log a secret value
 - `src/types.ts` — vault and entry types
 - `src/sites.ts` — bookmark site presets; `linkUrl` turns a handle or URL line into an http(s) link
 - `src/opener.ts` — open an http(s) URL in a Chrome incognito window, falling back to the system browser (`OpenerUnavailableError`, `UnsafeUrlError`)
 - `src/ui/` — Ink screens. `App` only routes (setup / unlock / home / add / backup / restore / change-master) and calls the controller via `useVaultController`. `Home` routes its modes to `HomeList`, `EntryDetail`, `ConfirmDelete`, and `AddEntry` for edit and note→bookmark convert
 - `src/ui/Frame.tsx` — shared screen chrome; fills the terminal via `useTerminalSize` (re-renders on resize — don't read `stdout.rows`/`columns` directly)
+- `src/ui/useInput.ts` — screens take `useInput` from here, not from `ink`: it mutes input (and `useMouse`) while a fill or agent prompt covers the screen, which stays mounted underneath
 - `src/vault.test.ts` — crypto and file persistence; `src/vaultController.test.ts` — session flows; `src/ui/*.test.tsx` — render tests via `ink-testing-library`
 
 ## Conventions

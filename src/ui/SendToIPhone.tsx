@@ -1,4 +1,5 @@
-import { Text, useApp, useInput } from "ink";
+import { Text, useApp } from "ink";
+import { useInput } from "./useInput.js";
 import { useEffect, useMemo, useState } from "react";
 import { sendToIPhone } from "../qrHelper.js";
 import type { KeyReleaseResult } from "../qrListener.js";

@@ -1,4 +1,5 @@
-import { Box, Text, useInput } from "ink";
+import { Box, Text } from "ink";
+import { useInput } from "./useInput.js";
 import { useRef, useState } from "react";
 import { Frame } from "./Frame.js";
 import { fitRows, visibleWindow, wrappedLines } from "./list.js";

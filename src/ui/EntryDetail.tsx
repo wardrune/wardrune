@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { Box, type DOMElement, Text, useApp, useBoxMetrics, useInput } from "ink";
+import { Box, type DOMElement, Text, useApp, useBoxMetrics } from "ink";
+import { useInput } from "./useInput.js";
 import type { Attachment, VaultEntry } from "../types.js";
 import {
   CLIPBOARD_CLEAR_DELAY_MS,

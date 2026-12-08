@@ -1,7 +1,13 @@
 import { chmodSync, mkdirSync, unlinkSync } from "node:fs";
 import { connect, createServer, type Socket } from "node:net";
 import path from "node:path";
-import { type AgentRequest, MAX_AGENT_REQUEST_BYTES, parseAgentRequest } from "./agentBroker.js";
+import {
+  type AgentRequest,
+  CURL_MAX_TIME_S,
+  MAX_AGENT_REQUEST_BYTES,
+  parseAgentRequest,
+} from "./agentBroker.js";
+import { AGENT_PROMPT_TIMEOUT_MS } from "./agentGate.js";
 import { matchEntries, originKey, type PasswordEntry } from "./fillMatch.js";
 import type { VaultEntry } from "./types.js";
 import { getVaultDir } from "./vault.js";
@@ -171,7 +177,9 @@ export async function startFillServer(
   const server = createServer((socket) => {
     sockets.add(socket);
     socket.once("close", () => sockets.delete(socket));
-    socket.setTimeout(FILL_TIMEOUT_MS + 5_000, () => socket.destroy());
+    // An agent request waits for approval, then for curl, with nothing sent meanwhile.
+    const idleMs = agent ? AGENT_PROMPT_TIMEOUT_MS + CURL_MAX_TIME_S * 1_000 : FILL_TIMEOUT_MS;
+    socket.setTimeout(idleMs + 5_000, () => socket.destroy());
     socket.on("error", () => socket.destroy());
     let buffered = "";
     let handled = false;

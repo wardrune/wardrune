@@ -8,10 +8,16 @@ import {
 import { autoBackupConfig, runAutoBackup } from "./autoBackup.js";
 import { DEFAULT_SEQUENCE, sequenceProblem } from "./secretSequence.js";
 import { clearClipboardNow } from "./clipboard.js";
-import { type AgentRequest, listCredentials, requestWithCredential } from "./agentBroker.js";
+import {
+  type AgentRequest,
+  type CurlRunner,
+  listCredentials,
+  requestWithCredential,
+} from "./agentBroker.js";
+import { type AgentUse, AgentGate } from "./agentGate.js";
 import { FillBroker } from "./fillSocket.js";
 import { lockSession } from "./session.js";
-import type { EntryFields, VaultEntry, VaultSession } from "./types.js";
+import type { AgentLogItem, EntryFields, VaultEntry, VaultSession } from "./types.js";
 import {
   EntryNotFoundError,
   AttachmentNotFoundError,
@@ -36,6 +42,7 @@ import {
   setEntryPinned,
   updateEntry,
   writeAttachment,
+  AGENT_LOG_LIMIT,
 } from "./vault.js";
 
 export class SessionLockedError extends Error {
@@ -52,6 +59,8 @@ export type VaultControllerDeps = {
   clearClipboard?: () => Promise<unknown>;
   /** Clock for the once-a-day auto-backup; defaults to now. */
   now?: () => Date;
+  /** Runs agent requests; defaults to curl. */
+  agentCurl?: CurlRunner;
 };
 
 /** The opened inner vault: its derived key (never the passphrase) and decrypted entries. */
@@ -83,9 +92,12 @@ export class VaultController {
   /** Browser fill requests; answered `locked` while there is no session. */
   readonly fill = new FillBroker(() => this.#context.session?.payload.entries ?? null);
 
+  /** Approval prompts and leases for agent requests; cancelled on lock. */
+  readonly agentGate = new AgentGate();
   /** Aborted on lock, which kills the running agent request's curl. */
   #agentAbort = new AbortController();
   #agentBusy = false;
+  #agentCurl: CurlRunner | undefined;
 
   /** Agent Broker requests (TIM-157), against the main vault only, one at a time. */
   agentRequest = async (request: AgentRequest): Promise<unknown> => {
@@ -94,16 +106,52 @@ export class VaultController {
     if (request.type === "agent-list") return { ok: true, credentials: listCredentials(entries) };
     if (this.#agentBusy) return { ok: false, error: "Another agent request is running; try again" };
     this.#agentBusy = true;
+    let ran: (AgentUse & { via: AgentLogItem["via"] }) | null = null;
     try {
-      return await requestWithCredential(entries, request, undefined, this.#agentAbort.signal);
+      const reply = await requestWithCredential(entries, request, this.#agentCurl, {
+        signal: this.#agentAbort.signal,
+        approve: async (use) => {
+          const approval = await this.agentGate.approve(use);
+          if (approval.ok) ran = { ...use, via: approval.via };
+          return approval;
+        },
+      });
+      const used = ran as (AgentUse & { via: AgentLogItem["via"] }) | null;
+      if (used && this.#context.session) {
+        // Spelled out so nothing else in AgentUse (the query, entry id) reaches the log.
+        const item: AgentLogItem = {
+          at: this.#now().toISOString(),
+          name: used.name,
+          origin: used.origin,
+          method: used.method,
+          path: used.path,
+          via: used.via,
+          status: reply.ok ? reply.status : null,
+        };
+        // ponytail: a failed log write doesn't fail the request that already ran.
+        await this.#commit((session) => ({
+          ...session,
+          payload: {
+            ...session.payload,
+            agentLog: [...(session.payload.agentLog ?? []), item].slice(-AGENT_LOG_LIMIT),
+          },
+        })).catch(() => {});
+      }
+      return reply;
     } finally {
       this.#agentBusy = false;
     }
   };
 
+  /** Agent uses recorded in the main vault, newest last. */
+  agentLog(): readonly AgentLogItem[] {
+    return this.#context.session?.payload.agentLog ?? [];
+  }
+
   constructor(deps: VaultControllerDeps = {}) {
     this.#clearClipboard = deps.clearClipboard ?? (() => clearClipboardNow());
     this.#now = deps.now ?? (() => new Date());
+    this.#agentCurl = deps.agentCurl;
   }
 
   /** Short status when the last auto-backup was skipped or failed; null when fine or off. */
@@ -403,6 +451,7 @@ export class VaultController {
   lock(): "unlock" {
     const next = lockSession();
     this.fill.cancel();
+    this.agentGate.cancel();
     this.#agentAbort.abort();
     this.#agentAbort = new AbortController();
     const key = this.#context.session?.key;

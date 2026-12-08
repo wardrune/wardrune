@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Box, Text, useInput } from "ink";
+import { Box, Text } from "ink";
+import { useInput } from "./useInput.js";
 import { MASTER_PASSWORD_TOO_SHORT, MIN_MASTER_PASSWORD_LENGTH } from "../password.js";
 import { Action } from "./Action.js";
 import { Busy, Frame } from "./Frame.js";

@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { Box, Text, useInput } from "ink";
+import { Box, Text } from "ink";
+import { useInput } from "./useInput.js";
 import type { FillPrompt as Prompt } from "../fillSocket.js";
 import { ConfirmAction } from "./ConfirmAction.js";
 import { theme } from "./theme.js";

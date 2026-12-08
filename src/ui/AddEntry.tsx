@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
-import { Box, Text, useInput } from "ink";
+import { Box, Text } from "ink";
+import { useInput } from "./useInput.js";
 import {
   DEFAULT_PASSWORD_CHARSET,
   DEFAULT_PASSWORD_LENGTH,

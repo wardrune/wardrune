@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Factor } from "../types.js";
-import { Box, Text, useInput } from "ink";
+import { Box, Text } from "ink";
+import { useInput } from "./useInput.js";
 import { Action } from "./Action.js";
 import { Busy, Frame } from "./Frame.js";
 import { Field, TextInput } from "./TextInput.js";

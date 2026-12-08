@@ -14,6 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import type {
+  AgentLogItem,
   Attachment,
   EntryFields,
   Factor,
@@ -657,11 +658,44 @@ function normalizePayload(payload: unknown): VaultPayload {
   const secret = (payload as { secret?: unknown }).secret;
   // ponytail: an invalid sequence falls back to the default rather than refusing the vault.
   const sequence = parseSequence((payload as { sequence?: unknown }).sequence);
+  const agentLog = parseAgentLog((payload as { agentLog?: unknown }).agentLog);
   return {
     entries: entries.map(normalizeEntry),
     ...(secret === undefined ? {} : { secret: parseEnvelope(JSON.stringify(secret)) }),
     ...(sequence ? { sequence } : {}),
+    ...(agentLog.length > 0 ? { agentLog } : {}),
   };
+}
+
+export const AGENT_LOG_LIMIT = 500;
+
+// ponytail: drops malformed items rather than refusing the vault; it's a log, not data.
+function parseAgentLog(raw: unknown): AgentLogItem[] {
+  if (!Array.isArray(raw)) return [];
+  const isText = (value: unknown) => typeof value === "string";
+  return raw
+    .filter(
+      (item): item is AgentLogItem =>
+        !!item &&
+        typeof item === "object" &&
+        isText(item.at) &&
+        isText(item.name) &&
+        isText(item.origin) &&
+        isText(item.method) &&
+        isText(item.path) &&
+        (item.status === null || typeof item.status === "number") &&
+        (item.via === "prompt" || item.via === "lease"),
+    )
+    .map(({ at, name, origin, method, path, status, via }) => ({
+      at,
+      name,
+      origin,
+      method,
+      path,
+      status,
+      via,
+    }))
+    .slice(-AGENT_LOG_LIMIT);
 }
 
 /** Derived key for the inner envelope; held instead of its passphrase while it is open. */

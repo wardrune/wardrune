@@ -1,8 +1,8 @@
-# Agent Broker (spike, TIM-157)
+# Agent Broker (TIM-157, TIM-161)
 
 Let an AI agent use an API token without ever seeing it. The agent asks Wardrune to make an HTTPS request with a named credential. The running TUI fills the token into a header, runs `curl` itself, and returns the response with the token redacted.
 
-This is a spike: it's off by default, and there's no per-request approval yet.
+It's experimental and off by default. Every request needs your approval in the terminal, or a lease you granted earlier.
 
 ## Setup
 
@@ -24,7 +24,20 @@ This is a spike: it's off by default, and there's no per-request approval yet.
 ## Tools
 
 - `list_credentials`: the names and allowed origins of entries tagged `agent`. Never values.
-- `use_credential`: `{credential, method, url, headers, body?}`. Put `{{name}}` in a header value, e.g. `Authorization: Bearer {{github}}`. Returns `HTTP <status>` and the body (64 KB max), with every occurrence of the secret replaced by `[redacted:name]`.
+- `use_credential`: `{credential, method, url, headers, body?}`. Waits for your approval in the TUI (up to 30 s) unless a lease covers it. Put `{{name}}` in a header value, e.g. `Authorization: Bearer {{github}}`. Returns `HTTP <status>` and the body (64 KB max), with every occurrence of the secret replaced by `[redacted:name]`.
+
+## Approval and leases
+
+The first `use_credential` call for a credential covers the TUI with **Agent request**: the credential, method, origin, path and query. The screen underneath stays open, so a half-typed form survives. Pick how long to allow it with ↑↓ and press `y`:
+
+- **This request only**
+- **15 minutes** or **1 hour**: later calls with the same entry, origin and method run without asking until the lease ends. A GET lease doesn't cover DELETE, and replacing the entry asks again.
+
+`n` or Esc denies. After a deny or a 30 s timeout, further requests are refused without asking for 10 s, so a retrying agent can't keep the prompt up. Keys pressed in the first second don't approve, so a keystroke meant for another screen can't. Leases live in memory only: lock, idle lock or quitting ends them all.
+
+## Agent activity
+
+Each request that ran is recorded in the encrypted vault: time, credential name, method, origin, path (no query), HTTP status, and whether it was approved at the prompt or ran under a lease. Never the secret, headers or response. See it from **Vault → Agent activity**. The last 500 are kept.
 
 ## Security model
 
@@ -36,7 +49,6 @@ This is a spike: it's off by default, and there's no per-request approval yet.
 
 ## Known gaps (the rest of TIM-152)
 
-- **No approval prompt.** Any program running as you can reach the socket, list the tagged credentials and make requests with them to their allowed origin. It still can't read a value. Next step: per-request approval in the TUI with time-boxed leases.
+- **Leases aren't per agent.** During a lease, any program running as you can use that credential on its origin. The MCP client's name is self-reported, so it isn't shown or trusted.
 - **Redaction is exact-match.** A server that echoes the token base64-encoded, URL-encoded or split up would get past it. An attacker would need control of the allowed origin to do that.
-- **No audit log** of which agent used what.
 - **A response can still act on your behalf.** The agent can do anything the token allows on the allowed origin, such as delete a repo with a GitHub token. Scope tokens narrowly.

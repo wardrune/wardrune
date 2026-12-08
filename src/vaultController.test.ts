@@ -597,3 +597,81 @@ describe("VaultController attachments", () => {
     expect(vault.getSession()?.payload.entries[0].attachments).toBeUndefined();
   });
 });
+
+describe("VaultController agent broker", () => {
+  const TOKEN = "ghp_SECRETvalue1234567890";
+  let home: string;
+  let previousHome: string | undefined;
+  let vault: VaultController;
+  let runs: number;
+
+  beforeEach(async () => {
+    previousHome = process.env.WARDRUNE_HOME;
+    home = await mkdtemp(path.join(os.tmpdir(), "wardrune-"));
+    process.env.WARDRUNE_HOME = home;
+    runs = 0;
+    vault = new VaultController({
+      clearClipboard: () => Promise.resolve(true),
+      agentCurl: async (_args, stdin) => {
+        runs += 1;
+        return { code: 0, stdout: `${stdin}\n200`, stderr: "" };
+      },
+    });
+    await vault.create("master");
+    await vault.add({
+      type: "apiKey",
+      name: "github",
+      key: TOKEN,
+      url: "https://api.github.com",
+      tags: ["agent"],
+    });
+  });
+
+  afterEach(async () => {
+    if (previousHome === undefined) delete process.env.WARDRUNE_HOME;
+    else process.env.WARDRUNE_HOME = previousHome;
+    await rm(home, { recursive: true, force: true });
+  });
+
+  const use = () =>
+    vault.agentRequest({
+      v: 1,
+      type: "agent-use",
+      credential: "github",
+      method: "GET",
+      url: "https://api.github.com/user?per_page=1",
+      headers: { Authorization: "Bearer {{github}}" },
+    });
+
+  it("runs nothing until approved in the TUI", async () => {
+    const reply = use();
+    await vi.waitFor(() => expect(vault.agentGate.getPending()).not.toBeNull());
+    expect(runs).toBe(0);
+    vault.agentGate.getPending()?.answer(null);
+    expect(await reply).toEqual({ ok: false, error: "Denied in Wardrune" });
+    expect(runs).toBe(0);
+    expect(vault.agentLog()).toEqual([]);
+  });
+
+  it("logs approved uses without secrets, keeps the log across lock, and lock ends the lease", async () => {
+    const first = use();
+    await vi.waitFor(() => expect(vault.agentGate.getPending()).not.toBeNull());
+    vault.agentGate.getPending()?.answer(15 * 60_000);
+    expect(await first).toMatchObject({ ok: true, status: 200 });
+    expect(await use()).toMatchObject({ ok: true, status: 200 });
+    expect(vault.agentLog().map((item) => [item.path, item.status, item.via])).toEqual([
+      ["/user", 200, "prompt"],
+      ["/user", 200, "lease"],
+    ]);
+
+    vault.lock();
+    await vault.unlock("master");
+    expect(vault.agentLog()).toHaveLength(2);
+    expect(JSON.stringify(vault.agentLog())).not.toContain(TOKEN);
+    expect(await readFile(path.join(home, "vault.json"), "utf8")).not.toContain("api.github.com");
+
+    void use();
+    await vi.waitFor(() => expect(vault.agentGate.getPending()).not.toBeNull());
+    vault.agentGate.getPending()?.answer(null);
+  });
+});

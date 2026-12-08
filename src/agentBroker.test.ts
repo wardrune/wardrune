@@ -172,7 +172,7 @@ describe("requestWithCredential", () => {
         abort.abort();
         return { code: null, stdout: "", stderr: "aborted" };
       },
-      abort.signal,
+      { signal: abort.signal },
     );
     expect(reply).toEqual({ ok: false, error: "Wardrune locked during the request" });
   });

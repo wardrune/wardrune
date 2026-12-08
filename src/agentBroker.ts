@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import type { AgentUse, Approval } from "./agentGate.js";
 import { originKey } from "./fillMatch.js";
 import type { VaultEntry } from "./types.js";
 
@@ -27,6 +28,9 @@ const ROUTING_HEADERS = new Set([
   "x-rewrite-url",
 ]);
 /** Shorter secrets are hidden from agents: exact-match redaction of them is a guessing oracle. */
+/** curl --max-time; the TUI socket waits for approval plus this. */
+export const CURL_MAX_TIME_S = 30;
+
 export const MIN_SECRET_LENGTH = 8;
 /** Socket request cap for agent requests (bodies included). */
 export const MAX_AGENT_REQUEST_BYTES = 64 * 1024;
@@ -35,7 +39,7 @@ export function agentBrokerEnabled(env: NodeJS.ProcessEnv = process.env): boolea
   return env.WARDRUNE_AGENT_BROKER === "1";
 }
 
-type Credential = { name: string; origin: string; secret: string };
+type Credential = { id: string; name: string; origin: string; secret: string };
 
 function credentials(entries: readonly VaultEntry[]): Credential[] {
   const found: Credential[] = [];
@@ -45,7 +49,7 @@ function credentials(entries: readonly VaultEntry[]): Credential[] {
     const origin = originKey(entry.url);
     const secret = entry.type === "apiKey" ? entry.key : entry.password;
     if (origin?.startsWith("https://") && secret.length >= MIN_SECRET_LENGTH)
-      found.push({ name: entry.name, origin, secret });
+      found.push({ id: entry.id, name: entry.name, origin, secret });
   }
   return found;
 }
@@ -137,8 +141,15 @@ export async function requestWithCredential(
   entries: readonly VaultEntry[],
   request: UseRequest,
   run: CurlRunner = runCurl,
-  /** Aborting kills curl (the vault locked). */
-  signal?: AbortSignal,
+  {
+    signal,
+    approve,
+  }: {
+    /** Aborting kills curl (the vault locked). */
+    signal?: AbortSignal;
+    /** Asked after every policy check passes, before curl runs. */
+    approve?: (use: AgentUse) => Promise<Approval>;
+  } = {},
 ): Promise<UseReply> {
   const matches = credentials(entries).filter((item) => item.name === request.credential);
   if (matches.length !== 1) {
@@ -182,13 +193,24 @@ export async function requestWithCredential(
     if (rest.includes("{{")) return { ok: false, error: "Unknown placeholder in headers" };
     lines.push(`${name}: ${value.split(placeholder).join(credential.secret)}`);
   }
+  if (approve) {
+    const approval = await approve({
+      entryId: credential.id,
+      name: credential.name,
+      origin: credential.origin,
+      method,
+      path: url.pathname,
+      query: url.search,
+    });
+    if (!approval.ok) return approval;
+  }
   const args = [
     "-q", // ignore ~/.curlrc
     "-sS",
     "--proto",
     "=https",
     "--max-time",
-    "30",
+    String(CURL_MAX_TIME_S),
     // -X HEAD would wait for a body that never comes.
     ...(method === "HEAD" ? ["--head"] : ["-X", method]),
     "-H",

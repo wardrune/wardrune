@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { Box, type DOMElement, measureElement, Text, useInput } from "ink";
+import { Box, type DOMElement, measureElement, Text } from "ink";
+import { useInput } from "./useInput.js";
 import { useMouse } from "./mouse.js";
 import { theme } from "./theme.js";
 

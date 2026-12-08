@@ -55,6 +55,7 @@ export function Home({
   backupNotice,
   onSecret,
   secretSequence,
+  onAgentActivity,
   menuItems,
   secret,
 }: {
@@ -81,6 +82,7 @@ export function Home({
   backupNotice?: string | null;
   onSecret?: () => void;
   secretSequence?: readonly string[];
+  onAgentActivity?: () => void;
   menuItems?: MenuItem[];
   /** Showing the inner vault: Send to iPhone marks the payload for its secret list. */
   secret?: boolean;
@@ -245,6 +247,7 @@ export function Home({
       onLock={onLock}
       onSecret={onSecret}
       secretSequence={secretSequence}
+      onAgentActivity={onAgentActivity}
       menuItems={menuItems}
     />
   );

@@ -160,6 +160,103 @@ it("asks before filling a browser login and locks away a pending request", async
   }
 });
 
+it("keeps a half-typed form under a prompt", async () => {
+  const home = await mkdtemp(join(tmpdir(), "wardrune-app-"));
+  vi.stubEnv("WARDRUNE_HOME", home);
+  const vault = new VaultController({ clearClipboard: async () => {} });
+  let view: ReturnType<typeof render> | undefined;
+  try {
+    await vault.create("test-only");
+    await vault.add({
+      type: "password",
+      name: "GitHub",
+      username: "me",
+      password: "pw",
+      url: "github.com",
+    });
+    const app = render(<App controller={vault} />);
+    view = app;
+    await tick();
+    for (const key of ["a", "\t", "Half typed"]) {
+      app.stdin.write(key);
+      await tick();
+    }
+    await vi.waitFor(() => expect(app.lastFrame()).toContain("Half typed"));
+
+    const reply = vault.fill.request("https://github.com/login");
+    await vi.waitFor(() => expect(app.lastFrame()).toContain("Browser fill"));
+    // Keys go to the prompt only, not the form underneath.
+    app.stdin.write("n");
+    expect(await reply).toMatchObject({ ok: false });
+    await vi.waitFor(() => expect(app.lastFrame()).toContain("Half typed"));
+    expect(app.lastFrame()).not.toContain("Half typedn");
+  } finally {
+    view?.unmount();
+    vi.unstubAllEnvs();
+    await rm(home, { force: true, recursive: true });
+  }
+});
+
+it("asks before an agent uses a credential, then shows it under Agent activity", async () => {
+  const home = await mkdtemp(join(tmpdir(), "wardrune-app-"));
+  vi.stubEnv("WARDRUNE_HOME", home);
+  vi.stubEnv("WARDRUNE_AGENT_BROKER", "1");
+  const vault = new VaultController({
+    clearClipboard: async () => {},
+    agentCurl: async () => ({ code: 0, stdout: "{}\n200", stderr: "" }),
+  });
+  let view: ReturnType<typeof render> | undefined;
+  try {
+    await vault.create("test-only");
+    await vault.add({
+      type: "apiKey",
+      name: "github",
+      key: "ghp_SECRETvalue1234567890",
+      url: "https://api.github.com",
+      tags: ["agent"],
+    });
+    const app = render(<App controller={vault} />);
+    view = app;
+    await tick();
+
+    const reply = vault.agentRequest({
+      v: 1,
+      type: "agent-use",
+      credential: "github",
+      method: "GET",
+      url: "https://api.github.com/user?per_page=1",
+      headers: { Authorization: "Bearer {{github}}" },
+    });
+    await vi.waitFor(() => expect(app.lastFrame()).toContain("Agent request"));
+    expect(app.lastFrame()).toContain("GET https://api.github.com/user?per_page=1");
+    expect(app.lastFrame()).not.toContain("ghp_SECRET");
+    app.stdin.write("\u001B[B"); // 15 minutes
+    await new Promise((resolve) => setTimeout(resolve, FILL_ARM_MS));
+    app.stdin.write("y");
+    expect(await reply).toMatchObject({ ok: true, status: 200 });
+    await vi.waitFor(() => expect(app.lastFrame()).toContain("Entries"));
+
+    // Vault menu → Agent activity (7th item).
+    app.stdin.write("\t");
+    await tick();
+    app.stdin.write("\r");
+    await vi.waitFor(() => expect(app.lastFrame()).toContain("› Create encrypted backup"));
+    for (let i = 0; i < 6; i++) {
+      app.stdin.write("\u001B[B");
+      await tick();
+    }
+    await vi.waitFor(() => expect(app.lastFrame()).toContain("› Agent activity"));
+    app.stdin.write("\r");
+    await vi.waitFor(() => expect(app.lastFrame()).toContain("GET https://api.github.com/user"));
+    expect(app.lastFrame()).toContain("200");
+    expect(app.lastFrame()).not.toContain("ghp_SECRET");
+  } finally {
+    view?.unmount();
+    vi.unstubAllEnvs();
+    await rm(home, { force: true, recursive: true });
+  }
+});
+
 it("records a private sequence, and opens by passphrase when it is forgotten", async () => {
   const home = await mkdtemp(join(tmpdir(), "wardrune-app-"));
   vi.stubEnv("WARDRUNE_HOME", home);
@@ -191,7 +288,9 @@ it("records a private sequence, and opens by passphrase when it is forgotten", a
     await press(["\u007F", ...mine, "\r"]);
     await vi.waitFor(() => expect(app.lastFrame()).toContain("Press it again"));
     await press([...mine, "\r"]);
-    await vi.waitFor(() => expect(app.lastFrame()).toContain("← ← → ↓ ↓ ↑ z"));
+    // The confirm screen shows the keys too; wait for the save itself.
+    await vi.waitFor(() => expect(app.lastFrame()).toContain("Saved"));
+    expect(app.lastFrame()).toContain("← ← → ↓ ↓ ↑ z");
     expect(vault.secretSequence()).toEqual(["left", "left", "right", "down", "down", "up", "z"]);
     await press(["\r"]);
     vault.closeSecret();

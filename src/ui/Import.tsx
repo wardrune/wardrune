@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { Box, Text, useInput } from "ink";
+import { Box, Text } from "ink";
+import { useInput } from "./useInput.js";
 import { ImportFormatError, type ImportPreview, importSummary } from "../importers/import.js";
 import { Action } from "./Action.js";
 import { Busy, Frame } from "./Frame.js";

@@ -72,12 +72,27 @@ export type PasswordHistoryItem = {
   replacedAt: string;
 };
 
+/** One agent request that ran with a credential (TIM-161). */
+export type AgentLogItem = {
+  at: string;
+  name: string;
+  origin: string;
+  method: string;
+  path: string;
+  /** HTTP status, or null when curl failed. */
+  status: number | null;
+  /** Approved at the prompt, or under an earlier lease. */
+  via: "prompt" | "lease";
+};
+
 export type VaultPayload = {
   entries: VaultEntry[];
   /** Sealed under its own passphrase; see `src/secretSequence.ts`. */
   secret?: VaultEnvelope;
   /** User-chosen key sequence; see `src/secretSequence.ts`. */
   sequence?: string[];
+  /** Agent Broker uses, oldest first, capped; see `src/agentGate.ts`. Never secrets or bodies. */
+  agentLog?: AgentLogItem[];
 };
 
 type EnvelopeBody = {

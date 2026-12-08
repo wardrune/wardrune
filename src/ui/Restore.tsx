@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { Box, Text, useInput } from "ink";
+import { Box, Text } from "ink";
+import { useInput } from "./useInput.js";
 import { ConfirmAction } from "./ConfirmAction.js";
 import { Busy, Frame } from "./Frame.js";
 import { Field, TextInput } from "./TextInput.js";
