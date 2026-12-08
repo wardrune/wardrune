@@ -52,6 +52,7 @@ wardrune                      # open the TUI
 wardrune backup [path]       # write an encrypted vault copy
 wardrune restore [--force] <path>
 wardrune export [--force] <path> # plaintext Wardrune JSON
+wardrune agent-log --export <path> [--format json|csv] [--force] # Agent Broker audit log, no secrets
 wardrune import <path>          # unlock, preview, then confirm
 wardrune kit                    # print an emergency kit (no secrets)
 wardrune browser install        # let the browser extension fill logins (see below)

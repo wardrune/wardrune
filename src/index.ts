@@ -25,6 +25,7 @@ import {
   VaultLockedError,
   backupVault,
   defaultBackupPath,
+  exportAgentLog,
   exportVault,
   loadVault,
   restoreVault,
@@ -93,6 +94,22 @@ async function runCommand(cmd: Exclude<Command, { kind: "tui" }>): Promise<void>
 
   if (cmd.kind === "export") {
     await runExport(cmd);
+    return;
+  }
+
+  if (cmd.kind === "agent-log") {
+    // ponytail: read-only, so no instance lock; the TUI's writes are atomic renames.
+    const session = await loadVault(await readMasterPassword(), {
+      keyfile: process.env.WARDRUNE_KEYFILE,
+    });
+    try {
+      const written = await exportAgentLog(session, cmd.dest, cmd);
+      const count = session.payload.agentLog?.length ?? 0;
+      process.stdout.write(`Wrote ${count} agent log entries to ${written}\n`);
+    } finally {
+      session.key.fill(0);
+      session.factor?.bytes.fill(0);
+    }
     return;
   }
 

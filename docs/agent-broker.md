@@ -39,7 +39,17 @@ The first `use_credential` call for a credential covers the TUI with **Agent req
 
 Each request that ran, was denied or got no answer at the prompt is recorded in the encrypted vault: time, credential name, method, origin, path (no query), HTTP status, and whether it was approved at the prompt, ran under a lease, was denied or timed out. Refusals while another prompt is open or during the cooldown after a refusal aren't recorded. Never the secret, headers or response. See it from **Vault → Agent activity**. The last 500 are kept.
 
+To export it, for an audit or a spreadsheet:
+
+```bash
+wardrune agent-log --export agent-log.csv --format csv
+```
+
+It asks for the master password and writes JSON (the default) or CSV, readable only by you. Like the log itself, the file holds no secret values. Add `--force` to replace an existing file.
+
 ## Security model
+
+The full threat model, with attackers, mitigations and residual risks, is in [agent-broker-threat-model.md](agent-broker-threat-model.md).
 
 - **The value stays in the TUI.** `wardrune mcp` has no key and never opens the vault. It relays to the TUI's 0600 socket, the same one browser fill uses. The TUI runs `curl` with the filled headers on curl's stdin (`-H @-`), so the token is never in a process argument list or in anything sent back.
 - **One origin per credential.** The request URL must be `https://` and have exactly the entry URL's host and port, with no `user@` part. Subdomains and other ports don't match. Redirects aren't followed. curl gets the normalized URL that passed the check, so its parser can't read a different host. `Host`, `Forwarded` and `X-Forwarded-Host`-style headers are refused, so a shared CDN can't be steered to another site.

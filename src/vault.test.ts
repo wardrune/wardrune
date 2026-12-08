@@ -48,7 +48,9 @@ import {
   createVault,
   decryptPayload,
   deleteEntry,
+  agentLogText,
   encryptPayload,
+  exportAgentLog,
   exportVault,
   getVaultPath,
   loadVault,
@@ -857,6 +859,64 @@ describe("vault files", () => {
     expect(message).not.toContain("master-key");
     expect(message).not.toContain("wrong-password");
     await expect(readFile(dest, "utf8")).rejects.toThrow();
+  });
+
+  it("exports the agent log as JSON or CSV without any secret", async () => {
+    let session = addEntry(await createVault("master-key"), {
+      type: "apiKey",
+      name: "github",
+      key: "ghp_SECRETvalue1234567890",
+      url: "https://api.github.com",
+      tags: ["agent"],
+    });
+    const at = "2026-12-08T10:00:00.000Z";
+    session = {
+      ...session,
+      payload: {
+        ...session.payload,
+        agentLog: [
+          {
+            at,
+            name: "github",
+            origin: "https://api.github.com",
+            method: "GET",
+            path: "/user",
+            status: 200,
+            via: "prompt",
+          },
+          {
+            at,
+            name: "=cmd",
+            origin: "https://api.github.com",
+            method: "POST",
+            path: '/a,"b"',
+            status: null,
+            via: "denied",
+          },
+        ],
+      },
+    };
+    const json = await exportAgentLog(session, path.join(home, "log.json"), { format: "json" });
+    const csv = await exportAgentLog(session, path.join(home, "log.csv"), { format: "csv" });
+    for (const file of [json, csv]) {
+      expect((await stat(file)).mode & 0o777).toBe(0o600);
+      expect(await readFile(file, "utf8")).not.toContain("ghp_SECRET");
+    }
+    expect(JSON.parse(await readFile(json, "utf8"))).toMatchObject({
+      format: "wardrune-agent-log",
+      version: 1,
+      items: session.payload.agentLog,
+    });
+    expect((await readFile(csv, "utf8")).split("\r\n")).toEqual([
+      "at,name,origin,method,path,status,via",
+      `${at},github,https://api.github.com,GET,/user,200,prompt`,
+      `${at},'=cmd,https://api.github.com,POST,"/a,""b""",,denied`,
+      "",
+    ]);
+    await expect(exportAgentLog(session, json, { format: "json" })).rejects.toBeInstanceOf(
+      ExportExistsError,
+    );
+    expect(agentLogText([], "csv")).toBe("at,name,origin,method,path,status,via\r\n");
   });
 
   it("does not overwrite an existing export without force", async () => {

@@ -984,18 +984,6 @@ export async function exportVault(
     throw new ExportTargetError();
   }
 
-  await mkdir(path.dirname(dest), { recursive: true });
-  if (existsSync(dest)) {
-    if (!options.force) {
-      throw new ExportExistsError();
-    }
-    try {
-      await rm(dest);
-    } catch {
-      throw new ExportWriteError();
-    }
-  }
-
   const body = `${JSON.stringify(
     {
       format: WARDRUNE_EXPORT_FORMAT,
@@ -1005,6 +993,24 @@ export async function exportVault(
     null,
     2,
   )}\n`;
+
+  await writePrivateFile(dest, body, options.force);
+  return dest;
+}
+
+/** Create `dest` (mode 0600) with `body`. An existing file is replaced only with `force`. */
+async function writePrivateFile(dest: string, body: string, force = false): Promise<void> {
+  await mkdir(path.dirname(dest), { recursive: true });
+  if (existsSync(dest)) {
+    if (!force) {
+      throw new ExportExistsError();
+    }
+    try {
+      await rm(dest);
+    } catch {
+      throw new ExportWriteError();
+    }
+  }
 
   let handle: Awaited<ReturnType<typeof open>> | undefined;
   let created = false;
@@ -1028,6 +1034,47 @@ export async function exportVault(
   }
 
   await chmod(dest, 0o600).catch(() => undefined);
+}
+
+export const AGENT_LOG_COLUMNS = [
+  "at",
+  "name",
+  "origin",
+  "method",
+  "path",
+  "status",
+  "via",
+] as const;
+
+/** The Agent activity log as JSON (`wardrune-agent-log` v1) or CSV. Holds no secret values. */
+export function agentLogText(log: readonly AgentLogItem[], format: "json" | "csv"): string {
+  if (format === "json") {
+    return `${JSON.stringify({ format: "wardrune-agent-log", version: 1, items: log }, null, 2)}\n`;
+  }
+  const cell = (value: string | number | null) => {
+    let text = value === null ? "" : String(value);
+    // A spreadsheet would run a leading = + - @ as a formula.
+    if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+    return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  };
+  const rows = log.map((item) => AGENT_LOG_COLUMNS.map((column) => cell(item[column])).join(","));
+  return `${[AGENT_LOG_COLUMNS.join(","), ...rows].join("\r\n")}\r\n`;
+}
+
+/** Write the main vault's Agent activity log to `destPath` (mode 0600). */
+export async function exportAgentLog(
+  session: VaultSession,
+  destPath: string,
+  options: { format: "json" | "csv"; force?: boolean },
+): Promise<string> {
+  const dest = path.resolve(expandHomePath(destPath));
+  if (!destPath.trim()) throw new ExportWriteError();
+  if (dest === path.resolve(getVaultPath())) throw new ExportTargetError();
+  await writePrivateFile(
+    dest,
+    agentLogText(session.payload.agentLog ?? [], options.format),
+    options.force,
+  );
   return dest;
 }
 

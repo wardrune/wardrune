@@ -1,0 +1,76 @@
+# Agent Broker threat model (TIM-164)
+
+Scope: `wardrune mcp` and the TUI's handling of `list_credentials` and `use_credential` ([agent-broker.md](agent-broker.md)). Status: experimental, off by default. This must be reviewed again, and externally, before the broker leaves experimental.
+
+## What we protect
+
+1. **Secret values** of `agent`-tagged entries: an agent may use them, never read them.
+2. **Everything else in the vault**: other entries, the hidden vault, the master key.
+3. **Where a secret goes**: only to the one https origin its entry names.
+4. **The user's say**: no request runs without the user's approval or a lease they granted.
+5. **The record**: what ran, or was refused at the prompt, is logged in the vault, where the agent can't edit or delete it (but see residual risk 7).
+
+## Trust boundaries
+
+```text
+agent (untrusted) ──stdio JSON-RPC──▶ wardrune mcp (no key, no vault)
+                                         │ Unix socket, 0600 in a 0700 dir
+                                         ▼
+                              TUI (holds the key; trusted)
+                                ├─ policy checks + approval prompt
+                                └─ curl (headers on stdin) ──https──▶ allowed origin (semi-trusted)
+```
+
+- The **agent** and everything it reads (web pages, files, tool output) are untrusted. Assume prompt injection.
+- **`wardrune mcp`** is a relay. It holds no key and opens no vault, so compromising it gains nothing the socket doesn't already allow.
+- The **TUI** is the trust anchor. It is the only process with the key, and the only place a request is approved.
+- The **allowed origin** receives the secret by design. It is trusted with that token, not with anything else.
+
+## Attackers
+
+| # | Attacker | Wants |
+|---|---|---|
+| A1 | Prompt-injected agent | Read a secret, or send it to a host it controls |
+| A2 | Agent acting beyond its brief | Use a credential the user didn't intend, or more than intended |
+| A3 | Other process running as the user | Use the socket the way an agent would |
+| A4 | Malicious or compromised allowed origin | Echo the secret back so the agent sees it |
+| A5 | Someone with the vault file or a log export | Learn secrets from the audit log |
+
+Out of scope: root, a debugger attached to the TUI or anything else that reads its memory, and a compromised `curl` binary. These defeat any local secret manager. Same-user malware without those powers is residual risk 6.
+
+## Threats and mitigations
+
+| Threat | Mitigation | Where |
+|---|---|---|
+| A1 reads a value from a tool reply | Replies hold names, origins, status and a redacted body; never the value. Every exact occurrence of the secret becomes `[redacted:name]`. | `redact`, `requestWithCredential` in `src/agentBroker.ts` |
+| A1 confirms a guessed short secret through redaction | Secrets under 8 characters are never offered. | `MIN_SECRET_LENGTH` |
+| A1 sends the secret to its own host | URL must be `https://`, exactly the entry's origin (host and port), no `user@`. curl gets the normalized URL that passed the check. No redirects. | `requestWithCredential`, `originKey` in `src/fillMatch.ts` |
+| A1 steers a shared CDN or proxy to another site | `Host`, `Forwarded`, `X-Forwarded-Host` and similar headers are refused. | `ROUTING_HEADERS` |
+| A1 smuggles curl options (`--proxy`, `-o`, `--config`, `--connect-to`) | The agent sends a structured request, not argv. curl runs with `-q` (ignores `~/.curlrc`), `--proto =https`, `--max-time`. | `requestWithCredential` |
+| A1 puts the secret in the URL or body to leak it via logs or the origin's echo | `{{name}}` is filled only in header values. CR/LF and invalid header names are refused. | `requestWithCredential` |
+| Secret visible in process listings | Headers go to curl on stdin (`-H @-`), never argv. | `runCurl` |
+| A2 uses a credential the user didn't intend | Only entries tagged `agent`, and only with `WARDRUNE_AGENT_BROKER=1`. Hidden-vault entries are never visible. Each use needs approval; the prompt shows entry, method, origin, path and query. | `credentials`, `src/agentGate.ts`, `src/ui/AgentPrompt.tsx` |
+| A2 stretches a lease | A lease covers one entry, origin and method, for 15 min or 1 h, in memory only. Lock, idle lock or quit ends all leases. Replacing the entry asks again. | `AgentGate` |
+| A1/A3 floods prompts so the user approves by reflex | One prompt at a time; a deny or timeout pauses prompts for 10 s; keys pressed in the first second don't approve. The screen underneath stays intact. | `AgentGate`, `FILL_ARM_MS`, `src/ui/useInput.ts` |
+| A3 connects to the socket | Socket is 0600 in a 0700 directory, so only the same user can connect. Every `use_credential` still needs approval or a lease. `list_credentials` does not: see residual risk 8. | `startFillServer` in `src/fillSocket.ts` |
+| Request keeps running after the user locks | Lock aborts the running curl and refuses an open prompt. | `VaultController.lock` |
+| A5 learns secrets from the log | The log holds time, entry name, method, origin, path (no query), status and outcome. Never values, headers, query or bodies. It is inside the encrypted vault; an export is written 0600. | `agentRequest` in `src/vaultController.ts`, `exportAgentLog` in `src/vault.ts` |
+| Spreadsheet runs a formula from an exported log | CSV cells starting with `=`, `+`, `-` or `@` are prefixed with `'`. | `agentLogText` |
+
+## Residual risks
+
+1. **Leases aren't per agent (A3).** During a lease, any process running as the user can use that credential on that origin with that method. The MCP client's name is self-reported, so it isn't trusted. Fix needs a verifiable client identity, such as per-agent socket tokens issued at approval.
+2. **Redaction is exact-match (A4).** An origin that returns the token base64- or URL-encoded, split, or transformed gets it past redaction. This needs control of the allowed origin, which already holds the token.
+3. **The token's own power (A2).** Within its origin the agent can do anything the token allows, such as delete a repository. Scope tokens narrowly, and approve writes with **This request only** rather than a lease.
+4. **Response content (A1).** Response bodies go back to the agent unfiltered except for redaction. A hostile origin can inject instructions into them. The origin allowlist limits this to sites the user chose.
+5. **Approval fatigue (A2).** A user who always picks "1 hour" weakens the prompt. The Agent activity log makes it visible after the fact.
+6. **Same-user malware.** Anything running as the user can also read the terminal or inject keystrokes. The broker raises the cost (no value on disk, in env or argv) but does not stop it.
+
+7. **The log can be flushed (A2, A3).** It keeps the last 500 items, so under a lease an agent can make enough cheap requests to push older records out. Refusals during the 10 s cooldown, or while another prompt is open, aren't logged. Export the log regularly if you rely on it.
+8. **Credential names are visible without approval (A3).** While the broker is on and the TUI unlocked, `list_credentials` gives any same-user process the names and origins of `agent`-tagged entries, without a prompt or a log entry. Never values.
+
+## Before leaving experimental
+
+- External review of this document and `src/agentBroker.ts`, `src/agentGate.ts`, `src/fillSocket.ts`.
+- Decide on per-agent identity (residual risk 1).
+- Fuzz `requestWithCredential` with hostile URLs and headers.

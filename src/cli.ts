@@ -1,8 +1,8 @@
 import { parseArgs } from "node:util";
 
 export const USAGE =
-  "Usage: wardrune | wardrune backup [path] | wardrune restore [--force] <path> | wardrune import <path> | wardrune export [--force] <path> | wardrune kit | wardrune browser install|uninstall | wardrune mcp\n" +
-  "import and export ask for the master password without echo; for scripts they read one line from stdin. Never put it on a command line (shell history).\n";
+  "Usage: wardrune | wardrune backup [path] | wardrune restore [--force] <path> | wardrune import <path> | wardrune export [--force] <path> | wardrune kit | wardrune browser install|uninstall | wardrune mcp | wardrune agent-log --export <path> [--format json|csv] [--force]\n" +
+  "import, export and agent-log ask for the master password without echo; for scripts they read one line from stdin. Never put it on a command line (shell history).\n";
 
 export type Command =
   | { kind: "tui" }
@@ -12,14 +12,19 @@ export type Command =
   | { kind: "export"; dest: string; force: boolean }
   | { kind: "kit" }
   | { kind: "browser"; action: "install" | "uninstall" }
-  | { kind: "mcp" };
+  | { kind: "mcp" }
+  | { kind: "agent-log"; dest: string; format: "json" | "csv"; force: boolean };
 
 function parse(argv: string[]) {
   return parseArgs({
     args: argv,
     allowPositionals: true,
     strict: true,
-    options: { force: { type: "boolean" } },
+    options: {
+      force: { type: "boolean" },
+      export: { type: "string" },
+      format: { type: "string" },
+    },
   });
 }
 
@@ -35,6 +40,13 @@ export function parseCommand(argv: string[]): Command | null {
   const { values, positionals } = parsed;
   const [command, ...rest] = positionals;
   const force = values.force === true;
+  const { export: logDest, format = "json" } = values;
+  if (command === "agent-log") {
+    return rest.length === 0 && logDest && (format === "json" || format === "csv")
+      ? { kind: "agent-log", dest: logDest, format, force }
+      : null;
+  }
+  if (logDest !== undefined || values.format !== undefined) return null;
 
   if (command === undefined) {
     return force ? null : { kind: "tui" };

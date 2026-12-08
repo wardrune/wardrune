@@ -60,6 +60,25 @@ describe("parseCommand", () => {
     expect(parseCommand(["mcp", "--force"])).toBeNull();
   });
 
+  it("parses agent-log export", () => {
+    expect(parseCommand(["agent-log", "--export", "log.json"])).toEqual({
+      kind: "agent-log",
+      dest: "log.json",
+      format: "json",
+      force: false,
+    });
+    expect(parseCommand(["agent-log", "--export", "l.csv", "--format", "csv", "--force"])).toEqual({
+      kind: "agent-log",
+      dest: "l.csv",
+      format: "csv",
+      force: true,
+    });
+    expect(parseCommand(["agent-log"])).toBeNull();
+    expect(parseCommand(["agent-log", "--export", "l", "--format", "xml"])).toBeNull();
+    expect(parseCommand(["agent-log", "--export", "l", "extra"])).toBeNull();
+    expect(parseCommand(["export", "--format", "csv", "x"])).toBeNull();
+  });
+
   it("parses browser install and uninstall", () => {
     expect(parseCommand(["browser", "install"])).toEqual({ kind: "browser", action: "install" });
     expect(parseCommand(["browser", "uninstall"])).toEqual({
