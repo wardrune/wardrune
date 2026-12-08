@@ -1,15 +1,25 @@
-/* Teal accent. Starlight handles light/dark from these. */
+/* Rune yellow on charcoal, as in the TUI (src/ui/theme.ts) and iPhone app (apple/iPhone/Theme.swift). */
 :root {
-  --sl-color-accent-low: #022c29;
-  --sl-color-accent: #14b8a6;
-  --sl-color-accent-high: #ccfbf1;
+  --sl-color-accent-low: #3a3016;
+  --sl-color-accent: #f5c542;
+  --sl-color-accent-high: #fbe7a8;
+  --sl-color-black: #14161c;
+  --sl-color-gray-6: #1d2028;
+  --sl-color-gray-5: #2a2e38;
 }
+/* Light: darker amber so links keep contrast on white. */
 :root[data-theme="light"] {
-  --sl-color-accent-low: #ccfbf1;
-  --sl-color-accent: #0f766e;
-  --sl-color-accent-high: #134e4a;
+  --sl-color-accent-low: #fbefc8;
+  --sl-color-accent: #a87a00;
+  --sl-color-accent-high: #5c4300;
+  --sl-color-black: #ffffff;
+  --sl-color-gray-6: #eceef2;
+  --sl-color-gray-5: #c0c2c7;
 }
-.site-title svg,
-.site-title img {
+/* The TUI's `ᛉ WARDRUNE` header: tracked uppercase wordmark in the accent. */
+.site-title {
   color: var(--sl-color-accent);
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  font-weight: 800;
 }

@@ -16,7 +16,11 @@ export default defineConfig({
       title: "Wardrune",
       description:
         "A local, encrypted password manager for your terminal. No account, no server, no sync.",
-      logo: { src: "./src/assets/logo.svg", alt: "Wardrune" },
+      logo: {
+        dark: "./src/assets/logo-dark.svg",
+        light: "./src/assets/logo-light.svg",
+        alt: "Wardrune",
+      },
       favicon: "/favicon.svg",
       social: [{ icon: "github", label: "GitHub", href: repo }],
       editLink: { baseUrl: `${repo}/edit/main/site/` },
