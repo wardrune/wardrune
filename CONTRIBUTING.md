@@ -16,6 +16,8 @@ npm ci
 npm run ci   # lint + typecheck + test, the same as GitHub Actions
 ```
 
+With [just](https://github.com/casey/just) installed, `just` lists short versions of these (`just ci`, `just dev`, `just fix`, …).
+
 Tests that touch the vault set `WARDRUNE_HOME` to a temp dir. Never commit a real vault, backup or plaintext export.
 
 For the iPhone app, put your bundle ID in `apple/Local.xcconfig` (see [docs/iphone.md](docs/iphone.md)).

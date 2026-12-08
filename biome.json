@@ -11,7 +11,8 @@
       "docs/**",
       "extension/**",
       "!**/dist",
-      "!**/node_modules"
+      "!**/node_modules",
+      "!!**/.claude"
     ],
     "ignoreUnknown": true
   },
