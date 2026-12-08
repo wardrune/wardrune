@@ -14,6 +14,7 @@ import { type Command, USAGE, parseCommand } from "./cli.js";
 import { clearClipboardNow } from "./clipboard.js";
 import { emergencyKit } from "./emergencyKit.js";
 import { startFillServer } from "./fillSocket.js";
+import { startSshAgent } from "./sshAgent.js";
 import { acquireInstanceLock } from "./instanceLock.js";
 import { defaultTranscriptDirs, scanForLeaks } from "./leakScan.js";
 import { extensionDir, installBrowserFill, uninstallBrowserFill } from "./nativeHost.js";
@@ -411,6 +412,11 @@ async function launchTui(): Promise<void> {
   const closeFill = await startFillServer(vault.fill, vault.agentRequest).catch(
     () => async () => {},
   );
+  // SSH agent (TIM-179): lists and signs only while unlocked, each signature approved in the TUI.
+  const closeSsh = await startSshAgent({
+    identities: vault.sshIdentities,
+    sign: vault.sshSign,
+  }).catch(() => async () => {});
   const app = render(createElement(App, { controller: vault }), {
     stdin,
     alternateScreen: true,
@@ -429,6 +435,7 @@ async function launchTui(): Promise<void> {
     crash = err ?? new Error("Wardrune exited with an error");
   }
   await closeFill();
+  await closeSsh();
   // Let an in-flight save finish before the process goes away.
   await vault.idle();
   await clearClipboardNow().catch(() => undefined);

@@ -35,6 +35,7 @@ export default defineConfig({
             "browser-fill",
             "iphone",
             "agent-broker",
+            "ssh-agent",
           ],
         },
         { label: "Reference", items: ["cli", "shortcuts"] },

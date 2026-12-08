@@ -14,6 +14,11 @@ export type AgentUse = {
   paths?: string[];
   /** Fingerprint of the asking relay's id (TIM-167), if it sent one. A hint, not proof: shown, never logged. */
   relay?: string;
+  /**
+   * An SSH signature (TIM-179): `name` is the key, `path` what it signs. SSH clients send no
+   * lease token, so an SSH lease covers that key for any program that can reach the agent socket.
+   */
+  ssh?: true;
 };
 
 /** A `use_credential` call waiting for the user's answer in the terminal. */
@@ -91,7 +96,8 @@ export class AgentGate {
    * by the client, so a fake socket listening before the TUI starts learns nothing usable.
    */
   approve(use: AgentUse, client?: string): Promise<Approval> {
-    const token = client && this.#issued.has(client) ? client : undefined;
+    // "ssh" can't be an issued token (those are 43 characters), so it never meets a relay's lease.
+    const token = use.ssh ? "ssh" : client && this.#issued.has(client) ? client : undefined;
     // By token; by entry id, so a replaced token under the same name asks again; by method, so a GET lease can't DELETE.
     const keyFor = (owner: string) => `${owner}\n${use.entryId}\n${use.origin}\n${use.method}`;
     if (token) {
@@ -122,7 +128,7 @@ export class AgentGate {
       const prompt: AgentPrompt = {
         ...use,
         id: ++this.#promptCount,
-        leaseHolder: token !== undefined,
+        leaseHolder: token !== undefined && !use.ssh,
         answer: (leaseMs) => {
           if (leaseMs === null) {
             finish({ ok: false, error: "Denied in Wardrune", refused: "denied" }, true);
@@ -133,7 +139,7 @@ export class AgentGate {
             return;
           }
           const owner = token ?? randomBytes(32).toString("base64url");
-          this.#issued.add(owner);
+          if (!use.ssh) this.#issued.add(owner);
           this.#leases.set(keyFor(owner), this.#now() + leaseMs);
           finish({ ok: true, via: "prompt", client: owner });
         },

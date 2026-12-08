@@ -51,3 +51,26 @@ it("shows the entry's limits, and says a lease stays inside them (TIM-177)", asy
   await vi.waitFor(() => expect(view.frame()).toContain("Limited to GET on /user, /repos/me/*"));
   expect(view.frame()).toMatch(/within its\s+path limits/);
 });
+
+it("words an SSH signature as a key and what it signs (TIM-179)", async () => {
+  const view = renderInTerminal(
+    <AgentPrompt
+      prompt={{
+        ...prompt,
+        ssh: true,
+        name: "deploy",
+        origin: "ssh-agent",
+        method: "SSH",
+        path: "log in as git",
+      }}
+      onLock={vi.fn()}
+    />,
+    100,
+    30,
+  );
+  unmount = view.unmount;
+  await vi.waitFor(() => expect(view.frame()).toContain("To log in as git"));
+  expect(view.frame()).toContain("SSH signature");
+  expect(view.frame()).toContain("never leaves Wardrune");
+  expect(view.frame()).not.toContain("unidentified client");
+});

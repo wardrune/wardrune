@@ -19,6 +19,13 @@ import {
 } from "./agentBroker.js";
 import { AGENT_DENY_COOLDOWN_MS, type AgentUse, AgentGate } from "./agentGate.js";
 import { FillBroker } from "./fillSocket.js";
+import {
+  describeSignData,
+  signatureAlgorithm,
+  type SshKey,
+  signWith,
+  sshKeys,
+} from "./sshAgent.js";
 import { readFile } from "node:fs/promises";
 import { lockSession } from "./session.js";
 import {
@@ -201,19 +208,59 @@ export class VaultController {
           via: used.via,
           status: reply.ok ? reply.status : null,
         };
-        // ponytail: a failed log write doesn't fail the request that already ran.
-        await this.#commit((session) => ({
-          ...session,
-          payload: {
-            ...session.payload,
-            agentLog: [...(session.payload.agentLog ?? []), item].slice(-AGENT_LOG_LIMIT),
-          },
-        })).catch(() => {});
+        await this.#logAgent(item);
       }
       return reply;
     } finally {
       release?.();
     }
+  };
+
+  /** ponytail: a failed log write doesn't fail the request that already ran. */
+  #logAgent(item: AgentLogItem): Promise<void> {
+    return this.#commit((session) => ({
+      ...session,
+      payload: {
+        ...session.payload,
+        agentLog: [...(session.payload.agentLog ?? []), item].slice(-AGENT_LOG_LIMIT),
+      },
+    })).catch(() => {});
+  }
+
+  /** SSH agent keys (TIM-179) from the main vault; none while locked. */
+  sshIdentities = (): SshKey[] => sshKeys(this.#context.session?.payload.entries ?? []);
+
+  /** Sign for the SSH agent after an approval (or an SSH lease); null refuses. Logged like agent uses. */
+  sshSign = async (blob: Buffer, data: Buffer, flags: number): Promise<Buffer | null> => {
+    const context = this.#context;
+    const key = this.sshIdentities().find((item) => item.blob.equals(blob));
+    // Refuse what we couldn't sign before asking, so a SHA-1 RSA request never prompts.
+    if (!key || !signatureAlgorithm(key, flags)) return null;
+    const use: AgentUse = {
+      ssh: true,
+      entryId: key.id,
+      name: key.name,
+      origin: "ssh-agent",
+      method: "SSH",
+      path: describeSignData(data),
+      query: "",
+    };
+    const approval = await this.agentGate.approve(use);
+    // A lock during the prompt answers it, but check the unlock is still the one we asked in.
+    const via = approval.ok ? approval.via : approval.refused;
+    if (via) {
+      await this.#logAgent({
+        at: this.#now().toISOString(),
+        name: use.name,
+        origin: use.origin,
+        method: use.method,
+        path: use.path,
+        status: null,
+        via,
+      });
+    }
+    // Checked after the log write too: a lock during it must still refuse.
+    return approval.ok && this.#context === context ? signWith(key, data, flags) : null;
   };
 
   /** Agent uses recorded in the main vault, newest last. */

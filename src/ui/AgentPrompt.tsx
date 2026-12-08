@@ -19,7 +19,7 @@ export function AgentPrompt({ prompt, onLock }: { prompt: Prompt; onLock: () => 
 
   return (
     <ConfirmAction
-      title="Agent request"
+      title={prompt.ssh ? "SSH signature" : "Agent request"}
       label="Allow"
       pendingMessage="Allowing"
       failureMessage="Could not allow"
@@ -32,15 +32,23 @@ export function AgentPrompt({ prompt, onLock }: { prompt: Prompt; onLock: () => 
       onCancel={() => prompt.answer(null)}
       onLock={onLock}
     >
-      <Text>An AI agent asks to use a credential:</Text>
+      <Text>
+        {prompt.ssh
+          ? "A program asks to sign with an SSH key:"
+          : "An AI agent asks to use a credential:"}
+      </Text>
       <Text color={theme.accent} bold>
         {prompt.name}
       </Text>
-      <Text>
-        {prompt.method} {prompt.origin}
-        {prompt.path}
-        {prompt.query}
-      </Text>
+      {prompt.ssh ? (
+        <Text>To {prompt.path}</Text>
+      ) : (
+        <Text>
+          {prompt.method} {prompt.origin}
+          {prompt.path}
+          {prompt.query}
+        </Text>
+      )}
       {prompt.methods || prompt.paths ? (
         <Text dimColor>
           Limited to {prompt.methods?.join(", ") ?? "any method"} on{" "}
@@ -48,9 +56,11 @@ export function AgentPrompt({ prompt, onLock }: { prompt: Prompt; onLock: () => 
         </Text>
       ) : null}
       <Text dimColor>
-        {prompt.relay
-          ? `From wardrune mcp relay ${prompt.relay} (printed when it started)`
-          : "From an unidentified client"}
+        {prompt.ssh
+          ? "From a program using SSH_AUTH_SOCK (git, ssh, an AI agent)"
+          : prompt.relay
+            ? `From wardrune mcp relay ${prompt.relay} (printed when it started)`
+            : "From an unidentified client"}
       </Text>
       {prompt.leaseHolder ? (
         <Text color={theme.success}>Same relay as a lease you granted earlier.</Text>
@@ -65,8 +75,9 @@ export function AgentPrompt({ prompt, onLock }: { prompt: Prompt; onLock: () => 
       </Box>
       <Box marginTop={1}>
         <Text dimColor>
-          The agent never sees the value. A lease covers any {prompt.method} to this origin with
-          this entry{prompt.paths ? " within its path limits" : ""}, and ends when Wardrune locks.
+          {prompt.ssh
+            ? "The private key never leaves Wardrune. A lease lets any program that can reach the agent socket sign with this key, and ends when Wardrune locks."
+            : `The agent never sees the value. A lease covers any ${prompt.method} to this origin with this entry${prompt.paths ? " within its path limits" : ""}, and ends when Wardrune locks.`}
         </Text>
       </Box>
     </ConfirmAction>

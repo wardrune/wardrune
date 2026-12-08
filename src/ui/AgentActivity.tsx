@@ -46,8 +46,8 @@ export function AgentActivity({
           {items.slice(start, end).map((item, offset) => (
             <Text key={item.seq} inverse={start + offset === selected} wrap="truncate-end">
               <Text dimColor>{item.at.slice(0, 16).replace("T", " ")} </Text>
-              <Text color={theme.accent}>{item.name}</Text> {item.method} {item.origin}
-              {item.path}{" "}
+              <Text color={theme.accent}>{item.name}</Text> {item.method}{" "}
+              {item.method === "SSH" ? item.path : `${item.origin}${item.path}`}{" "}
               {item.via === "denied" || item.via === "timeout" || item.via === "blocked" ? (
                 <Text color={theme.danger}>
                   {item.via === "denied"
@@ -58,9 +58,13 @@ export function AgentActivity({
                 </Text>
               ) : (
                 <>
-                  <Text color={item.status && item.status < 400 ? theme.success : theme.danger}>
-                    {item.status ?? "failed"}
-                  </Text>
+                  {item.method === "SSH" ? (
+                    <Text color={theme.success}>signed</Text>
+                  ) : (
+                    <Text color={item.status && item.status < 400 ? theme.success : theme.danger}>
+                      {item.status ?? "failed"}
+                    </Text>
+                  )}
                   <Text dimColor> {item.via === "lease" ? "lease" : "approved"}</Text>
                 </>
               )}

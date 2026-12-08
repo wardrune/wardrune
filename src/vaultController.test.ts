@@ -932,3 +932,69 @@ describe("VaultController agent broker", () => {
     });
   });
 });
+
+describe("VaultController SSH agent (TIM-179)", () => {
+  let home: string;
+  let previousHome: string | undefined;
+  let vault: VaultController;
+
+  beforeEach(async () => {
+    previousHome = process.env.WARDRUNE_HOME;
+    home = await mkdtemp(path.join(os.tmpdir(), "wardrune-"));
+    process.env.WARDRUNE_HOME = home;
+    vault = new VaultController({ clearClipboard: () => Promise.resolve(true) });
+    await vault.create("master");
+    await vault.add({ ...note, name: "deploy", tags: ["ssh-agent"] });
+    const src = path.join(home, "id_ed25519");
+    const { privateKey } = crypto.generateKeyPairSync("ed25519");
+    await writeFile(src, privateKey.export({ type: "pkcs8", format: "pem" }));
+    await vault.attach(vault.getSession()?.payload.entries[0].id ?? "", src);
+  });
+
+  afterEach(async () => {
+    if (previousHome === undefined) delete process.env.WARDRUNE_HOME;
+    else process.env.WARDRUNE_HOME = previousHome;
+    await rm(home, { recursive: true, force: true });
+  });
+
+  const data = Buffer.from("SSHSIG\0\0\0\x03git");
+
+  it("signs only after approval, honours a lease, logs each use, and stops on lock", async () => {
+    const [key] = vault.sshIdentities();
+    expect(key.name).toBe("deploy");
+
+    const once = vault.sshSign(key.blob, data, 0);
+    await vi.waitFor(() => expect(vault.agentGate.getPending()?.path).toBe("sign git data"));
+    vault.agentGate.getPending()?.answer(0);
+    expect((await once)?.subarray(4, 15).toString()).toBe("ssh-ed25519");
+
+    const leased = vault.sshSign(key.blob, data, 0);
+    await vi.waitFor(() => expect(vault.agentGate.getPending()).not.toBeNull());
+    vault.agentGate.getPending()?.answer(15 * 60_000);
+    expect(await leased).not.toBeNull();
+
+    // The lease covers the next signature without a prompt.
+    expect(await vault.sshSign(key.blob, data, 0)).not.toBeNull();
+    expect(vault.agentLog().map((item) => [item.method, item.path, item.via])).toEqual([
+      ["SSH", "sign git data", "prompt"],
+      ["SSH", "sign git data", "prompt"],
+      ["SSH", "sign git data", "lease"],
+    ]);
+
+    vault.lock();
+    expect(vault.sshIdentities()).toEqual([]);
+    expect(await vault.sshSign(key.blob, data, 0)).toBeNull();
+  });
+
+  it("refuses keys it doesn't hold without prompting, and a denied signature", async () => {
+    expect(await vault.sshSign(Buffer.from("other"), data, 0)).toBeNull();
+    expect(vault.agentGate.getPending()).toBeNull();
+
+    const [key] = vault.sshIdentities();
+    const denied = vault.sshSign(key.blob, data, 0);
+    await vi.waitFor(() => expect(vault.agentGate.getPending()).not.toBeNull());
+    vault.agentGate.getPending()?.answer(null);
+    expect(await denied).toBeNull();
+    expect(vault.agentLog().at(-1)?.via).toBe("denied");
+  });
+});
