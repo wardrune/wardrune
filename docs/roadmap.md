@@ -22,18 +22,29 @@ Setup, unlock, typed entries, search, pinning, tags, masked secrets, clipboard c
 - [x] Check that auto-backups decrypt, and warn if none has passed in 30 days (TIM-174).
 - [x] Identity keys and signed `.wrs` share bundles, keys swapped by fingerprint (TIM-175).
 - [x] Encrypted per-entry version history; restore edited or deleted entries from the TUI (TIM-176).
+- [x] SSH agent backed by vault keys, approved per signature (TIM-179).
+- [x] Agent Broker limits by method and path, .env import, short-lived returned tokens, API key expiry and activity filters (TIM-177, TIM-180–TIM-183).
+
+## Now
+
+- [ ] Public source repo and live docs site (TIM-186).
+- [ ] Install in one line with `npm i -g wardrune` or Homebrew, with signed release checksums (TIM-189).
+- [ ] `wardrune agent setup`: from install to an agent's first approved call in two minutes (TIM-190).
 
 ## Next
 
-- [ ] Swap share keys by QR as well as fingerprint (TIM-153).
+- [ ] Offline signed license files, verified locally with no phone-home; an expired license never locks you out of your data (TIM-191).
+- [ ] Team Agent Policy: admin-signed limits on what agents may call across a team, plus audit export (TIM-192). Personal use stays free and open source.
 - [ ] LAN peer sync between your own devices (TIM-153).
-- [ ] More backup targets with their own schedules, and paper/QR cold backup (TIM-154).
-- [ ] Hardware-bound unlock beyond YubiKey HMAC: FIDO2, Secure Enclave, TPM (TIM-155).
+- [ ] iPhone app on TestFlight and the App Store.
 
 ## Later
 
+- [ ] Swap share keys by QR as well as fingerprint (TIM-153).
+- [ ] More backup targets with their own schedules, and paper/QR cold backup (TIM-154, TIM-188).
+- [ ] Shamir K-of-N recovery shares for the master password (TIM-187).
+- [ ] Hardware-bound unlock beyond YubiKey HMAC: FIDO2, Secure Enclave, TPM (TIM-155).
 - [ ] Argon2id option and post-quantum hybrid for sharing, each with its own reviewed ticket (TIM-155).
-- [ ] Offline signed licenses and paid tiers (TIM-156).
 
 ## Won't do
 
