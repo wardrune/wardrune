@@ -60,3 +60,20 @@ wardrune recover
 Enter K shares one at a time, typed (spaces don't matter, and Wardrune keeps asking until the whole share is in, so you can type it line by line as printed) or pasted from a QR scan. Input is hidden. A mistyped share fails its checksum, and a share from another vault or another set is refused. Once the shares open the vault, Wardrune asks for a new master password. It never shows the old one.
 
 Shares are tied to the master password. Changing it, including through `wardrune recover`, retires every old share: print a new set. If the vault also needs a [YubiKey or keyfile](second-factor.md), the sheets say so. Shares alone won't open it. For a keyfile vault, set `WARDRUNE_KEYFILE` before `wardrune recover`. It checks this before asking for shares.
+## Paper copy
+
+```bash
+wardrune kit --paper vault-paper.html
+```
+
+Writes the **encrypted** vault file as numbered QR codes in a printable HTML page, for cold storage with no disk or cloud. Open it in a browser and print every page. Each page shows "page i of n", the vault fingerprint and the date. The last page is a restore guide with the whole-file SHA-256. The file is compressed first. Four codes fit on a page, about 1.8 KB of compressed vault per page. Wardrune says how many pages the copy takes, and warns above 25 pages: attachments take the most room, and a [backup](#by-hand) to a USB stick may suit a large vault better. Nothing is decrypted, so no master password is asked for, and opening the restored vault still needs it (plus the YubiKey or keyfile, if one is set; the guide says so). Add `--force` to replace an existing HTML file.
+
+To restore on a Mac, scan or photograph every page into one folder, in any order, then run:
+
+```bash
+wardrune restore --paper ~/Desktop/scans
+```
+
+Wardrune reads the codes with macOS's Vision framework (PNG, JPEG, HEIC, TIFF, GIF), puts the parts in order and checks the whole-file hash. Then it restores like `wardrune restore` (add `--force` to replace a vault). A missing or damaged code is named with its part and page, so you know which page to scan again. Scanned PDFs: export the pages as images first (Preview › Export).
+
+Without a Mac, scan each code with any QR app and put each text on its own line in a `.txt` file. `wardrune restore --paper codes.txt` reads it on any system.

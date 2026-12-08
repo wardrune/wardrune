@@ -20,6 +20,7 @@ import {
   parseShare,
   recoverPassword,
 } from "./shamir.js";
+import { PAGE_WARNING, paperHtml, readPaperInput, rebuildFromParts } from "./paperVault.js";
 import { startFillServer } from "./fillSocket.js";
 import { startSshAgent } from "./sshAgent.js";
 import { acquireInstanceLock } from "./instanceLock.js";
@@ -40,9 +41,13 @@ import {
   exportAgentLog,
   exportVault,
   loadVault,
+  VaultMissingError,
+  getVaultPath,
   restoreVault,
   vaultFactors,
   vaultFingerprint,
+  restoreVaultText,
+  writeOutsideVault,
 } from "./vault.js";
 
 const command = parseCommand(process.argv.slice(2));
@@ -79,6 +84,7 @@ async function runCommand(cmd: Exclude<Command, { kind: "tui" }>): Promise<void>
 
   if (cmd.kind === "kit") {
     if (cmd.shares) await runKitShares(cmd.shares);
+    else if (cmd.paper) await runKitPaper(cmd.paper, cmd.force === true);
     else process.stdout.write(emergencyKit());
     return;
   }
@@ -168,11 +174,34 @@ async function runCommand(cmd: Exclude<Command, { kind: "tui" }>): Promise<void>
 
   const release = acquireInstanceLock();
   try {
-    await restoreVault(cmd.src, { force: cmd.force });
+    if (cmd.paper) {
+      const file = rebuildFromParts(await readPaperInput(cmd.src));
+      await restoreVaultText(file.toString("utf8"), { force: cmd.force });
+    } else {
+      await restoreVault(cmd.src, { force: cmd.force });
+    }
   } finally {
     release();
   }
   process.stdout.write(`Restored vault from ${cmd.src}\n`);
+}
+
+/** Printable QR copy of the encrypted vault file (TIM-188). Reads the file, never decrypts it. */
+async function runKitPaper(dest: string, force: boolean): Promise<void> {
+  const file = await readFile(getVaultPath()).catch(() => Promise.reject(new VaultMissingError()));
+  const { html, pages, parts } = paperHtml(file, {
+    fingerprint: vaultFingerprint(),
+    factors: vaultFactors(),
+  });
+  const written = await writeOutsideVault(dest, html, force);
+  process.stdout.write(
+    `Wrote ${parts} QR parts on ${pages} pages (with the restore guide) to ${written}\nOpen it in a browser and print every page.\n`,
+  );
+  if (pages > PAGE_WARNING) {
+    process.stderr.write(
+      `That's ${pages} pages: a lot to print and scan back. A USB or cloud backup (wardrune backup) may suit this vault better; attachments take the most room.\n`,
+    );
+  }
 }
 
 async function runImport(src: string): Promise<void> {

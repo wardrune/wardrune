@@ -1278,8 +1278,18 @@ export async function restoreVault(
     throw new BackupReadError();
   }
 
-  const envelope = parseEnvelope(raw);
-  await writeEnvelope(envelope);
+  await restoreVaultText(raw, options);
+}
+
+/** Restore from the vault file's text (a paper copy, TIM-188): same checks as `restoreVault`. */
+export async function restoreVaultText(
+  raw: string,
+  options: { force?: boolean } = {},
+): Promise<void> {
+  if (vaultExists() && !options.force) {
+    throw new VaultExistsError();
+  }
+  await writeEnvelope(parseEnvelope(raw));
 }
 
 export function addEntry(session: VaultSession, fields: EntryFields): VaultSession {
