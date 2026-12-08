@@ -116,6 +116,7 @@ describe("requestWithCredential", () => {
       { ...get("https://api.github.com/"), body: "{{github}}" },
       get("https://api.github.com/", { X: "{{other}}" }),
       get("https://api.github.com/", { X: "a\r\nHost: evil.example" }),
+      get("https://api.github.com/", { X: "a\u0000{{github}}" }),
       get("https://api.github.com/", { "Bad Name": "x" }),
       { ...get("https://api.github.com/"), method: "CONNECT" },
     ];

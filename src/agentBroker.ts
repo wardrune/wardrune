@@ -192,7 +192,9 @@ export async function requestWithCredential(
   }
   const lines: string[] = [];
   for (const [name, value] of Object.entries(request.headers)) {
-    if (!HEADER_NAME.test(name) || /[\r\n]/.test(value)) {
+    // Control characters (NUL, CR, LF, ...) would end or split the line curl reads from stdin. Tab is allowed.
+    const control = [...value].some((c) => (c < " " && c !== "\t") || c === "\u007f");
+    if (!HEADER_NAME.test(name) || control) {
       return { ok: false, error: `Bad header ${name}` };
     }
     if (ROUTING_HEADERS.has(name.toLowerCase())) {

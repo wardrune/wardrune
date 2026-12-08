@@ -74,4 +74,3 @@ Out of scope: root, a debugger attached to the TUI or anything else that reads i
 ## Before leaving experimental
 
 - External review of this document and `src/agentBroker.ts`, `src/agentGate.ts`, `src/fillSocket.ts`.
-- Fuzz `requestWithCredential` with hostile URLs and headers.
