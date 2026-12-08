@@ -66,6 +66,36 @@ describe("parseCommand", () => {
     expect(parseCommand(["leak-scan", "--force"])).toBeNull();
   });
 
+  it("parses key, trust and share", () => {
+    expect(parseCommand(["key"])).toEqual({ kind: "key" });
+    expect(parseCommand(["trust", "bob", "wrk1.a.b"])).toEqual({
+      kind: "trust",
+      name: "bob",
+      key: "wrk1.a.b",
+    });
+    expect(
+      parseCommand(["share", "--to", "bob", "--tag", "family", "--expires", "7", "out.wrs"]),
+    ).toEqual({
+      kind: "share",
+      dest: "out.wrs",
+      to: "bob",
+      tag: "family",
+      expiresDays: 7,
+      force: false,
+    });
+    expect(parseCommand(["share", "--to", "bob", "out.wrs"])).toBeNull();
+    expect(
+      parseCommand(["share", "--to", "bob", "--entry", "a", "--tag", "b", "x.wrs"]),
+    ).toBeNull();
+    expect(
+      parseCommand(["share", "--to", "bob", "--entry", "a", "--expires", "0", "x.wrs"]),
+    ).toBeNull();
+    expect(
+      parseCommand(["share", "--to", "b", "--entry", "a", "--expires", "1e9", "x"]),
+    ).toBeNull();
+    expect(parseCommand(["import", "x.wrs", "--to", "bob"])).toBeNull();
+  });
+
   it("parses agent-log export", () => {
     expect(parseCommand(["agent-log", "--export", "log.json"])).toEqual({
       kind: "agent-log",

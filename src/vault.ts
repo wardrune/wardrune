@@ -25,6 +25,7 @@ import type {
   VaultSession,
 } from "./types.js";
 import { parseSequence } from "./secretSequence.js";
+import { parseContacts, parseIdentity } from "./share.js";
 import { isSiteKey, parseTemplate } from "./sites.js";
 import { parseTags } from "./tags.js";
 import { challengeResponse } from "./yubikey.js";
@@ -659,11 +660,15 @@ function normalizePayload(payload: unknown): VaultPayload {
   // ponytail: an invalid sequence falls back to the default rather than refusing the vault.
   const sequence = parseSequence((payload as { sequence?: unknown }).sequence);
   const agentLog = parseAgentLog((payload as { agentLog?: unknown }).agentLog);
+  const identity = parseIdentity((payload as { identity?: unknown }).identity);
+  const contacts = parseContacts((payload as { contacts?: unknown }).contacts);
   return {
     entries: entries.map(normalizeEntry),
     ...(secret === undefined ? {} : { secret: parseEnvelope(JSON.stringify(secret)) }),
     ...(sequence ? { sequence } : {}),
     ...(agentLog.length > 0 ? { agentLog } : {}),
+    ...(identity ? { identity } : {}),
+    ...(contacts.length > 0 ? { contacts } : {}),
     ...((payload as { plainLook?: unknown }).plainLook === true
       ? { plainLook: true as const }
       : {}),
@@ -1102,14 +1107,23 @@ export async function exportAgentLog(
   destPath: string,
   options: { format: "json" | "csv"; force?: boolean },
 ): Promise<string> {
-  const dest = path.resolve(expandHomePath(destPath));
-  if (!destPath.trim()) throw new ExportWriteError();
-  if (dest === path.resolve(getVaultPath())) throw new ExportTargetError();
-  await writePrivateFile(
-    dest,
+  return writeOutsideVault(
+    destPath,
     agentLogText(session.payload.agentLog ?? [], options.format),
     options.force,
   );
+}
+
+/** Write `body` to `destPath` (`~` expanded, mode 0600), never onto the vault file. */
+export async function writeOutsideVault(
+  destPath: string,
+  body: string,
+  force?: boolean,
+): Promise<string> {
+  const dest = path.resolve(expandHomePath(destPath));
+  if (!destPath.trim()) throw new ExportWriteError();
+  if (dest === path.resolve(getVaultPath())) throw new ExportTargetError();
+  await writePrivateFile(dest, body, force);
   return dest;
 }
 

@@ -131,6 +131,11 @@ async function runCommand(cmd: Exclude<Command, { kind: "tui" }>): Promise<void>
     return;
   }
 
+  if (cmd.kind === "key" || cmd.kind === "trust" || cmd.kind === "share") {
+    await runShareCommand(cmd);
+    return;
+  }
+
   const release = acquireInstanceLock();
   try {
     await restoreVault(cmd.src, { force: cmd.force });
@@ -163,6 +168,36 @@ async function runImport(src: string): Promise<void> {
     }
     await vault.importEntries(preview);
     process.stdout.write(`Imported ${preview.total} entries.\n`);
+  } finally {
+    vault.lock();
+    release();
+  }
+}
+
+async function runShareCommand(
+  cmd: Extract<Command, { kind: "key" | "trust" | "share" }>,
+): Promise<void> {
+  const release = acquireInstanceLock();
+  const vault = new VaultController();
+  try {
+    await vault.unlock(await readMasterPassword(), { keyfile: process.env.WARDRUNE_KEYFILE });
+    if (cmd.kind === "key") {
+      const { key, fingerprint } = await vault.shareKey();
+      process.stdout.write(`${key}\nFingerprint: ${fingerprint}\n`);
+    } else if (cmd.kind === "trust") {
+      const fingerprint = await vault.trust(cmd.name, cmd.key);
+      process.stdout.write(
+        `Trusted ${cmd.name}. Fingerprint: ${fingerprint}\nCompare it with theirs (wardrune key) in person or on a call.\n`,
+      );
+    } else {
+      const { expiresDays, ...options } = cmd;
+      const { count, dest, dropped } = await vault.share({
+        ...options,
+        ...(expiresDays ? { expiresAt: new Date(Date.now() + expiresDays * 86_400_000) } : {}),
+      });
+      process.stdout.write(`Sealed ${count} entries for ${cmd.to} in ${dest}\n`);
+      if (dropped) process.stdout.write(`Attachments on ${dropped} entries were not included.\n`);
+    }
   } finally {
     vault.lock();
     release();

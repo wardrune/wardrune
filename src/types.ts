@@ -95,7 +95,20 @@ export type VaultPayload = {
   plainLook?: true;
   /** Agent Broker uses, oldest first, capped; see `src/agentGate.ts`. Never secrets or bodies. */
   agentLog?: AgentLogItem[];
+  /** This install's share keys (TIM-175); created on first use. See `src/share.ts`. */
+  identity?: Identity;
+  /** Public keys of people this vault shares with; see `src/share.ts`. */
+  contacts?: Contact[];
 };
+
+/** X25519 (sealing) and Ed25519 (signing) keys, base64url raw (JWK `d` / `x`). */
+export type Identity = {
+  x25519: { d: string; x: string };
+  ed25519: { d: string; x: string };
+};
+
+/** A trusted public key pair, base64url raw. */
+export type Contact = { name: string; x25519: string; ed25519: string };
 
 type EnvelopeBody = {
   kdf: "scrypt";

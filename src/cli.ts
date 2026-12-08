@@ -1,8 +1,8 @@
 import { parseArgs } from "node:util";
 
 export const USAGE =
-  "Usage: wardrune | wardrune backup [path] | wardrune restore [--force] <path> | wardrune import <path> | wardrune export [--force] <path> | wardrune kit | wardrune browser install|uninstall | wardrune mcp | wardrune agent-log --export <path> [--format json|csv] [--force] | wardrune leak-scan [dir...]\n" +
-  "import, export, agent-log and leak-scan ask for the master password without echo; for scripts they read one line from stdin. Never put it on a command line (shell history).\n";
+  "Usage: wardrune | wardrune backup [path] | wardrune restore [--force] <path> | wardrune import <path> | wardrune export [--force] <path> | wardrune kit | wardrune browser install|uninstall | wardrune mcp | wardrune agent-log --export <path> [--format json|csv] [--force] | wardrune leak-scan [dir...] | wardrune key | wardrune trust <name> <key> | wardrune share --to <name> (--entry <name> | --tag <tag>) [--expires <days>] [--force] <out.wrs>\n" +
+  "import (including share.wrs bundles), export, agent-log, leak-scan, key, trust and share ask for the master password without echo; for scripts they read one line from stdin. Never put it on a command line (shell history).\n";
 
 export type Command =
   | { kind: "tui" }
@@ -14,7 +14,18 @@ export type Command =
   | { kind: "browser"; action: "install" | "uninstall" }
   | { kind: "mcp" }
   | { kind: "agent-log"; dest: string; format: "json" | "csv"; force: boolean }
-  | { kind: "leak-scan"; dirs: string[] };
+  | { kind: "leak-scan"; dirs: string[] }
+  | { kind: "key" }
+  | { kind: "trust"; name: string; key: string }
+  | {
+      kind: "share";
+      dest: string;
+      to: string;
+      entry?: string;
+      tag?: string;
+      expiresDays?: number;
+      force: boolean;
+    };
 
 function parse(argv: string[]) {
   return parseArgs({
@@ -25,6 +36,10 @@ function parse(argv: string[]) {
       force: { type: "boolean" },
       export: { type: "string" },
       format: { type: "string" },
+      to: { type: "string" },
+      entry: { type: "string" },
+      tag: { type: "string" },
+      expires: { type: "string" },
     },
   });
 }
@@ -48,6 +63,32 @@ export function parseCommand(argv: string[]): Command | null {
       : null;
   }
   if (logDest !== undefined || values.format !== undefined) return null;
+  const { to, entry, tag, expires } = values;
+  if (command === "share") {
+    const days = expires === undefined ? undefined : Number(expires);
+    const valid =
+      rest.length === 1 &&
+      to &&
+      (entry === undefined) !== (tag === undefined) &&
+      (days === undefined || (days > 0 && days <= 3650));
+    return valid
+      ? {
+          kind: "share",
+          dest: rest[0],
+          to,
+          ...(entry !== undefined ? { entry } : { tag }),
+          ...(days !== undefined ? { expiresDays: days } : {}),
+          force,
+        }
+      : null;
+  }
+  if ([to, entry, tag, expires].some((value) => value !== undefined)) return null;
+  if (command === "key") {
+    return !force && rest.length === 0 ? { kind: "key" } : null;
+  }
+  if (command === "trust") {
+    return !force && rest.length === 2 ? { kind: "trust", name: rest[0], key: rest[1] } : null;
+  }
 
   if (command === undefined) {
     return force ? null : { kind: "tui" };

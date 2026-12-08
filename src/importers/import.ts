@@ -37,6 +37,8 @@ export type ImportPreview = {
   total: number;
   skipped: ImportIssue[];
   duplicates: number[];
+  /** Share bundles only: the verified sender, `name (fingerprint)`. */
+  from?: string;
 };
 
 /** CSV records (header is row 1); quoted commas, escaped quotes and newlines are preserved. */
@@ -529,6 +531,7 @@ export function previewImport(parsed: ParsedImport, existing: VaultEntry[]): Imp
 
 export function importSummary(preview: ImportPreview): string[] {
   return [
+    ...(preview.from ? [`Signed by ${preview.from}.`] : []),
     `Add ${preview.total} entries: ${preview.counts.password} passwords, ${preview.counts.apiKey} API keys, ${preview.counts.note} notes, ${preview.counts.bookmark} bookmarks.`,
     `Skip ${preview.skipped.length} rows. Possible duplicates: ${preview.duplicates.length} (will also be added).`,
     ...preview.skipped.map(({ row, reason }) => `Row ${row}: skipped — ${reason}`),

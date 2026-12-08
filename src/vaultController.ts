@@ -2,6 +2,7 @@ import {
   type ImportPreview,
   ImportWriteError,
   type ParsedImport,
+  ImportReadError,
   readImport,
   previewImport,
 } from "./importers/import.js";
@@ -16,8 +17,21 @@ import {
 } from "./agentBroker.js";
 import { type AgentUse, AgentGate } from "./agentGate.js";
 import { FillBroker } from "./fillSocket.js";
+import { readFile } from "node:fs/promises";
 import { lockSession } from "./session.js";
-import type { AgentLogItem, EntryFields, VaultEntry, VaultSession } from "./types.js";
+import {
+  ContactExistsError,
+  ContactNameError,
+  ContactNotFoundError,
+  fingerprint,
+  newIdentity,
+  openShare,
+  parsePublicKey,
+  publicKeyText,
+  publicKeys,
+  sealShare,
+} from "./share.js";
+import type { AgentLogItem, EntryFields, Identity, VaultEntry, VaultSession } from "./types.js";
 import {
   EntryNotFoundError,
   AttachmentNotFoundError,
@@ -42,6 +56,7 @@ import {
   setEntryPinned,
   updateEntry,
   writeAttachment,
+  writeOutsideVault,
   AGENT_LOG_LIMIT,
 } from "./vault.js";
 
@@ -333,11 +348,16 @@ export class VaultController {
     const context = this.#context;
     return this.#enqueue(async () => {
       if (context !== this.#context) throw new SessionLockedError();
-      this.#require(context);
-      const parsed = await readImport(srcPath);
+      const share = /\.wrs$/i.test(srcPath)
+        ? await readShare(srcPath, this.#require(context))
+        : undefined;
+      const parsed = share?.parsed ?? (await readImport(srcPath));
       if (context !== this.#context) throw new SessionLockedError();
       const session = this.#require(context);
-      const preview = previewImport(parsed, session.payload.entries);
+      const preview: ImportPreview = {
+        ...previewImport(parsed, session.payload.entries),
+        ...(share ? { from: share.from } : {}),
+      };
       this.#imports.set(preview, { parsed, context, session });
       return preview;
     });
@@ -369,6 +389,70 @@ export class VaultController {
       await this.#autoBackup(next);
       this.#update(plan.context, next);
     });
+  }
+
+  /** This vault's public key line and fingerprint; makes the identity on first use. */
+  shareKey(): Promise<{ key: string; fingerprint: string }> {
+    const context = this.#context;
+    return this.#enqueue(async () => {
+      const keys = publicKeys(await this.#identity(context));
+      return { key: publicKeyText(keys), fingerprint: fingerprint(keys) };
+    });
+  }
+
+  /** Remember someone's public key under `name`. Returns its fingerprint to compare out of band. */
+  async trust(name: string, keyText: string): Promise<string> {
+    const keys = parsePublicKey(keyText);
+    const label = name.trim();
+    if (!label) throw new ContactNameError();
+    await this.#commit((session) => {
+      const contacts = session.payload.contacts ?? [];
+      if (contacts.some((c) => c.name === label)) throw new ContactExistsError(label);
+      return {
+        ...session,
+        payload: { ...session.payload, contacts: [...contacts, { name: label, ...keys }] },
+      };
+    });
+    return fingerprint(keys);
+  }
+
+  /** Seal entries named `entry`, or tagged `tag`, to contact `to` and write a `.wrs` file. */
+  share(options: {
+    entry?: string;
+    tag?: string;
+    to: string;
+    dest: string;
+    expiresAt?: Date;
+    force?: boolean;
+  }): Promise<{ count: number; dest: string; dropped: number }> {
+    const context = this.#context;
+    return this.#enqueue(async () => {
+      const session = this.#require(context);
+      const contact = session.payload.contacts?.find((c) => c.name === options.to);
+      if (!contact) throw new ContactNotFoundError(options.to);
+      const entries = session.payload.entries.filter((e) =>
+        options.tag !== undefined
+          ? e.tags?.includes(options.tag.toLowerCase())
+          : e.name === options.entry,
+      );
+      if (!entries.length) throw new EntryNotFoundError();
+      const identity = await this.#identity(context);
+      const text = sealShare(identity, contact, entries, options.expiresAt);
+      const dest = await writeOutsideVault(options.dest, text, options.force);
+      const dropped = entries.filter((e) => e.attachments?.length).length;
+      return { count: entries.length, dest, dropped };
+    });
+  }
+
+  /** Inside the write queue: the stored identity, or a new one saved now. */
+  async #identity(context: SessionContext): Promise<Identity> {
+    const session = this.#require(context);
+    if (session.payload.identity) return session.payload.identity;
+    const identity = newIdentity();
+    const next = { ...session, payload: { ...session.payload, identity } };
+    await this.#save(next);
+    this.#update(context, next);
+    return identity;
   }
 
   update(id: string, fields: EntryFields): Promise<void> {
@@ -572,4 +656,22 @@ export class VaultController {
       listener();
     }
   }
+}
+
+async function readShare(
+  srcPath: string,
+  session: VaultSession,
+): Promise<{ parsed: ParsedImport; from: string }> {
+  let raw: string;
+  try {
+    raw = await readFile(srcPath, "utf8");
+  } catch {
+    throw new ImportReadError();
+  }
+  const { identity, contacts = [] } = session.payload;
+  const { from, entries } = openShare(raw, identity, contacts);
+  return {
+    parsed: { items: entries.map((fields, i) => ({ row: i + 1, fields })), skipped: [] },
+    from: `${from.name} (${fingerprint(from)})`,
+  };
 }
