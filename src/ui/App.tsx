@@ -188,7 +188,7 @@ export function App({ controller }: { controller?: VaultController }) {
         onCancel={cancel}
         onOpen={async (passphrase) => {
           await vault.openSecret(passphrase);
-          // Offer a private sequence while the vault still opens with the public default.
+          // Offer a private sequence until one is recorded or the offer is skipped.
           setRoute((current) =>
             current !== route
               ? current
@@ -222,7 +222,9 @@ export function App({ controller }: { controller?: VaultController }) {
       <SequenceSetup
         offer={route.offer}
         onSave={(keys) => vault.setSecretSequence(keys)}
-        onDone={cancel}
+        // Leaving the offer without saving remembers the skip; "Key sequence" in the menu still changes it.
+        // ponytail: a failed save just offers again next time.
+        onDone={route.offer ? () => void vault.skipSequenceOffer().then(cancel, cancel) : cancel}
       />
     );
   }

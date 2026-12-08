@@ -6,7 +6,8 @@
  *
  * The sequence defaults to ↑ ↑ ↓ ↓ ← → ← → b a. Inside the inner vault the user
  * can record their own (`VaultPayload.sequence`, offered while still on the
- * default, which is public in the source). Typing the inner passphrase into the
+ * default, which is public in the source; skipping the offer stores the default
+ * so it is not offered again). Typing the inner passphrase into the
  * "current" field of Change master password also opens it, so a forgotten
  * sequence never locks anyone out.
  *
@@ -54,10 +55,11 @@ export function sequenceProblem(keys: readonly string[]): string | null {
   return null;
 }
 
-/** `keys` when they form a valid sequence, otherwise undefined. */
+/** `keys` when they form a valid sequence (or the stored default), otherwise undefined. */
 export function parseSequence(raw: unknown): string[] | undefined {
   if (!Array.isArray(raw) || !raw.every((key) => typeof key === "string")) return undefined;
-  return sequenceProblem(raw) === null ? [...raw] : undefined;
+  const isDefault = raw.join(" ") === DEFAULT_SEQUENCE.join(" ");
+  return isDefault || sequenceProblem(raw) === null ? [...raw] : undefined;
 }
 
 /** ↑ ↑ ↓ ↓ … for showing a sequence back. */

@@ -73,7 +73,7 @@ describe("secret sequence", () => {
 
   it("parses only valid stored sequences", () => {
     expect(parseSequence([...KEYS.slice(0, 8), "z"])).toEqual([...KEYS.slice(0, 8), "z"]);
-    expect(parseSequence(KEYS)).toBeUndefined();
+    expect(parseSequence(KEYS)).toEqual(KEYS);
     expect(parseSequence(["up"])).toBeUndefined();
     expect(parseSequence("up up")).toBeUndefined();
     expect(parseSequence([1, 2])).toBeUndefined();

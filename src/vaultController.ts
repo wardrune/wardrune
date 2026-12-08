@@ -143,7 +143,7 @@ export class VaultController {
     return this.#context.session?.payload.sequence ?? DEFAULT_SEQUENCE;
   }
 
-  /** True while the inner vault still opens with the built-in (public) sequence. */
+  /** True until a sequence is recorded or the offer to record one is skipped. */
   usesDefaultSequence(): boolean {
     return this.#context.session?.payload.sequence === undefined;
   }
@@ -156,6 +156,16 @@ export class VaultController {
     return this.#commit((session) => ({
       ...session,
       payload: { ...session.payload, sequence: [...keys] },
+    }));
+  }
+
+  /** Keep the built-in sequence and stop offering a private one; only from inside the inner vault. */
+  skipSequenceOffer(): Promise<void> {
+    if (!this.#context.secret) return Promise.reject(new SessionLockedError());
+    if (!this.usesDefaultSequence()) return Promise.resolve();
+    return this.#commit((session) => ({
+      ...session,
+      payload: { ...session.payload, sequence: [...DEFAULT_SEQUENCE] },
     }));
   }
 

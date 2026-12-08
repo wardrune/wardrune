@@ -90,6 +90,7 @@ it("opens the inner vault only after the full key sequence", async () => {
     await press(["\u001B"]);
     await vi.waitFor(() => expect(app.lastFrame()).toContain("No entries yet"));
     expect(app.lastFrame()).not.toContain("visible");
+    await vi.waitFor(() => expect(vault.usesDefaultSequence()).toBe(false));
   } finally {
     view?.unmount();
     vi.unstubAllEnvs();

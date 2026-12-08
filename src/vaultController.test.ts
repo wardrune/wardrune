@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseWardruneExport } from "./importers/wardrune.js";
+import { DEFAULT_SEQUENCE } from "./secretSequence.js";
 import type { EntryFields } from "./types.js";
 import * as vaultIO from "./vault.js";
 import { ExportExistsError, InvalidMasterPasswordError, backupVault, loadVault } from "./vault.js";
@@ -129,6 +130,17 @@ describe("VaultController", () => {
     const dest = path.join(home, "export.json");
     await vault.exportEntries("master2", dest);
     expect(await readFile(dest, "utf8")).not.toContain("sequence");
+  });
+
+  it("remembers a skipped sequence offer", async () => {
+    await vault.create("master");
+    await expect(vault.skipSequenceOffer()).rejects.toBeInstanceOf(SessionLockedError);
+    await vault.openSecret("inner");
+    await vault.skipSequenceOffer();
+    vault.lock();
+    await vault.unlock("master");
+    expect(vault.usesDefaultSequence()).toBe(false);
+    expect(vault.secretSequence()).toEqual(DEFAULT_SEQUENCE);
   });
 
   it("opens an existing inner vault by passphrase alone, never creating one", async () => {
