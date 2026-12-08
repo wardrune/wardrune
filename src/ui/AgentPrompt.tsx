@@ -41,6 +41,14 @@ export function AgentPrompt({ prompt, onLock }: { prompt: Prompt; onLock: () => 
         {prompt.path}
         {prompt.query}
       </Text>
+      <Text dimColor>
+        {prompt.relay
+          ? `From wardrune mcp relay ${prompt.relay} (printed when it started)`
+          : "From an unidentified client"}
+      </Text>
+      {prompt.leaseHolder ? (
+        <Text color={theme.success}>Same relay as a lease you granted earlier.</Text>
+      ) : null}
       <Box marginTop={1} flexDirection="column">
         {LEASE_CHOICES.map((choice, i) => (
           <Text key={choice.label} inverse={i === index}>

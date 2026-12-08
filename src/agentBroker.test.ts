@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
+import type { AgentUse } from "./agentGate.js";
 import {
   type CurlRunner,
   listCredentials,
   parseAgentRequest,
   redact,
+  relayFingerprint,
   requestWithCredential,
 } from "./agentBroker.js";
 import type { VaultEntry } from "./types.js";
@@ -178,6 +180,22 @@ describe("requestWithCredential", () => {
     expect(reply).toEqual({ ok: false, error: "Wardrune locked during the request" });
   });
 
+  it("shows the approver the relay's fingerprint, never its id (TIM-167)", async () => {
+    const relay = "r".repeat(22);
+    const seen: AgentUse[] = [];
+    const approve = async (use: AgentUse) => {
+      seen.push(use);
+      return { ok: true as const, via: "prompt" as const };
+    };
+    await requestWithCredential(entries, { ...get("https://api.github.com/"), relay }, echoCurl(), {
+      approve,
+    });
+    await requestWithCredential(entries, get("https://api.github.com/"), echoCurl(), { approve });
+    expect(seen[0].relay).toBe(relayFingerprint(relay));
+    expect(JSON.stringify(seen[0])).not.toContain(relay);
+    expect(seen[1]).not.toHaveProperty("relay");
+  });
+
   it("hands back the lease token from the approval, also when curl fails", async () => {
     const token = "t".repeat(43);
     const approve = async () => ({ ok: true as const, via: "prompt" as const, client: token });
@@ -210,6 +228,13 @@ describe("requestWithCredential", () => {
 });
 
 describe("parseAgentRequest", () => {
+  it("fingerprints a relay id as three groups of four hex digits, the same every time", () => {
+    const relay = "r".repeat(22);
+    expect(relayFingerprint(relay)).toMatch(/^[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}$/);
+    expect(relayFingerprint(relay)).toBe(relayFingerprint(relay));
+    expect(relayFingerprint("s".repeat(22))).not.toBe(relayFingerprint(relay));
+  });
+
   it("accepts list and use shapes only", () => {
     expect(parseAgentRequest('{"v":1,"type":"agent-list"}')).toEqual({
       v: 1,
@@ -237,6 +262,8 @@ describe("parseAgentRequest", () => {
       '{"v":2,"type":"agent-list"}',
       '{"v":1,"type":"agent-list","x":1}',
       '{"v":1,"type":"agent-use","credential":"g","method":"GET","url":"u","headers":{"a":1}}',
+      // A relay id that isn't the shape `wardrune mcp` sends (TIM-167).
+      JSON.stringify({ v: 1, type: "agent-use", ...get("https://api.github.com/"), relay: "x" }),
       // A lease token that isn't a string, or isn't the shape the TUI issues (TIM-165).
       JSON.stringify({
         v: 1,

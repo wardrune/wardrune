@@ -63,6 +63,21 @@ describe("AgentGate", () => {
     expect(g.getPending()).toMatchObject(use);
   });
 
+  it("tells the prompt whether the request comes from a relay holding a lease (TIM-167)", async () => {
+    const { g } = gate();
+    void g.approve(use);
+    expect(g.getPending()?.leaseHolder).toBe(false);
+    g.getPending()?.answer(0);
+    const token = await lease(g);
+    // A different method under the same token asks, and says it's the lease holder.
+    void g.approve({ ...use, method: "DELETE" }, token);
+    expect(g.getPending()?.leaseHolder).toBe(true);
+    g.getPending()?.answer(0);
+    // A token this TUI never issued isn't trusted.
+    void g.approve({ ...use, method: "DELETE" }, "a".repeat(43));
+    expect(g.getPending()?.leaseHolder).toBe(false);
+  });
+
   it("a lease covers only the token it issued, never one the client picked (TIM-165)", async () => {
     const { g } = gate();
     const token = await lease(g);

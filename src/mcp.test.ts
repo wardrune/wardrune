@@ -4,9 +4,9 @@ import path from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FillBroker, askTui, startFillServer } from "./fillSocket.js";
-import { handleMessage, runMcpServer } from "./mcp.js";
+import { handleMessage, RELAY_FINGERPRINT, runMcpServer } from "./mcp.js";
 import type { VaultEntry } from "./types.js";
-import { requestWithCredential } from "./agentBroker.js";
+import { relayFingerprint, requestWithCredential } from "./agentBroker.js";
 
 const TOKEN = "ghp_SECRETvalue1234567890";
 const entries: VaultEntry[] = [
@@ -108,6 +108,26 @@ describe("mcp", () => {
       body: "x".repeat(8 * 1024),
     })) as { result: { isError: boolean } };
     expect(reply.result.isError).toBe(false);
+  });
+
+  it("sends the same relay id on every call, matching the fingerprint it prints (TIM-167)", async () => {
+    const sent: Record<string, unknown>[] = [];
+    const ask = async (body: unknown) => {
+      sent.push(body as Record<string, unknown>);
+      return { ok: true, status: 200, output: "fine" };
+    };
+    const args = { credential: "github", method: "GET", url: "https://api.github.com/user" };
+    const message = {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "use_credential", arguments: args },
+    };
+    await handleMessage(message, ask);
+    await handleMessage(message, ask);
+    expect(sent[0].relay).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    expect(sent[1].relay).toBe(sent[0].relay);
+    expect(relayFingerprint(sent[0].relay as string)).toBe(RELAY_FINGERPRINT);
   });
 
   it("keeps the lease token the TUI issues, sends it back, and never shows it", async () => {

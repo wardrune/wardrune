@@ -119,7 +119,7 @@ export function App({ controller }: { controller?: VaultController }) {
   const prompt = fillPrompt ? (
     <FillPrompt key={fillPrompt.origin} prompt={fillPrompt} onLock={lock} />
   ) : agentPrompt ? (
-    <AgentPrompt key={agentPrompt.name} prompt={agentPrompt} onLock={lock} />
+    <AgentPrompt key={agentPrompt.id} prompt={agentPrompt} onLock={lock} />
   ) : null;
   return (
     <>

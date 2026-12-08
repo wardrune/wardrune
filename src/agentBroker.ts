@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import type { AgentUse, Approval } from "./agentGate.js";
 import { originKey } from "./fillMatch.js";
 import type { VaultEntry } from "./types.js";
@@ -18,6 +19,18 @@ const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]);
 const HEADER_NAME = /^[A-Za-z0-9-]{1,64}$/;
 /** Shape of a lease token the TUI issues (base64url of 32 random bytes). */
 const CLIENT_TOKEN = /^[A-Za-z0-9_-]{43}$/;
+/** Shape of a relay id (base64url of 16 random bytes). */
+const RELAY_ID = /^[A-Za-z0-9_-]{22}$/;
+
+/**
+ * What the prompt and `wardrune mcp` show for a relay id (TIM-167): 48 bits of
+ * its SHA-256 as `xxxx-xxxx-xxxx`. A same-user program could grind an id to
+ * match a fingerprint it has seen, so it is a hint; `leaseHolder` is the proof.
+ */
+export function relayFingerprint(relay: string): string {
+  const hex = createHash("sha256").update(relay).digest("hex").slice(0, 12);
+  return hex.match(/.{4}/g)?.join("-") ?? hex;
+}
 /** Headers that can route a request to another site behind a shared CDN or proxy. */
 const ROUTING_HEADERS = new Set([
   "host",
@@ -65,6 +78,8 @@ export function listCredentials(entries: readonly VaultEntry[]): CredentialInfo[
 export type UseRequest = {
   /** Lease token from an earlier approval's reply (TIM-165); absent until one is granted. Never logged. */
   client?: string;
+  /** The relay's random per-process id; its fingerprint is shown in the prompt (TIM-167). Never logged. */
+  relay?: string;
   credential: string;
   method: string;
   url: string;
@@ -89,6 +104,7 @@ export function parseAgentRequest(text: string): AgentRequest | null {
     v,
     type,
     client,
+    relay,
     credential,
     method,
     url,
@@ -105,6 +121,7 @@ export function parseAgentRequest(text: string): AgentRequest | null {
     Object.values(headers).every((value) => typeof value === "string");
   if (
     (client !== undefined && (typeof client !== "string" || !CLIENT_TOKEN.test(client))) ||
+    (relay !== undefined && (typeof relay !== "string" || !RELAY_ID.test(relay))) ||
     typeof credential !== "string" ||
     typeof method !== "string" ||
     typeof url !== "string" ||
@@ -117,6 +134,7 @@ export function parseAgentRequest(text: string): AgentRequest | null {
     v,
     type,
     ...(client === undefined ? {} : { client }),
+    ...(relay === undefined ? {} : { relay }),
     credential,
     method,
     url,
@@ -213,6 +231,7 @@ export async function requestWithCredential(
       method,
       path: url.pathname,
       query: url.search,
+      ...(request.relay === undefined ? {} : { relay: relayFingerprint(request.relay) }),
     });
     if (!approval.ok) return { ok: false, error: approval.error };
     issued = approval.client;

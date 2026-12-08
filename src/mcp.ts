@@ -1,5 +1,6 @@
+import { randomBytes } from "node:crypto";
 import { createInterface } from "node:readline";
-import { MAX_AGENT_REQUEST_BYTES, parseAgentRequest } from "./agentBroker.js";
+import { MAX_AGENT_REQUEST_BYTES, parseAgentRequest, relayFingerprint } from "./agentBroker.js";
 import { askTui } from "./fillSocket.js";
 
 /**
@@ -16,6 +17,13 @@ const PROTOCOL_VERSION = "2025-06-18";
  * In memory only; never in argv, env, a file or tool output.
  */
 let leaseToken: string | undefined;
+/**
+ * This relay's random id (TIM-167). The TUI prompt shows its fingerprint, and
+ * `wardrune mcp` prints the same one on start, so the user can match the two.
+ * Not a secret and not proof of identity; the lease token is.
+ */
+const RELAY = randomBytes(16).toString("base64url");
+export const RELAY_FINGERPRINT = relayFingerprint(RELAY);
 
 const TOOLS = [
   {
@@ -82,6 +90,7 @@ async function callTool(params: unknown, ask: Ask) {
       v: 1,
       type: "agent-use",
       ...(leaseToken === undefined ? {} : { client: leaseToken }),
+      relay: RELAY,
       credential,
       method,
       url,

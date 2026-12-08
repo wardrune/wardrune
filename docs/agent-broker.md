@@ -28,12 +28,14 @@ It's experimental and off by default. Every request needs your approval in the t
 
 ## Approval and leases
 
-The first `use_credential` call for a credential covers the TUI with **Agent request**: the credential, method, origin, path and query. The screen underneath stays open, so a half-typed form survives. Pick how long to allow it with ↑↓ and press `y`:
+The first `use_credential` call for a credential covers the TUI with **Agent request**: the credential, method, origin, path and query, and which relay is asking. The screen underneath stays open, so a half-typed form survives. Pick how long to allow it with ↑↓ and press `y`:
 
 - **This request only**
 - **15 minutes** or **1 hour**: later calls from the same `wardrune mcp` process with the same entry, origin and method run without asking until the lease ends. A GET lease doesn't cover DELETE, and replacing the entry asks again.
 
 A lease belongs to the `wardrune mcp` process that asked. When you grant one, the TUI gives that process a random token, which it keeps in memory and sends with later requests; a lease covers only that token. Another program, or another agent session with its own `wardrune mcp`, is asked again. The TUI makes the token, so a program pretending to be the TUI's socket before it starts learns nothing it can use, and the TUI stops answering if its socket file is renamed or replaced while it runs.
+
+**Which relay is asking.** `wardrune mcp` prints `wardrune mcp: relay xxxx-xxxx-xxxx` to stderr when it starts, and the prompt shows the same fingerprint. Where that line appears depends on the agent: usually its MCP server log or debug output. If you can see it, check they match before granting a lease. The fingerprint is a hint, not proof: a program running as you that has seen it could make another relay id with the same fingerprint. When the prompt also says **Same relay as a lease you granted earlier**, the request carries the lease token Wardrune issued, which can't be faked that way.
 
 `n` or Esc denies. After a deny or a 30 s timeout, further requests are refused without asking for 10 s, so a retrying agent can't keep the prompt up. Keys pressed in the first second don't approve, so a keystroke meant for another screen can't. Leases live in memory only: lock, idle lock or quitting ends them all.
 
@@ -61,6 +63,6 @@ The full threat model, with attackers, mitigations and residual risks, is in [ag
 
 ## Known gaps (the rest of TIM-152)
 
-- **A lease trusts the process that holds it.** Leases are bound to one `wardrune mcp` process, not to the agent behind it. Malware running as you that can read that process's memory could take its token, but such malware can also read your terminal. The prompt doesn't show which process is asking, so approve a lease only when you just asked your agent to do something.
+- **A lease trusts the process that holds it.** Leases are bound to one `wardrune mcp` process, not to the agent behind it. Malware running as you that can read that process's memory could take its token, but such malware can also read your terminal. The relay fingerprint in the prompt helps you tell agents apart, but another program could copy it, so grant a lease only when you just asked your agent to do something.
 - **Redaction is exact-match.** A server that echoes the token base64-encoded, URL-encoded or split up would get past it. An attacker would need control of the allowed origin to do that.
 - **A response can still act on your behalf.** The agent can do anything the token allows on the allowed origin, such as delete a repo with a GitHub token. Scope tokens narrowly.

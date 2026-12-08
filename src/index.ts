@@ -15,7 +15,7 @@ import {
   installBrowserFill,
   uninstallBrowserFill,
 } from "./nativeHost.js";
-import { runMcpServer } from "./mcp.js";
+import { RELAY_FINGERPRINT, runMcpServer } from "./mcp.js";
 import { App } from "./ui/App.js";
 import { disableMouseTracking, installMouseStdin } from "./ui/mouse.js";
 import { VaultController } from "./vaultController.js";
@@ -70,6 +70,8 @@ async function runCommand(cmd: Exclude<Command, { kind: "tui" }>): Promise<void>
 
   if (cmd.kind === "mcp") {
     // No key, no vault, no instance lock: relays to the running TUI.
+    // stderr, not stdout: stdout is the MCP channel. Matches the fingerprint in the TUI's Agent request prompt.
+    process.stderr.write(`wardrune mcp: relay ${RELAY_FINGERPRINT}\n`);
     await runMcpServer();
     return;
   }

@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-/** What an agent asks to do; shown in the TUI prompt. The audit log keeps all but `entryId` and `query`. */
+/** What an agent asks to do; shown in the TUI prompt. The audit log keeps only name, origin, method and path. */
 export type AgentUse = {
   entryId: string;
   name: string;
@@ -9,10 +9,19 @@ export type AgentUse = {
   path: string;
   /** `?...` or empty; shown, never logged. */
   query: string;
+  /** Fingerprint of the asking relay's id (TIM-167), if it sent one. A hint, not proof: shown, never logged. */
+  relay?: string;
 };
 
 /** A `use_credential` call waiting for the user's answer in the terminal. */
 export type AgentPrompt = AgentUse & {
+  /** New for every prompt, so the UI remounts (re-arming its 1 s guard) even for the same credential. */
+  id: number;
+  /**
+   * True when the request carries a lease token this TUI issued (TIM-167):
+   * the same relay you granted a lease to earlier. Unlike `relay`, it can't be faked.
+   */
+  leaseHolder: boolean;
   /** Lease length in ms (0 = this request only), or null to deny. */
   answer: (leaseMs: number | null) => void;
 };
@@ -46,6 +55,7 @@ export class AgentGate {
   readonly #leases = new Map<string, number>();
   /** Lease tokens this TUI issued; a client can't pick its own. */
   readonly #issued = new Set<string>();
+  #promptCount = 0;
   readonly #listeners = new Set<() => void>();
   readonly #timeoutMs: number;
   readonly #now: () => number;
@@ -101,6 +111,8 @@ export class AgentGate {
       };
       const prompt: AgentPrompt = {
         ...use,
+        id: ++this.#promptCount,
+        leaseHolder: token !== undefined,
         answer: (leaseMs) => {
           if (leaseMs === null) {
             finish({ ok: false, error: "Denied in Wardrune", refused: "denied" }, true);
