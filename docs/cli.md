@@ -15,6 +15,7 @@ wardrune kit                     # print an emergency kit (no secrets)
 wardrune browser install         # let the browser extension fill logins
 wardrune browser uninstall       # remove the browser fill host
 wardrune mcp                     # Agent Broker MCP relay
+wardrune agent import <.env>     # turn .env keys into Agent Broker credentials
 wardrune leak-scan [dir...]      # find vault secrets in agent transcripts and folders
 wardrune agent-log --export <path> [--format json|csv] [--force]
 ```
@@ -26,10 +27,11 @@ wardrune agent-log --export <path> [--format json|csv] [--force]
 | `kit` | [Emergency kit](backup.md#emergency-kit) |
 | `browser` | [Browser fill](browser-fill.md) |
 | `mcp`, `agent-log` | [Agent Broker](agent-broker.md) |
+| `agent import` | [Import a .env file](agent-broker.md#import-a-env-file) |
 | `leak-scan` | [Leak scan](agent-broker.md#leak-scan) |
 
 ## Passwords on stdin
 
-`import`, `export`, `agent-log` and `leak-scan` prompt for the master password without echo. Scripts can pipe it as one line on stdin. Don't pass it with `echo` on a command line, where it lands in shell history.
+`import`, `export`, `agent-log` and `leak-scan` prompt for the master password without echo. Scripts can pipe it as one line on stdin. Don't pass it with `echo` on a command line, where it lands in shell history. `agent import` needs an interactive terminal, since it asks for each key's origin.
 
 `--force` replaces a file that already exists. Without it, Wardrune refuses to overwrite.

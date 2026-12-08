@@ -1,6 +1,13 @@
 #!/usr/bin/env node
 import { createInterface } from "node:readline/promises";
-import { importSummary } from "./importers/import.js";
+import {
+  ImportReadError,
+  agentOrigin,
+  dotenvImport,
+  dotenvKeys,
+  importSummary,
+} from "./importers/import.js";
+import { readFile } from "node:fs/promises";
 import { createElement } from "react";
 import { render } from "ink";
 import { type Command, USAGE, parseCommand } from "./cli.js";
@@ -11,6 +18,7 @@ import { acquireInstanceLock } from "./instanceLock.js";
 import { defaultTranscriptDirs, scanForLeaks } from "./leakScan.js";
 import { extensionDir, installBrowserFill, uninstallBrowserFill } from "./nativeHost.js";
 import { RELAY_FINGERPRINT, runMcpServer } from "./mcp.js";
+import { MIN_SECRET_LENGTH } from "./agentBroker.js";
 import { App } from "./ui/App.js";
 import { disableMouseTracking, installMouseStdin } from "./ui/mouse.js";
 import { VaultController } from "./vaultController.js";
@@ -87,6 +95,11 @@ async function runCommand(cmd: Exclude<Command, { kind: "tui" }>): Promise<void>
 
   if (cmd.kind === "import") {
     await runImport(cmd.src);
+    return;
+  }
+
+  if (cmd.kind === "agent-import") {
+    await runAgentImport(cmd.src);
     return;
   }
 
@@ -169,6 +182,71 @@ async function runImport(src: string): Promise<void> {
     }
     await vault.importEntries(preview);
     process.stdout.write(`Imported ${preview.total} entries.\n`);
+  } finally {
+    vault.lock();
+    release();
+  }
+}
+
+/** `.env` keys to `agent` API keys (TIM-180). Reads the file, never changes it, never prints a value. */
+async function runAgentImport(src: string): Promise<void> {
+  if (!process.stdin.isTTY)
+    throw new Error("Agent import requires an interactive terminal to ask each key's origin.");
+  const keys = dotenvKeys(
+    await readFile(src, "utf8").catch(() => Promise.reject(new ImportReadError())),
+  );
+  if (!keys.length) throw new Error(`No keys found in ${src}`);
+  const release = acquireInstanceLock();
+  const vault = new VaultController();
+  try {
+    await vault.unlock(await readMasterPassword(), { keyfile: process.env.WARDRUNE_KEYFILE });
+    process.stdout.write(
+      `${keys.length} keys in ${src}. Give each the one https origin it may be sent to; blank skips it.\n`,
+    );
+    const prompt = createInterface({ input: process.stdin, output: process.stderr });
+    const origins = new Map<string, string>();
+    const taken = vault.agentCredentialNames();
+    let imported: { name: string; url: string }[];
+    try {
+      for (const { name, value } of keys) {
+        // Skipped in the preview with its reason.
+        if (value.length < MIN_SECRET_LENGTH || taken.has(name)) continue;
+        for (;;) {
+          const input = await prompt.question(`${name} (${value.length} characters) origin: `);
+          if (!input.trim()) break;
+          const origin = agentOrigin(input);
+          if (origin) {
+            origins.set(name, origin);
+            break;
+          }
+          process.stderr.write("Enter an https origin, e.g. https://api.github.com (no path).\n");
+        }
+      }
+      const parsed = dotenvImport(keys, (name) => origins.get(name), taken);
+      imported = parsed.items.map(({ fields }) => ({
+        name: fields.name,
+        url: fields.type === "apiKey" ? fields.url : "",
+      }));
+      const preview = await vault.previewImport(parsed);
+      process.stdout.write(`${importSummary(preview).join("\n")}\n`);
+      if (!preview.total) return;
+      const answer = await prompt.question("Add these entries? [y/N] ");
+      if (answer.trim().toLowerCase() !== "y") {
+        process.stdout.write("Import canceled.\n");
+        return;
+      }
+      await vault.importEntries(preview);
+    } finally {
+      prompt.close();
+    }
+    process.stdout.write(
+      `Imported ${imported.length} agent credentials. Use them in headers as:\n`,
+    );
+    for (const { name, url } of imported) process.stdout.write(`  {{${name}}}  ${url}\n`);
+    process.stdout.write(
+      `Register Wardrune with Claude Code (once):\n  claude mcp add wardrune -- wardrune mcp\n` +
+        `${src} was not changed. Delete it once your agent uses Wardrune, so agents can't read the keys from it.\n`,
+    );
   } finally {
     vault.lock();
     release();

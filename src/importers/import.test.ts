@@ -4,6 +4,9 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   ImportFormatError,
+  agentOrigin,
+  dotenvImport,
+  dotenvKeys,
   importSummary,
   parseImport,
   previewImport,
@@ -157,5 +160,87 @@ describe("import parsing and preview", () => {
     expect(preview.counts.password).toBe(3);
     expect(preview.total).toBe(3);
     expect(importSummary(preview).join("\n")).not.toMatch(/SOURCE_/);
+  });
+});
+
+describe(".env import (TIM-180)", () => {
+  const raw = [
+    "# tokens",
+    "export GITHUB_TOKEN=ghp_0123456789abcdef",
+    'OPENAI_KEY="sk-proj-abcdefghij" # comment',
+    "SHORT=abc",
+    "EMPTY=",
+    "UNUSED=long-enough-value",
+    "OPENAI_KEY=sk-proj-later-wins",
+  ].join("\n");
+
+  it("keeps file order and the line parseEnv keeps", () => {
+    expect(dotenvKeys(raw)).toEqual([
+      { row: 2, name: "GITHUB_TOKEN", value: "ghp_0123456789abcdef" },
+      { row: 4, name: "SHORT", value: "abc" },
+      { row: 5, name: "EMPTY", value: "" },
+      { row: 6, name: "UNUSED", value: "long-enough-value" },
+      { row: 7, name: "OPENAI_KEY", value: "sk-proj-later-wins" },
+    ]);
+  });
+
+  it("makes agent API keys only for keys given an origin, without values in the preview", () => {
+    const origins: Record<string, string> = {
+      GITHUB_TOKEN: "https://api.github.com",
+      OPENAI_KEY: "https://api.openai.com",
+      SHORT: "https://short.example",
+    };
+    const parsed = dotenvImport(dotenvKeys(raw), (name) => origins[name]);
+    expect(parsed.items.map((item) => item.fields)).toEqual([
+      {
+        type: "apiKey",
+        name: "GITHUB_TOKEN",
+        key: "ghp_0123456789abcdef",
+        url: "https://api.github.com",
+        tags: ["agent"],
+      },
+      {
+        type: "apiKey",
+        name: "OPENAI_KEY",
+        key: "sk-proj-later-wins",
+        url: "https://api.openai.com",
+        tags: ["agent"],
+      },
+    ]);
+    expect(parsed.skipped).toEqual([
+      { row: 4, reason: "Shorter than 8 characters" },
+      { row: 5, reason: "Empty value" },
+      { row: 6, reason: "No origin" },
+    ]);
+    const summary = importSummary(previewImport(parsed, [])).join("\n");
+    expect(summary).toContain("2 API keys");
+    expect(summary).not.toMatch(/ghp_|sk-proj/);
+  });
+
+  it("skips names an agent credential already has, so neither breaks", () => {
+    const parsed = dotenvImport(
+      dotenvKeys(raw),
+      () => "https://api.example.com",
+      new Set(["GITHUB_TOKEN"]),
+    );
+    expect(parsed.items.map((item) => item.fields.name)).toEqual(["UNUSED", "OPENAI_KEY"]);
+    expect(parsed.skipped).toContainEqual({
+      row: 2,
+      reason: "An agent credential with this name exists",
+    });
+  });
+
+  it("accepts only a bare https origin", () => {
+    expect(agentOrigin("api.github.com")).toBe("https://api.github.com");
+    expect(agentOrigin(" https://api.example.com:8443/ ")).toBe("https://api.example.com:8443");
+    for (const bad of [
+      "http://api.example.com",
+      "https://api.example.com/v1",
+      "https://u@api.example.com",
+      "https://a.example?x=1",
+      "ftp://x",
+      "",
+    ])
+      expect(agentOrigin(bad)).toBeNull();
   });
 });

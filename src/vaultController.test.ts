@@ -420,6 +420,21 @@ describe("VaultController", () => {
     ).rejects.toBeInstanceOf(SessionLockedError);
   });
 
+  it("previews and imports entries parsed elsewhere (.env)", async () => {
+    await vault.create("master");
+    const fields = {
+      type: "apiKey" as const,
+      name: "GITHUB_TOKEN",
+      key: "ghp_0123456789",
+      url: "https://api.github.com",
+      tags: ["agent"],
+    };
+    const preview = await vault.previewImport({ items: [{ row: 1, fields }], skipped: [] });
+    expect(preview.counts.apiKey).toBe(1);
+    await vault.importEntries(preview);
+    expect(entries()[0]).toMatchObject(fields);
+  });
+
   it("previews without saving, then appends with one write and fresh IDs", async () => {
     await vault.create("master");
     await vault.add(github);

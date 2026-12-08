@@ -126,6 +126,13 @@ export class VaultController {
   /** Per entry id: when its next out-of-limits request may be logged again (TIM-177). */
   readonly #blockedLogUntil = new Map<string, number>();
 
+  /** Names the broker already answers to; a second entry with one would break both (TIM-180). */
+  agentCredentialNames(): Set<string> {
+    return new Set(
+      listCredentials(this.#context.session?.payload.entries ?? []).map((c) => c.name),
+    );
+  }
+
   /** Agent Broker requests (TIM-157), against the main vault only, one at a time. */
   agentRequest = async (request: AgentRequest): Promise<unknown> => {
     const entries = this.#context.session?.payload.entries;
@@ -363,14 +370,16 @@ export class VaultController {
     return this.#commit((session) => addEntry(session, fields));
   }
 
-  previewImport(srcPath: string): Promise<ImportPreview> {
+  /** A file path, or entries already parsed (the `.env` import builds its own). */
+  previewImport(src: string | ParsedImport): Promise<ImportPreview> {
     const context = this.#context;
     return this.#enqueue(async () => {
       if (context !== this.#context) throw new SessionLockedError();
-      const share = /\.wrs$/i.test(srcPath)
-        ? await readShare(srcPath, this.#require(context))
-        : undefined;
-      const parsed = share?.parsed ?? (await readImport(srcPath));
+      const share =
+        typeof src === "string" && /\.wrs$/i.test(src)
+          ? await readShare(src, this.#require(context))
+          : undefined;
+      const parsed = typeof src === "string" ? (share?.parsed ?? (await readImport(src))) : src;
       if (context !== this.#context) throw new SessionLockedError();
       const session = this.#require(context);
       const preview: ImportPreview = {

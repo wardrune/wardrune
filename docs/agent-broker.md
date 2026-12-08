@@ -24,6 +24,18 @@ It's on whenever the TUI is unlocked, but sees only entries you tag `agent`. Eve
 
    Use `node /path/to/wardrune/dist/index.js mcp` if `wardrune` isn't on your PATH. Set `WARDRUNE_HOME` for the server if your vault isn't in `~/.wardrune`.
 
+## Import a .env file
+
+If your tokens live in a `.env` file, turn them into `agent` credentials in one go:
+
+```bash
+wardrune agent import .env
+```
+
+It asks for the master password, lists each key with its length (never its value), and asks for the one https origin that key may be sent to, such as `api.github.com` or `https://api.openai.com`. Leave it blank to skip the key. Origins only: no path, port is fine. Keys with an empty value or fewer than 8 characters are skipped, since the broker won't use them, and so are keys named like an `agent` credential you already have, since two credentials with one name both stop working. The usual import preview follows, then nothing is saved until you answer `y`.
+
+Each key becomes an **API key** entry named after the key, tagged `agent`, with that origin. Wardrune then prints the placeholder for each, e.g. `{{GITHUB_TOKEN}}`, and the `claude mcp add` line. The file is parsed with Node's own `.env` parser and is never changed or deleted. Delete it yourself once your agent uses Wardrune, since any agent that can read your project can read the file. Add method and path limits afterwards by editing the entry.
+
 ## Method and path limits
 
 An `agent` entry can also limit what it may be used for. Edit the entry and fill in:

@@ -1,5 +1,8 @@
 import { readFile } from "node:fs/promises";
+import { parseEnv } from "node:util";
 import { inflateRawSync } from "node:zlib";
+import { AGENT_TAG, MIN_SECRET_LENGTH } from "../agentBroker.js";
+import { originKey } from "../fillMatch.js";
 import type { EntryFields, EntryType, VaultEntry } from "../types.js";
 import { WARDRUNE_EXPORT_FORMAT, WARDRUNE_EXPORT_VERSION, normalizeEntry } from "../vault.js";
 import { isSiteKey } from "../sites.js";
@@ -537,4 +540,55 @@ export function importSummary(preview: ImportPreview): string[] {
     ...preview.skipped.map(({ row, reason }) => `Row ${row}: skipped — ${reason}`),
     ...preview.duplicates.map((row) => `Row ${row}: possible duplicate (same name and username)`),
   ];
+}
+
+/** One `.env` key; `row` is its last line, the one `parseEnv` keeps. */
+export type DotenvKey = { row: number; name: string; value: string };
+
+/** `.env` keys in file order (TIM-180). Parsed by Node's own `util.parseEnv`. */
+export function dotenvKeys(raw: string): DotenvKey[] {
+  const lines = raw.split(/\r?\n/);
+  const keys = Object.entries(parseEnv(raw)).map(([name, value = ""]) => {
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const line = new RegExp(`^\\s*(?:export\\s+)?${escaped}\\s*=`);
+    let row = lines.length;
+    while (row > 0 && !line.test(lines[row - 1])) row--;
+    return { row, name, value };
+  });
+  return keys.sort((a, b) => a.row - b.row); // parseEnv's own order isn't the file's
+}
+
+/** `agent`-tagged API keys for keys given an origin; the rest are skipped. */
+export function dotenvImport(
+  keys: DotenvKey[],
+  originFor: (name: string) => string | undefined,
+  taken: ReadonlySet<string> = new Set(),
+): ParsedImport {
+  const result: ParsedImport = { items: [], skipped: [] };
+  for (const { row, name, value } of keys) {
+    const url = originFor(name);
+    if (!value) result.skipped.push({ row, reason: "Empty value" });
+    else if (value.length < MIN_SECRET_LENGTH)
+      result.skipped.push({ row, reason: `Shorter than ${MIN_SECRET_LENGTH} characters` });
+    else if (taken.has(name))
+      result.skipped.push({ row, reason: "An agent credential with this name exists" });
+    else if (!url) result.skipped.push({ row, reason: "No origin" });
+    else
+      result.items.push({
+        row,
+        fields: { type: "apiKey", name, key: value, url, tags: [AGENT_TAG] },
+      });
+  }
+  return result;
+}
+
+/** An https origin from `api.example.com` or `https://api.example.com/`, else null. */
+export function agentOrigin(input: string): string | null {
+  const trimmed = input.trim();
+  const origin = originKey(trimmed);
+  if (!origin?.startsWith("https://")) return null;
+  const url = new URL(/^https:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
+  return url.pathname === "/" && !url.search && !url.hash && !url.username && !url.password
+    ? origin
+    : null;
 }

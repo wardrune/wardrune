@@ -1,12 +1,13 @@
 import { parseArgs } from "node:util";
 
 export const USAGE =
-  "Usage: wardrune | wardrune backup [path] | wardrune restore [--force] <path> | wardrune import <path> | wardrune export [--force] <path> | wardrune kit | wardrune browser install|uninstall | wardrune mcp | wardrune agent-log --export <path> [--format json|csv] [--force] | wardrune leak-scan [dir...] | wardrune key | wardrune trust <name> <key> | wardrune share --to <name> (--entry <name> | --tag <tag>) [--expires <days>] [--force] <out.wrs>\n" +
-  "import (including share.wrs bundles), export, agent-log, leak-scan, key, trust and share ask for the master password without echo; for scripts they read one line from stdin. Never put it on a command line (shell history).\n";
+  "Usage: wardrune | wardrune backup [path] | wardrune restore [--force] <path> | wardrune import <path> | wardrune agent import <.env> | wardrune export [--force] <path> | wardrune kit | wardrune browser install|uninstall | wardrune mcp | wardrune agent-log --export <path> [--format json|csv] [--force] | wardrune leak-scan [dir...] | wardrune key | wardrune trust <name> <key> | wardrune share --to <name> (--entry <name> | --tag <tag>) [--expires <days>] [--force] <out.wrs>\n" +
+  "import (including share.wrs bundles), agent import, export, agent-log, leak-scan, key, trust and share ask for the master password without echo; for scripts they read one line from stdin. Never put it on a command line (shell history).\n";
 
 export type Command =
   | { kind: "tui" }
   | { kind: "import"; src: string }
+  | { kind: "agent-import"; src: string }
   | { kind: "backup"; dest: string | undefined }
   | { kind: "restore"; src: string; force: boolean }
   | { kind: "export"; dest: string; force: boolean }
@@ -92,6 +93,11 @@ export function parseCommand(argv: string[]): Command | null {
 
   if (command === undefined) {
     return force ? null : { kind: "tui" };
+  }
+  if (command === "agent") {
+    return !force && rest.length === 2 && rest[0] === "import"
+      ? { kind: "agent-import", src: rest[1] }
+      : null;
   }
   if (command === "import") {
     return !force && rest.length === 1 ? { kind: "import", src: rest[0] } : null;

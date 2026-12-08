@@ -13,6 +13,16 @@ describe("parseCommand", () => {
     expect(parseCommand(["import", "--force", "in.csv"])).toBeNull();
   });
 
+  it("parses agent import with exactly one .env path", () => {
+    expect(parseCommand(["agent", "import", ".env"])).toEqual({
+      kind: "agent-import",
+      src: ".env",
+    });
+    expect(parseCommand(["agent", "import"])).toBeNull();
+    expect(parseCommand(["agent", "export", ".env"])).toBeNull();
+    expect(parseCommand(["agent", "import", "--force", ".env"])).toBeNull();
+  });
+
   it("parses backup with and without a path", () => {
     expect(parseCommand(["backup"])).toEqual({ kind: "backup", dest: undefined });
     expect(parseCommand(["backup", "out.json"])).toEqual({ kind: "backup", dest: "out.json" });
