@@ -9,6 +9,7 @@ import { emergencyKit } from "./emergencyKit.js";
 import { agentBrokerEnabled } from "./agentBroker.js";
 import { startFillServer } from "./fillSocket.js";
 import { acquireInstanceLock } from "./instanceLock.js";
+import { defaultTranscriptDirs, scanForLeaks } from "./leakScan.js";
 import {
   browserFillInstalled,
   extensionDir,
@@ -112,6 +113,27 @@ async function runCommand(cmd: Exclude<Command, { kind: "tui" }>): Promise<void>
       session.key.fill(0);
       session.factor?.bytes.fill(0);
     }
+    return;
+  }
+
+  if (cmd.kind === "leak-scan") {
+    const session = await loadVault(await readMasterPassword(), {
+      keyfile: process.env.WARDRUNE_KEYFILE,
+    });
+    let report: Awaited<ReturnType<typeof scanForLeaks>>;
+    try {
+      report = await scanForLeaks(session.payload.entries, [
+        ...defaultTranscriptDirs(),
+        ...cmd.dirs,
+      ]);
+    } finally {
+      session.key.fill(0);
+      session.factor?.bytes.fill(0);
+    }
+    for (const hit of report.hits) process.stdout.write(`${hit.name}\t${hit.file}:${hit.line}\n`);
+    process.stdout.write(
+      `${report.hits.length} found in ${report.files} files (${report.skipped} binary or unreadable skipped).\n`,
+    );
     return;
   }
 

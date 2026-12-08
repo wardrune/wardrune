@@ -236,12 +236,12 @@ it("asks before an agent uses a credential, then shows it under Agent activity",
     expect(await reply).toMatchObject({ ok: true, status: 200 });
     await vi.waitFor(() => expect(app.lastFrame()).toContain("Entries"));
 
-    // Vault menu → Agent activity (7th item).
+    // Vault menu → Agent activity (8th item).
     app.stdin.write("\t");
     await tick();
     app.stdin.write("\r");
     await vi.waitFor(() => expect(app.lastFrame()).toContain("› Create encrypted backup"));
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 7; i++) {
       app.stdin.write("\u001B[B");
       await tick();
     }

@@ -7,6 +7,7 @@ import { ConfirmDelete } from "./ConfirmDelete.js";
 import { EntryDetail } from "./EntryDetail.js";
 import { HealthCheck } from "./HealthCheck.js";
 import { HomeList, type ListFocus } from "./HomeList.js";
+import { LeakScan } from "./LeakScan.js";
 import { SendToIPhone } from "./SendToIPhone.js";
 import { listedEntries } from "./list.js";
 import { sendableEntries } from "../qrTransfer.js";
@@ -14,6 +15,7 @@ import { sendableEntries } from "../qrTransfer.js";
 type View =
   | { kind: "list" }
   | { kind: "health" }
+  | { kind: "leaks" }
   | { kind: "detail"; id: string }
   | { kind: "edit"; id: string; from?: "health" }
   | { kind: "send"; id: string }
@@ -96,7 +98,10 @@ export function Home({
   const [notice, setNotice] = useState<string | null>(null);
 
   const focused =
-    view.kind === "list" || view.kind === "health" || view.kind === "send-all"
+    view.kind === "list" ||
+    view.kind === "health" ||
+    view.kind === "leaks" ||
+    view.kind === "send-all"
       ? null
       : (entries.find((entry) => entry.id === view.id) ?? null);
 
@@ -163,6 +168,17 @@ export function Home({
       <HealthCheck
         entries={entries}
         onEdit={(id) => show({ kind: "edit", id, from: "health" })}
+        onBack={() => show({ kind: "list" })}
+        onLock={onLock}
+      />
+    );
+  }
+
+  if (view.kind === "leaks") {
+    return (
+      <LeakScan
+        entries={entries}
+        defaultFolder={process.cwd()}
         onBack={() => show({ kind: "list" })}
         onLock={onLock}
       />
@@ -252,6 +268,7 @@ export function Home({
       onRestore={onRestore}
       onChangeMaster={onChangeMaster}
       onHealth={() => show({ kind: "health" })}
+      onLeakScan={() => show({ kind: "leaks" })}
       onSendAll={
         process.platform === "darwin" && !secret ? () => show({ kind: "send-all" }) : undefined
       }

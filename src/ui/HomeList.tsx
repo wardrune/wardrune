@@ -45,6 +45,7 @@ export function HomeList({
   onRestore,
   onChangeMaster,
   onHealth,
+  onLeakScan,
   onSendAll,
   onAgentActivity,
   onLock,
@@ -74,6 +75,7 @@ export function HomeList({
   onRestore: () => void;
   onChangeMaster: () => void;
   onHealth: () => void;
+  onLeakScan: () => void;
   /** Main vault on macOS only. */
   onSendAll?: () => void;
   /** Agent Broker audit log; omit to hide the menu item. */
@@ -219,6 +221,7 @@ export function HomeList({
             { label: "Export plaintext", run: onExport },
             { label: "Change master password", run: onChangeMaster },
             { label: "Health check", run: onHealth },
+            { label: "Leak scan", run: onLeakScan },
             ...(onAgentActivity ? [{ label: "Agent activity", run: onAgentActivity }] : []),
             ...(onSendAll ? [{ label: "Send all to iPhone", run: onSendAll }] : []),
           ]

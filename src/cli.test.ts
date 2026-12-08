@@ -60,6 +60,12 @@ describe("parseCommand", () => {
     expect(parseCommand(["mcp", "--force"])).toBeNull();
   });
 
+  it("parses leak-scan", () => {
+    expect(parseCommand(["leak-scan"])).toEqual({ kind: "leak-scan", dirs: [] });
+    expect(parseCommand(["leak-scan", "a", "b"])).toEqual({ kind: "leak-scan", dirs: ["a", "b"] });
+    expect(parseCommand(["leak-scan", "--force"])).toBeNull();
+  });
+
   it("parses agent-log export", () => {
     expect(parseCommand(["agent-log", "--export", "log.json"])).toEqual({
       kind: "agent-log",

@@ -51,6 +51,16 @@ wardrune agent-log --export agent-log.csv --format csv
 
 It asks for the master password and writes JSON (the default) or CSV, readable only by you. Like the log itself, the file holds no secret values. Add `--force` to replace an existing file.
 
+## Leak scan
+
+Agents can still see a secret some other way: pasted into a chat, read from a `.env` file, echoed by a tool. The leak scan looks for your vault's passwords (current and past), TOTP seeds and API keys in agent transcripts (`~/.claude/projects`) and a folder you choose, offline:
+
+```bash
+wardrune leak-scan ~/code/my-project
+```
+
+Or **Vault → Leak scan** in the TUI. Each hit shows the entry name, file and line, never the value. Values are matched by keyed hash, as written and as escaped inside a JSON string. Values shorter than 6 characters, binary files, symlinks, `.git` and `node_modules` are skipped. Rotate any secret it finds and delete the transcript. URL-encoded, base64 or otherwise re-encoded copies aren't found.
+
 ## Security model
 
 The full threat model, with attackers, mitigations and residual risks, is in [agent-broker-threat-model.md](agent-broker-threat-model.md).
