@@ -9,9 +9,13 @@ description: Every wardrune command.
 wardrune                         # open the TUI
 wardrune backup [path]           # write an encrypted vault copy
 wardrune restore [--force] <path>
+wardrune restore [--force] --paper <folder|codes.txt>  # rebuild from a paper copy
 wardrune export [--force] <path> # plaintext Wardrune JSON
 wardrune import <path>           # unlock, preview, then confirm
 wardrune kit                     # print an emergency kit (no secrets)
+wardrune kit --shares K/N        # print K-of-N recovery shares of the master password
+wardrune recover                 # rebuild the master password from shares and set a new one
+wardrune kit --paper [--force] <out.html>  # printable QR copy of the encrypted vault
 wardrune browser install         # let the browser extension fill logins
 wardrune browser uninstall       # remove the browser fill host
 wardrune mcp                     # Agent Broker MCP relay
@@ -25,6 +29,8 @@ wardrune agent-log --export <path> [--format json|csv] [--force]
 | `backup`, `restore` | [Backup and restore](backup.md) |
 | `export`, `import` | [Import and export](import.md) |
 | `kit` | [Emergency kit](backup.md#emergency-kit) |
+| `kit --shares`, `recover` | [Recovery shares](backup.md#recovery-shares) |
+| `kit --paper`, `restore --paper` | [Paper copy](backup.md#paper-copy) |
 | `browser` | [Browser fill](browser-fill.md) |
 | `mcp`, `agent-log` | [Agent Broker](agent-broker.md) |
 | `agent import` | [Import a .env file](agent-broker.md#import-a-env-file) |
@@ -32,6 +38,6 @@ wardrune agent-log --export <path> [--format json|csv] [--force]
 
 ## Passwords on stdin
 
-`import`, `export`, `agent-log` and `leak-scan` prompt for the master password without echo. Scripts can pipe it as one line on stdin. Don't pass it with `echo` on a command line, where it lands in shell history. `agent import` needs an interactive terminal, since it asks for each key's origin.
+`import`, `export`, `agent-log`, `leak-scan` and `kit --shares` prompt for the master password without echo. Scripts can pipe it as one line on stdin. Don't pass it with `echo` on a command line, where it lands in shell history. `agent import` needs an interactive terminal, since it asks for each key's origin, and so does `recover`.
 
 `--force` replaces a file that already exists. Without it, Wardrune refuses to overwrite.

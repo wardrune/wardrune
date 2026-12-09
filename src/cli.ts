@@ -1,17 +1,18 @@
 import { parseArgs } from "node:util";
 
 export const USAGE =
-  "Usage: wardrune | wardrune backup [path] | wardrune restore [--force] <path> | wardrune import <path> | wardrune agent import <.env> | wardrune export [--force] <path> | wardrune kit | wardrune browser install|uninstall | wardrune mcp | wardrune agent-log --export <path> [--format json|csv] [--force] | wardrune leak-scan [dir...] | wardrune key | wardrune trust <name> <key> | wardrune share --to <name> (--entry <name> | --tag <tag>) [--expires <days>] [--force] <out.wrs>\n" +
-  "import (including share.wrs bundles), agent import, export, agent-log, leak-scan, key, trust and share ask for the master password without echo; for scripts they read one line from stdin. Never put it on a command line (shell history).\n";
+  "Usage: wardrune | wardrune backup [path] | wardrune restore [--force] [--paper] <path> | wardrune import <path> | wardrune agent import <.env> | wardrune export [--force] <path> | wardrune kit [--shares K/N | --paper [--force] <out.html>] | wardrune recover | wardrune browser install|uninstall | wardrune mcp | wardrune agent-log --export <path> [--format json|csv] [--force] | wardrune leak-scan [dir...] | wardrune key | wardrune trust <name> <key> | wardrune share --to <name> (--entry <name> | --tag <tag>) [--expires <days>] [--force] <out.wrs>\n" +
+  "kit --shares, recover, import (including share.wrs bundles), agent import, export, agent-log, leak-scan, key, trust and share ask for the master password without echo; for scripts they read one line from stdin. Never put it on a command line (shell history).\n";
 
 export type Command =
   | { kind: "tui" }
   | { kind: "import"; src: string }
   | { kind: "agent-import"; src: string }
   | { kind: "backup"; dest: string | undefined }
-  | { kind: "restore"; src: string; force: boolean }
+  | { kind: "restore"; src: string; force: boolean; paper?: boolean }
   | { kind: "export"; dest: string; force: boolean }
-  | { kind: "kit" }
+  | { kind: "kit"; shares?: { k: number; n: number }; paper?: string; force?: boolean }
+  | { kind: "recover" }
   | { kind: "browser"; action: "install" | "uninstall" }
   | { kind: "mcp" }
   | { kind: "agent-log"; dest: string; format: "json" | "csv"; force: boolean }
@@ -41,6 +42,8 @@ function parse(argv: string[]) {
       entry: { type: "string" },
       tag: { type: "string" },
       expires: { type: "string" },
+      shares: { type: "string" },
+      paper: { type: "boolean" },
     },
   });
 }
@@ -84,6 +87,29 @@ export function parseCommand(argv: string[]): Command | null {
       : null;
   }
   if ([to, entry, tag, expires].some((value) => value !== undefined)) return null;
+  const paper = values.paper === true;
+  if (command === "kit") {
+    if (paper) {
+      return values.shares === undefined && rest.length === 1
+        ? { kind: "kit", paper: rest[0], force }
+        : null;
+    }
+    if (force || rest.length) return null;
+    if (values.shares === undefined) return { kind: "kit" };
+    const match = /^(\d{1,3})\/(\d{1,3})$/.exec(values.shares);
+    const [k, n] = match ? [Number(match[1]), Number(match[2])] : [0, 0];
+    return k >= 2 && n >= k && n <= 255 ? { kind: "kit", shares: { k, n } } : null;
+  }
+  if (values.shares !== undefined) return null;
+  if (command === "recover") {
+    return !force && rest.length === 0 ? { kind: "recover" } : null;
+  }
+  if (command === "restore") {
+    return rest.length === 1
+      ? { kind: "restore", src: rest[0], force, ...(paper ? { paper } : {}) }
+      : null;
+  }
+  if (paper) return null;
   if (command === "key") {
     return !force && rest.length === 0 ? { kind: "key" } : null;
   }
@@ -105,14 +131,8 @@ export function parseCommand(argv: string[]): Command | null {
   if (command === "backup") {
     return force || rest.length > 1 ? null : { kind: "backup", dest: rest[0] };
   }
-  if (command === "restore") {
-    return rest.length === 1 ? { kind: "restore", src: rest[0], force } : null;
-  }
   if (command === "export") {
     return rest.length === 1 ? { kind: "export", dest: rest[0], force } : null;
-  }
-  if (command === "kit") {
-    return !force && rest.length === 0 ? { kind: "kit" } : null;
   }
   if (command === "leak-scan") {
     return force ? null : { kind: "leak-scan", dirs: rest };
