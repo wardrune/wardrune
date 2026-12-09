@@ -34,6 +34,18 @@ The first run asks for a master password and creates the vault at `~/.wardrune/v
 
 From the home list: `a` adds an entry, `/` filters, Enter opens one, `l` locks and `q` quits. See [Keyboard shortcuts](shortcuts.md) for the rest.
 
+## Add a login
+
+Press `a` to add an entry. Leave the type set to **password** and use Tab to move through the fields. Enter a password or press Ctrl+G to generate one, then press Ctrl+S to save.
+
+![Terminal demo of adding a sample login, generating a masked password, and saving the entry](assets/demos/add-login.gif)
+
+## Find a login
+
+Press `/` and type part of the entry name. Press Enter to focus the results, then Enter again to open the selected entry. Press `l` when you're ready to lock the vault.
+
+![Terminal demo of filtering a sample vault for a mail login, opening it with the password masked, and locking the vault](assets/demos/browse-vault.gif)
+
 Coming from another password manager? [Import your entries](import.md).
 
 ## Linux

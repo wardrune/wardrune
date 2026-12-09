@@ -22,6 +22,10 @@ CSV supports quoted commas, escaped quotes, multiline fields, and a UTF-8 BOM. E
 
 Before anything is saved, review the counts by type, skipped rows and reasons, and possible duplicates. Row numbers refer to CSV records (the header is row 1) or item positions in JSON, XML and 1PUX files (starting at 1). Duplicate detection compares the exact name and username, including earlier rows in the file; entries without usernames use an empty username. Duplicates are added too. The preview hides source values.
 
+In the **Vault** menu, choose **Import entries**, enter the export path, and press Enter to preview it. Press `y` to import or Esc to cancel.
+
+![Terminal demo of previewing a sample CSV with three entries and one skipped row, then confirming the import](assets/demos/import-csv.gif)
+
 ### How items map
 
 - Items need a name (browser exports without one use the site's host) and either a password or notes.
