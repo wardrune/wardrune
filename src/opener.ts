@@ -60,6 +60,8 @@ export function incognitoCommands(
 export type OpenUrlOptions = {
   platform?: NodeJS.Platform;
   spawn?: OpenSpawnLike;
+  /** Try a Chrome-family incognito window first (hidden vault, TIM-197). */
+  incognito?: boolean;
 };
 
 /** Resolves true once the command starts, or (untilExit) once it exits 0. */
@@ -86,8 +88,9 @@ function launch(
 }
 
 /**
- * Open an http(s) URL in a Chrome incognito window, falling back to the
- * system browser when Chrome is missing. Resolves once a browser starts.
+ * Open an http(s) URL in the system browser, or with `incognito` in a Chrome
+ * incognito window, falling back to the system browser when Chrome is missing.
+ * Resolves once a browser starts.
  */
 export async function openUrl(url: string, options: OpenUrlOptions = {}): Promise<void> {
   const safe = asWebUrl(url);
@@ -97,7 +100,7 @@ export async function openUrl(url: string, options: OpenUrlOptions = {}): Promis
   const spawnFn: OpenSpawnLike = options.spawn ?? (spawn as OpenSpawnLike);
   const platform = options.platform ?? process.platform;
   // macOS `open` always starts; only its exit code says whether Chrome exists.
-  for (const command of incognitoCommands(safe, platform)) {
+  for (const command of options.incognito ? incognitoCommands(safe, platform) : []) {
     if (await launch(spawnFn, command, platform === "darwin")) return;
   }
   if (!(await launch(spawnFn, openerCommand(safe, platform), false))) {

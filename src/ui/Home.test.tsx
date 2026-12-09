@@ -431,7 +431,9 @@ describe("Home", () => {
 
     // Shown A–Z: @first, https://example.com/x, second.
     await type(stdin, DOWN, DOWN, ENTER);
-    expect(opener.openUrl).toHaveBeenCalledWith("https://www.tiktok.com/@second");
+    expect(opener.openUrl).toHaveBeenCalledWith("https://www.tiktok.com/@second", {
+      incognito: undefined,
+    });
     expect(frame()).toContain("opened in browser");
   });
 

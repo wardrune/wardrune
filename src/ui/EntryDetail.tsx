@@ -204,6 +204,7 @@ export function EntryDetail({
   onAttach,
   onSaveAttachment,
   onRemoveAttachment,
+  secret,
 }: {
   entry: VaultEntry;
   /** Error from a Home-level action (e.g. pin) to show under the actions. */
@@ -223,6 +224,8 @@ export function EntryDetail({
   /** Write an attachment out in plaintext; resolves to the written path. */
   onSaveAttachment?: (attachmentId: string, path: string) => Promise<string>;
   onRemoveAttachment?: (attachmentId: string) => Promise<void>;
+  /** Hidden vault: links open incognito (TIM-197). */
+  secret?: boolean;
 }) {
   // Links show A–Z; the vault keeps them in the order they were typed.
   const entry: VaultEntry =
@@ -283,7 +286,7 @@ export function EntryDetail({
       return;
     }
     try {
-      await openUrl(url);
+      await openUrl(url, { incognito: secret });
       report("opened in browser", false);
     } catch (err) {
       report(err instanceof Error ? err.message : "could not open browser", true);
