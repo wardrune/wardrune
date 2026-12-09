@@ -11,6 +11,12 @@ A local, encrypted password manager for your terminal. One vault file sealed wit
 - Encrypted backups, automatic or by hand
 - [Agent Broker](docs/agent-broker.md): AI agents call APIs with tokens they never see, plus a leak scan for secrets in agent transcripts
 
+## Wardrune in action
+
+![Terminal demo of filtering a sample vault for a mail login, opening it with the password masked, and locking the vault](docs/assets/demos/browse-vault.gif)
+
+See how to [add a login](docs/getting-started.md#add-a-login) or [preview an import](docs/import.md#preview).
+
 ## Quick start
 
 Node.js 22+, macOS or Linux.
