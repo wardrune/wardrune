@@ -278,6 +278,7 @@ export function Home({
       <EntryDetail
         key={focused.id}
         entry={focused}
+        secret={secret}
         notice={notice}
         onBack={() => show({ kind: "list" })}
         onEdit={() => show({ kind: "edit", id: focused.id })}

@@ -62,7 +62,11 @@ describe("opener", () => {
 
   it("opens incognito Chrome and unrefs once started", async () => {
     const fake = fakeSpawn(() => "spawn");
-    await openUrl("https://www.tiktok.com/@a", { platform: "linux", spawn: fake.spawn });
+    await openUrl("https://www.tiktok.com/@a", {
+      platform: "linux",
+      spawn: fake.spawn,
+      incognito: true,
+    });
     expect(fake.calls).toEqual([
       { command: "google-chrome", args: ["--incognito", "https://www.tiktok.com/@a"] },
     ]);
@@ -71,7 +75,7 @@ describe("opener", () => {
 
   it("uses Chromium incognito when Chrome is missing", async () => {
     const fake = fakeSpawn((c) => (c.startsWith("google-chrome") ? "error" : "spawn"));
-    await openUrl("https://a.b/", { platform: "linux", spawn: fake.spawn });
+    await openUrl("https://a.b/", { platform: "linux", spawn: fake.spawn, incognito: true });
     expect(fake.calls.at(-1)).toEqual({
       command: "chromium",
       args: ["--incognito", "https://a.b/"],
@@ -80,7 +84,7 @@ describe("opener", () => {
 
   it("falls back to the system opener when no Chromium-family browser exists", async () => {
     const fake = fakeSpawn((c) => (c === "xdg-open" ? "spawn" : "error"));
-    await openUrl("https://a.b/", { platform: "linux", spawn: fake.spawn });
+    await openUrl("https://a.b/", { platform: "linux", spawn: fake.spawn, incognito: true });
     expect(fake.calls.map((c) => c.command)).toEqual([
       "google-chrome",
       "google-chrome-stable",
@@ -92,12 +96,18 @@ describe("opener", () => {
 
   it("on macOS waits for open's exit code before falling back", async () => {
     const ok = fakeSpawn(() => ({ exit: 0 }));
-    await openUrl("https://a.b/", { platform: "darwin", spawn: ok.spawn });
+    await openUrl("https://a.b/", { platform: "darwin", spawn: ok.spawn, incognito: true });
     expect(ok.calls).toHaveLength(1);
 
     const noChrome = fakeSpawn((c) => (c === "open" ? { exit: 1 } : "spawn"));
-    await openUrl("https://a.b/", { platform: "darwin", spawn: noChrome.spawn });
+    await openUrl("https://a.b/", { platform: "darwin", spawn: noChrome.spawn, incognito: true });
     expect(noChrome.calls.map((c) => c.args[0])).toEqual(["-na", "https://a.b/"]);
+  });
+
+  it("opens the system browser directly without incognito", async () => {
+    const fake = fakeSpawn(() => ({ exit: 0 }));
+    await openUrl("https://a.b/", { platform: "darwin", spawn: fake.spawn });
+    expect(fake.calls).toEqual([{ command: "open", args: ["https://a.b/"] }]);
   });
 
   it("maps a missing opener to OpenerUnavailableError", async () => {

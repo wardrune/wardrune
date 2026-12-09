@@ -34,7 +34,7 @@ Needs an interactive TTY. Vault file lives at `$WARDRUNE_HOME/vault.json`, or `~
 - `src/qrTransfer.ts`, `src/qrListener.ts`, `src/qrHelper.ts`, `apple/` — iPhone transfer (see `docs/iphone.md`): one entry sealed in the QR, or Send all (TIM-171) as a batch sealed after the key on the pinned TLS socket; the iPhone upserts by Mac entry id. Send all takes the open vault only
 - `src/types.ts` — vault and entry types
 - `src/sites.ts` — bookmark site presets; `linkUrl` turns a handle or URL line into an http(s) link
-- `src/opener.ts` — open an http(s) URL in a Chrome incognito window, falling back to the system browser (`OpenerUnavailableError`, `UnsafeUrlError`)
+- `src/opener.ts` — open an http(s) URL in the system browser; `incognito: true` (hidden vault, TIM-197) tries a Chrome incognito window first (`OpenerUnavailableError`, `UnsafeUrlError`)
 - `src/ui/` — Ink screens. `App` only routes (setup / unlock / home / add / backup / restore / change-master) and calls the controller via `useVaultController`. `Home` routes its modes to `HomeList`, `EntryDetail`, `ConfirmDelete`, and `AddEntry` for edit and note→bookmark convert
 - `src/ui/Frame.tsx` — shared screen chrome; fills the terminal via `useTerminalSize` (re-renders on resize — don't read `stdout.rows`/`columns` directly)
 - `src/ui/useInput.ts` — screens take `useInput` from here, not from `ink`: it mutes input (and `useMouse`) while a fill or agent prompt covers the screen, which stays mounted underneath
