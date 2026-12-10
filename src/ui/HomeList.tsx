@@ -5,7 +5,6 @@ import { DEFAULT_SEQUENCE, advance, arrowsOf, keyName } from "../secretSequence.
 import { siteLabel } from "../sites.js";
 import type { EntryType, VaultEntry } from "../types.js";
 import { Action } from "./Action.js";
-import { unavailableHere } from "../platform.js";
 import { ActionMenu, type MenuItem } from "./ActionMenu.js";
 import { Frame } from "./Frame.js";
 import { RatingDot } from "./HealthCheck.js";
@@ -248,24 +247,8 @@ export function HomeList({
             { label: "Health check", run: onHealth },
             { label: "Leak scan", run: onLeakScan },
             ...(onDeleted ? [{ label: "Restore deleted entry", run: onDeleted }] : []),
-            ...(onAgentActivity
-              ? [
-                  {
-                    label: "Agent activity",
-                    run: onAgentActivity,
-                    disabled: unavailableHere(["darwin", "linux"]),
-                  },
-                ]
-              : []),
-            ...(onSendAll
-              ? [
-                  {
-                    label: "Send all to iPhone",
-                    run: onSendAll,
-                    disabled: unavailableHere(["darwin"]),
-                  },
-                ]
-              : []),
+            ...(onAgentActivity ? [{ label: "Agent activity", run: onAgentActivity }] : []),
+            ...(onSendAll ? [{ label: "Send all to iPhone", run: onSendAll }] : []),
           ]
         }
         onClose={() => setMenuOpen(false)}

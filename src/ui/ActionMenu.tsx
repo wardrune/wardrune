@@ -7,8 +7,7 @@ import { Clickable } from "./mouse.js";
 import { theme } from "./theme.js";
 import { useTerminalSize } from "./useTerminalSize.js";
 
-/** `disabled` says why the item is off (e.g. "macOS only"); it shows dimmed and does nothing. */
-export type MenuItem = { label: string; run: () => void; key?: string; disabled?: string };
+export type MenuItem = { label: string; run: () => void; key?: string };
 
 export function ActionMenu({
   title,
@@ -41,7 +40,6 @@ export function ActionMenu({
     action();
   };
   const choose = (item: MenuItem) => {
-    if (item.disabled) return;
     finish(() => {
       onClose();
       item.run();
@@ -59,17 +57,12 @@ export function ActionMenu({
 
   return (
     <Frame title={title} footer={footer} status={`${selected + 1}/${items.length}`}>
-      <Box flexDirection="column" maxWidth={40} borderStyle={bordered ? "round" : undefined}>
+      <Box flexDirection="column" maxWidth={32} borderStyle={bordered ? "round" : undefined}>
         {items.slice(start, end).map((item, index) => (
           <Clickable key={item.key ?? item.label} onClick={() => choose(item)}>
-            <Text
-              color={item.disabled ? undefined : theme.accent}
-              dimColor={Boolean(item.disabled)}
-              inverse={start + index === selected}
-              wrap="truncate-end"
-            >
+            <Text color={theme.accent} inverse={start + index === selected} wrap="truncate-end">
               {start + index === selected ? "› " : "  "}
-              {item.disabled ? `${item.label} — ${item.disabled}` : item.label}
+              {item.label}
             </Text>
           </Clickable>
         ))}

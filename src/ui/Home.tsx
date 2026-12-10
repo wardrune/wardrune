@@ -13,7 +13,6 @@ import { LeakScan } from "./LeakScan.js";
 import { SendToIPhone } from "./SendToIPhone.js";
 import { listedEntries } from "./list.js";
 import { sendableEntries } from "../qrTransfer.js";
-import { unavailableHere } from "../platform.js";
 
 type View =
   | { kind: "list" }
@@ -297,11 +296,6 @@ export function Home({
             ? () => show({ kind: "send", id: focused.id })
             : undefined
         }
-        sendDisabled={
-          focused.type === "password" || focused.type === "bookmark"
-            ? unavailableHere(["darwin"])
-            : undefined
-        }
         onLock={onLock}
         onAttach={attachments && ((path) => attachments.attach(focused.id, path))}
         onSaveAttachment={attachments && ((aid, path) => attachments.save(focused.id, aid, path))}
@@ -344,7 +338,9 @@ export function Home({
       onChangeMaster={onChangeMaster}
       onHealth={() => show({ kind: "health" })}
       onLeakScan={() => show({ kind: "leaks" })}
-      onSendAll={secret ? undefined : () => show({ kind: "send-all" })}
+      onSendAll={
+        process.platform === "darwin" && !secret ? () => show({ kind: "send-all" }) : undefined
+      }
       onLock={onLock}
       onSecret={onSecret}
       secretSequence={secretSequence}

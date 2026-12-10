@@ -200,7 +200,6 @@ export function EntryDetail({
   onHistory,
   onTogglePin,
   onSend,
-  sendDisabled,
   onLock,
   onAttach,
   onSaveAttachment,
@@ -219,8 +218,6 @@ export function EntryDetail({
   onHistory?: () => void;
   onTogglePin: () => void;
   onSend?: () => void;
-  /** Why Send to iPhone is off on this OS ("macOS only"); shown dimmed in its place. */
-  sendDisabled?: string;
   onLock: () => void;
   /** Seal the file at this path into the entry. */
   onAttach?: (path: string) => Promise<void>;
@@ -428,7 +425,7 @@ export function EntryDetail({
   const linkViewport = useRef<DOMElement>(null);
   const { height: linkHeight } = useBoxMetrics(linkViewport);
   const historyCount = entry.passwordHistory?.length ?? 0;
-  const tail = `e edit  ${onSend ? "s send to iPhone  " : sendDisabled ? `s send to iPhone (${sendDisabled})  ` : ""}Tab More  l lock  Esc back  q quit`;
+  const tail = `e edit  ${onSend ? "s send to iPhone  " : ""}Tab More  l lock  Esc back  q quit`;
   const footer = selecting
     ? "Esc end selection  l lock  q quit"
     : isBookmark
@@ -549,11 +546,7 @@ export function EntryDetail({
           <Action label={revealLabel} onClick={() => setRevealed((value) => !value)} />
         )}
         <Action label="Edit" onClick={onEdit} />
-        {onSend ? (
-          <Action label="Send to iPhone" onClick={onSend} />
-        ) : sendDisabled ? (
-          <Text dimColor>Send to iPhone — {sendDisabled}</Text>
-        ) : null}
+        {onSend ? <Action label="Send to iPhone" onClick={onSend} /> : null}
         <Action label="More" variant="ghost" focused={moreFocused} onClick={openMenu} />
         <Action label="Lock" variant="ghost" onClick={onLock} />
       </Box>
