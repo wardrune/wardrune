@@ -251,3 +251,36 @@ describe("EntryDetail reveal", () => {
     expect(app.frame()).not.toContain("s3cret-value");
   });
 });
+
+describe("EntryDetail Send to iPhone off this OS", () => {
+  it("shows Send to iPhone dimmed with where it works, and s does nothing", async () => {
+    const entry: VaultEntry = {
+      id: "p",
+      createdAt: "2026-01-03T00:00:00.000Z",
+      type: "password",
+      name: "mail",
+      username: "me",
+      password: "pw",
+      url: "",
+    };
+    const app = renderInTerminal(
+      <EntryDetail
+        entry={entry}
+        sendDisabled="macOS only"
+        onBack={vi.fn()}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onLock={vi.fn()}
+      />,
+      140,
+      20,
+    );
+    unmount = app.unmount;
+    await tick();
+    expect(app.frame()).toContain("Send to iPhone — macOS only");
+    expect(app.frame()).toContain("s send to iPhone (macOS only)");
+    await press(app.stdin, "s");
+    expect(app.frame()).toContain("Send to iPhone — macOS only");
+  });
+});

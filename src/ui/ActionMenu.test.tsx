@@ -55,3 +55,27 @@ it("accepts only one click before the menu unmounts", async () => {
   expect(onBackup).toHaveBeenCalledOnce();
   expect(onClose).toHaveBeenCalledOnce();
 });
+
+it("shows a disabled item with its note and ignores Enter and click on it", async () => {
+  const onClose = vi.fn();
+  const onSend = vi.fn();
+  const view = renderInTerminal(
+    <ActionMenu
+      title="Vault"
+      items={[{ label: "Send all to iPhone", run: onSend, disabled: "macOS only" }]}
+      onClose={onClose}
+      onLock={vi.fn()}
+    />,
+    80,
+    24,
+  );
+  unmount = view.unmount;
+  await vi.waitFor(() => expect(view.frame()).toContain("Send all to iPhone — macOS only"));
+
+  view.stdin.write("\r");
+  vi.mocked(Clickable).mock.calls[0][0].onClick();
+  await new Promise((resolve) => setTimeout(resolve, 25));
+
+  expect(onSend).not.toHaveBeenCalled();
+  expect(onClose).not.toHaveBeenCalled();
+});
