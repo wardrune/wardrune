@@ -7,6 +7,8 @@ Let an AI agent use an API token without ever seeing it. The agent asks Wardrune
 
 It's on whenever the TUI is unlocked, but sees only entries you tag `agent`. Every request needs your approval in the terminal, or a lease you granted earlier. To turn it off, remove the `agent` tag from your entries.
 
+Works on macOS and Linux. On Windows, `wardrune mcp` exits with a message saying so.
+
 ## Setup
 
 1. In Wardrune, store the token as an **API key** entry. Set its URL to the one origin it may be sent to, for example `https://api.github.com`, and give it the tag `agent`. Password entries tagged `agent` work too; their password is the secret.

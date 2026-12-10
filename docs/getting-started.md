@@ -8,7 +8,7 @@ Wardrune is a password manager that runs in your terminal. Your vault is one enc
 ## Requirements
 
 - Node.js 22 or later (Homebrew installs it for you)
-- macOS or Linux, in an interactive terminal
+- macOS, Linux or Windows, in an interactive terminal
 
 ## Install
 
@@ -18,7 +18,7 @@ With npm:
 npm install -g wardrune
 ```
 
-Or with Homebrew:
+Or with Homebrew (macOS and Linux):
 
 ```bash
 brew install wardrune/tap/wardrune
@@ -86,6 +86,22 @@ bind = SUPER SHIFT, P, exec, uwsm app -- $terminal -e wardrune
 ```
 
 Sending entries to iPhone is macOS only.
+
+## Windows
+
+Install with npm in Windows Terminal or PowerShell. Secrets are copied with `clip`, so they can stay in clipboard history (Win+V) after the auto-clear. Turn clipboard history off in Settings › System › Clipboard if that matters to you.
+
+Options that can't work on your system are hidden in the TUI. What each system lacks:
+
+| Feature | macOS | Linux | Windows |
+| --- | --- | --- | --- |
+| [Send to iPhone](iphone.md), Send all | ✓ | – | – |
+| [Paper restore](backup.md#paper-copy) from images | ✓ | codes.txt only | codes.txt only |
+| [Browser fill](browser-fill.md) | ✓ | ✓ | – |
+| [Agent Broker](agent-broker.md) | ✓ | ✓ | – |
+| [SSH agent](ssh-agent.md) | ✓ | ✓ | – |
+
+Everything else works on all three.
 
 ## Next steps
 
