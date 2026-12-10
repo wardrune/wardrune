@@ -95,6 +95,7 @@ async function runCommand(cmd: Exclude<Command, { kind: "tui" }>): Promise<void>
   }
 
   if (cmd.kind === "mcp") {
+    if (process.platform === "win32") throw new Error("Agent Broker doesn't work on Windows yet");
     // No key, no vault, no instance lock: relays to the running TUI.
     // stderr, not stdout: stdout is the MCP channel. Matches the fingerprint in the TUI's Agent request prompt.
     process.stderr.write(`wardrune mcp: relay ${RELAY_FINGERPRINT}\n`);
@@ -527,14 +528,20 @@ async function launchTui(): Promise<void> {
   const vault = new VaultController();
   // Serves Agent Broker and browser fill; only the instance-lock holder gets here.
   // A socket that can't start (path too long, odd permissions) only turns both off.
-  const closeFill = await startFillServer(vault.fill, vault.agentRequest).catch(
-    () => async () => {},
-  );
+  // ponytail: Windows has no Unix sockets here, so fill, Agent Broker and SSH agent stay off;
+  // named pipes would make them work, add if someone asks.
+  const win = process.platform === "win32";
+  const off = async () => {};
+  const closeFill = win
+    ? off
+    : await startFillServer(vault.fill, vault.agentRequest).catch(() => off);
   // SSH agent (TIM-179): lists and signs only while unlocked, each signature approved in the TUI.
-  const closeSsh = await startSshAgent({
-    identities: vault.sshIdentities,
-    sign: vault.sshSign,
-  }).catch(() => async () => {});
+  const closeSsh = win
+    ? off
+    : await startSshAgent({
+        identities: vault.sshIdentities,
+        sign: vault.sshSign,
+      }).catch(() => off);
   const app = render(createElement(App, { controller: vault }), {
     stdin,
     alternateScreen: true,
