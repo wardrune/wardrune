@@ -98,9 +98,21 @@ export function browserFillInstalled(): boolean {
   }
 }
 
+/**
+ * Homebrew's versioned `<prefix>/Cellar/<name>/<version>/…` as its
+ * `<prefix>/opt/<name>/…` symlink, which `brew upgrade` repoints, so pinned
+ * paths keep working after an upgrade. Anything else is returned unchanged.
+ */
+export function stablePath(file: string, exists: (file: string) => boolean = existsSync): string {
+  const match = /^(.*?)\/Cellar\/([^/]+)\/[^/]+\/(.*)$/.exec(file);
+  if (!match) return file;
+  const opt = `${match[1]}/opt/${match[2]}/${match[3]}`;
+  return exists(opt) ? opt : file;
+}
+
 /** The extension folder shipped next to `dist/`. */
 export function extensionDir(): string {
-  return fileURLToPath(new URL("../extension", import.meta.url));
+  return stablePath(fileURLToPath(new URL("../extension", import.meta.url)));
 }
 
 const shellQuote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
@@ -109,11 +121,12 @@ const shellQuote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
  * Write the host manifest (only our extension id allowed) for each installed
  * Chromium-family browser, and a wrapper that pins node, this host script and
  * WARDRUNE_HOME, since the browser starts the host without the user's shell
- * env. Returns the manifest paths.
+ * env. Homebrew Cellar paths are pinned through their `opt` symlink so the
+ * wrapper survives `brew upgrade` of wardrune or node. Returns the manifest paths.
  */
 export function installBrowserFill(
-  hostScript = fileURLToPath(import.meta.url),
-  nodePath = process.execPath,
+  hostScript = stablePath(fileURLToPath(import.meta.url)),
+  nodePath = stablePath(process.execPath),
 ): string[] {
   if (!hostScript.endsWith(".js")) {
     throw new BrowserFillUnsupportedError(
