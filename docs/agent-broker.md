@@ -22,7 +22,7 @@ It's on whenever the TUI is unlocked, but sees only entries you tag `agent`. Eve
    claude mcp add wardrune -- wardrune mcp
    ```
 
-   Use `node /path/to/wardrune/dist/index.js mcp` if `wardrune` isn't on your PATH. Set `WARDRUNE_HOME` for the server if your vault isn't in `~/.wardrune`.
+   Use `npx -y wardrune mcp` if `wardrune` isn't on your PATH. Set `WARDRUNE_HOME` for the server if your vault isn't in `~/.wardrune`.
 
 ## Import a .env file
 

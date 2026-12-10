@@ -3,9 +3,7 @@ import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
 import { Card, CardGrid, Code, LinkCard } from "@astrojs/starlight/components";
 
 const repo = "https://github.com/wardrune/wardrune";
-const install = `git clone ${repo}.git
-cd wardrune
-npm install && npm run build && npm link
+const install = `npm install -g wardrune   # or: brew install wardrune/tap/wardrune
 wardrune`;
 ---
 
