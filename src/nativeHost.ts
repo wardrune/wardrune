@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -98,9 +98,25 @@ export function browserFillInstalled(): boolean {
   }
 }
 
-/** The extension folder shipped next to `dist/`. */
+/**
+ * Homebrew's versioned `<prefix>/Cellar/<name>/<version>/…` as its
+ * `<prefix>/opt/<name>/…` symlink, which `brew upgrade` repoints, so pinned
+ * paths keep working after an upgrade. Anything else is returned unchanged.
+ */
+export function stablePath(file: string, exists: (file: string) => boolean = existsSync): string {
+  const match = /^(.*?)\/Cellar\/([^/]+)\/[^/]+\/(.*)$/.exec(file);
+  if (!match) return file;
+  const opt = `${match[1]}/opt/${match[2]}/${match[3]}`;
+  return exists(opt) ? opt : file;
+}
+
+/**
+ * Where `install` copies the extension for Load unpacked. Chrome remembers the
+ * real path of an unpacked extension (symlinks resolved), so the folder shipped
+ * next to `dist/` would vanish on `brew upgrade`; the vault dir does not move.
+ */
 export function extensionDir(): string {
-  return fileURLToPath(new URL("../extension", import.meta.url));
+  return path.join(path.resolve(getVaultDir()), "extension");
 }
 
 const shellQuote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
@@ -109,11 +125,14 @@ const shellQuote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
  * Write the host manifest (only our extension id allowed) for each installed
  * Chromium-family browser, and a wrapper that pins node, this host script and
  * WARDRUNE_HOME, since the browser starts the host without the user's shell
- * env. Returns the manifest paths.
+ * env. Homebrew Cellar paths are pinned through their `opt` symlink so the
+ * wrapper survives `brew upgrade` of wardrune or node. Also copies the shipped
+ * extension to `extensionDir()`. Returns the manifest paths.
  */
 export function installBrowserFill(
-  hostScript = fileURLToPath(import.meta.url),
-  nodePath = process.execPath,
+  hostScript = stablePath(fileURLToPath(import.meta.url)),
+  nodePath = stablePath(process.execPath),
+  shippedExtension = fileURLToPath(new URL("../extension", import.meta.url)),
 ): string[] {
   if (!hostScript.endsWith(".js")) {
     throw new BrowserFillUnsupportedError(
@@ -132,6 +151,8 @@ export function installBrowserFill(
     `#!/bin/sh\nWARDRUNE_HOME=${shellQuote(vaultDir)} exec ${shellQuote(nodePath)} ${shellQuote(hostScript)} "$@"\n`,
     { mode: 0o700 },
   );
+  rmSync(extensionDir(), { force: true, recursive: true });
+  cpSync(shippedExtension, extensionDir(), { recursive: true });
   const manifest = {
     name: HOST_NAME,
     description: "Wardrune browser fill",
@@ -149,6 +170,7 @@ export function installBrowserFill(
 export function uninstallBrowserFill(): void {
   for (const file of manifestPaths()) rmSync(file, { force: true });
   rmSync(path.join(getVaultDir(), "native-host.sh"), { force: true });
+  rmSync(extensionDir(), { force: true, recursive: true });
 }
 
 /** Chrome passes the caller's origin as the first argument; anything else exits. */

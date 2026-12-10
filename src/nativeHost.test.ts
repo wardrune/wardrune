@@ -9,11 +9,13 @@ import {
   EXTENSION_ORIGIN,
   browserFillInstalled,
   encodeMessage,
+  extensionDir,
   installBrowserFill,
   manifestPaths,
   readMessage,
   relay,
   runHost,
+  stablePath,
   uninstallBrowserFill,
 } from "./nativeHost.js";
 import type { VaultEntry } from "./types.js";
@@ -114,9 +116,12 @@ describe("install", () => {
     expect(readFileSync(manifest.path, "utf8")).toContain(
       "exec '/usr/bin/node' '/opt/wardrune/dist/nativeHost.js' \"$@\"",
     );
+    expect(readFileSync(join(extensionDir(), "manifest.json"), "utf8")).toContain('"key"');
+    expect(extensionDir().startsWith(join(home, "vault"))).toBe(true);
     expect(browserFillInstalled()).toBe(true);
     uninstallBrowserFill();
     expect(browserFillInstalled()).toBe(false);
+    expect(existsSync(extensionDir())).toBe(false);
   });
 
   it("installs into every browser that has a profile, not only Chrome", () => {
@@ -131,5 +136,32 @@ describe("install", () => {
 
   it("refuses to install from TypeScript sources", () => {
     expect(() => installBrowserFill("/src/nativeHost.ts")).toThrow(/npm run build/);
+  });
+});
+
+describe("stablePath", () => {
+  const optHost = "/opt/homebrew/opt/wardrune/libexec/lib/node_modules/wardrune/dist/nativeHost.js";
+  it("maps a Homebrew Cellar path to its opt symlink", () => {
+    const exists = (file: string) => file === optHost;
+    expect(
+      stablePath(
+        "/opt/homebrew/Cellar/wardrune/1.0.0/libexec/lib/node_modules/wardrune/dist/nativeHost.js",
+        exists,
+      ),
+    ).toBe(optHost);
+    expect(
+      stablePath(
+        "/opt/homebrew/Cellar/node/22.11.0/bin/node",
+        (f) => f === "/opt/homebrew/opt/node/bin/node",
+      ),
+    ).toBe("/opt/homebrew/opt/node/bin/node");
+  });
+  it("keeps paths that are not in a Cellar, or whose opt link is missing", () => {
+    expect(stablePath("/usr/local/lib/node_modules/wardrune/dist/nativeHost.js", () => true)).toBe(
+      "/usr/local/lib/node_modules/wardrune/dist/nativeHost.js",
+    );
+    expect(stablePath("/opt/homebrew/Cellar/node/22.11.0/bin/node", () => false)).toBe(
+      "/opt/homebrew/Cellar/node/22.11.0/bin/node",
+    );
   });
 });
