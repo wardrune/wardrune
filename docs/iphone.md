@@ -7,7 +7,7 @@ Wardrune for iPhone receives passwords and bookmarks from the Mac TUI, one at a 
 
 ## Install the companion apps
 
-You'll need a Mac with macOS 14 or later, an iPhone with iOS 17 or later and a device passcode, and a version of Xcode that supports your iPhone. Run `npm ci` in the Wardrune checkout to install the desktop dependencies.
+You'll need a Mac with macOS 14 or later, an iPhone with iOS 17 or later and a device passcode, and a version of Xcode that supports your iPhone. The iPhone app builds from source, so [clone the repo](getting-started.md#from-source) and run `npm ci` in it to install the desktop dependencies.
 
 1. Create `apple/Local.xcconfig` (git-ignored) with your own bundle identifier, for example `WARDRUNE_BUNDLE_ID = com.yourname.wardrune`. The project's placeholder, `com.example.wardrune`, can't be signed, and device builds stop with an error until you set one. Set it here rather than in the target settings: the AutoFill extension (`<id>.autofill`), App Group (`group.<id>`) and shared keychain group (`<id>.shared`) all derive from it. Keep the same ID across checkouts, or the phone gets a second, empty app.
 2. Open `apple/Wardrune.xcodeproj` in Xcode. Select the **Wardrune iPhone** scheme and your connected iPhone. In **Signing & Capabilities**, select your Apple development team for both the **Wardrune iPhone** and **Wardrune AutoFill** targets.

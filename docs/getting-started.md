@@ -7,7 +7,7 @@ Wardrune is a password manager that runs in your terminal. Your vault is one enc
 
 ## Requirements
 
-- Node.js 22 or later
+- Node.js 22 or later (Homebrew installs it for you)
 - macOS or Linux, in an interactive terminal
 
 ## Install
