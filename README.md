@@ -19,7 +19,7 @@ See how to [add a login](docs/getting-started.md#add-a-login) or [preview an imp
 
 ## Quick start
 
-Node.js 22+, macOS or Linux.
+Node.js 22+, macOS, Linux or Windows. Homebrew is macOS and Linux only; on Windows use npm.
 
 ```bash
 npm install -g wardrune      # or: brew install wardrune/tap/wardrune

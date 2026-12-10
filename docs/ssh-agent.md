@@ -5,6 +5,8 @@ description: Let git, ssh or an AI agent sign with an SSH key that never leaves 
 
 The running TUI is an SSH agent. Point `SSH_AUTH_SOCK` at it and `git push`, `ssh` and commit signing work with a key stored in the vault. The private key never leaves Wardrune: programs get public keys and signatures, and every signature needs your approval in the terminal or a lease you granted earlier.
 
+Works on macOS and Linux, not on Windows.
+
 ## Setup
 
 1. Add any entry (a note works), give it the tag `ssh-agent`, and attach the private key file (open the entry, **Tab** › attachments). Ed25519 and RSA keys work, in OpenSSH (`id_ed25519`) or PEM form. The key must not have a passphrase; the vault already encrypts it. To remove one from an existing copy: `ssh-keygen -p -N "" -f copy_of_key`. Then delete the file on disk.
