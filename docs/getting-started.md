@@ -1,6 +1,6 @@
 ---
 title: Getting started
-description: Install Wardrune from source and create your first vault.
+description: Install Wardrune and create your first vault.
 ---
 
 Wardrune is a password manager that runs in your terminal. Your vault is one encrypted file on your disk. There is no account, no server and no sync service.
@@ -12,7 +12,24 @@ Wardrune is a password manager that runs in your terminal. Your vault is one enc
 
 ## Install
 
-Wardrune installs from source for now:
+```bash
+npm install -g wardrune
+```
+
+Or try it without installing: `npx wardrune`.
+
+### Verify a release
+
+Each [GitHub release](https://github.com/wardrune/wardrune/releases) has the npm tarball, `SHA256SUMS` and `SHA256SUMS.sig`. The npm package also carries [provenance](https://docs.npmjs.com/generating-provenance-statements) linking it to the release build. To check a download offline, save [`release-signers`](https://github.com/wardrune/wardrune/blob/main/release-signers) next to the files and run:
+
+```bash
+ssh-keygen -Y verify -f release-signers -I release@wardrune -n wardrune-release -s SHA256SUMS.sig < SHA256SUMS
+shasum -a 256 -c SHA256SUMS
+```
+
+The first command should print a good signature from key `SHA256:soux5fYQtx30WyiKkq+vfLqvvXm+pivrY7NcWapbsec`. Then install the checked tarball with `npm install -g ./wardrune-<version>.tgz`.
+
+### From source
 
 ```bash
 git clone https://github.com/wardrune/wardrune.git
@@ -21,8 +38,6 @@ npm install
 npm run build
 npm link        # puts `wardrune` on your PATH
 ```
-
-Skip `npm link` and run `npm start` from the checkout if you'd rather not link it.
 
 ## Create your vault
 

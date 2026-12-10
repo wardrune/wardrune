@@ -1,0 +1,43 @@
+name: Release
+
+# Push a tag like v1.0.1 (matching package.json "version") to publish.
+# Needs repo secrets NPM_TOKEN and RELEASE_SIGNING_KEY (OpenSSH ed25519
+# private key whose public half is in release-signers).
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  id-token: write # npm provenance
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          registry-url: https://registry.npmjs.org
+      - run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
+      - run: npm ci
+      - run: npm run ci
+      - run: npm pack
+      - name: Checksums, signed so they verify offline with ssh-keygen
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          sha256sum wardrune-*.tgz > SHA256SUMS
+          umask 077
+          printf '%s\n' "$RELEASE_SIGNING_KEY" > "$RUNNER_TEMP/key"
+          ssh-keygen -Y sign -f "$RUNNER_TEMP/key" -n wardrune-release SHA256SUMS
+          rm "$RUNNER_TEMP/key"
+          ssh-keygen -Y verify -f release-signers -I release@wardrune -n wardrune-release -s SHA256SUMS.sig < SHA256SUMS
+      - run: npm publish ./wardrune-*.tgz --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - run: gh release create "$GITHUB_REF_NAME" --generate-notes wardrune-*.tgz SHA256SUMS SHA256SUMS.sig
+        env:
+          GH_TOKEN: ${{ github.token }}
