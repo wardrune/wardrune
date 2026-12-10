@@ -134,6 +134,10 @@ describe("install", () => {
     expect(existsSync(chromium) || existsSync(brave)).toBe(false);
   });
 
+  it("says browser fill doesn't work on Windows", () => {
+    expect(() => manifestPaths("win32")).toThrow("Browser fill doesn't work on Windows yet");
+  });
+
   it("refuses to install from TypeScript sources", () => {
     expect(() => installBrowserFill("/src/nativeHost.ts")).toThrow(/npm run build/);
   });

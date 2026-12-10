@@ -84,7 +84,9 @@ export function manifestPaths(platform: NodeJS.Platform = process.platform): str
   const dirs = BROWSER_DIRS[platform];
   // ponytail: Windows registers hosts in the registry; add when someone fills from Windows.
   if (!dirs) {
-    throw new BrowserFillUnsupportedError("Browser fill supports macOS and Linux only");
+    throw new BrowserFillUnsupportedError(
+      `Browser fill doesn't work on ${platform === "win32" ? "Windows" : platform} yet`,
+    );
   }
   return dirs.map((dir) => path.join(homedir(), dir, "NativeMessagingHosts", `${HOST_NAME}.json`));
 }
