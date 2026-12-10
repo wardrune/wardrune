@@ -13,15 +13,13 @@ wardrune browser install
 
 `install` writes the host manifest for each of those browsers that has a profile on this machine (Chrome when none does yet), and prints where the extension folder is. Run it again after installing another browser.
 
-Upgrades don't need a reinstall. Under Homebrew the host and the extension folder are pinned through `$(brew --prefix)/opt/…`, which `brew upgrade` repoints. With npm, the host runs the Node binary and package you installed with, so run `install` again only if you remove that Node version, or once if you set up browser fill with Wardrune 1.0.0.
-
-1. Open `chrome://extensions` (`brave://extensions` in Brave), turn on **Developer mode**, click **Load unpacked**, and pick the `extension/` folder that `install` printed. Its id must be `cfnelpioilajkdodggejgljdjfcncopl` (pinned by the `key` in its manifest).
+1. Open `chrome://extensions` (`brave://extensions` in Brave), turn on **Developer mode**, click **Load unpacked**, and pick the folder that `install` printed (`$WARDRUNE_HOME/extension`, a copy that stays put across upgrades). Its id must be `cfnelpioilajkdodggejgljdjfcncopl` (pinned by the `key` in its manifest).
 2. Restart Wardrune. It opens its fill socket only once the host is installed.
 3. On a login page, click the Wardrune toolbar button (or press Ctrl+Shift+L). Switch to the terminal, check the site, pick the entry and press `y`. Keys pressed in the first second after the prompt appears don't approve it, so a keystroke meant for another screen can't approve a fill.
 
 `wardrune browser uninstall` removes the host manifest and wrapper. You can also remove the extension in the browser.
 
-After upgrading Wardrune (or switching Node versions), run `wardrune browser install` again: the host is pinned to the exact Node and Wardrune paths. If the extension folder it prints has changed, as it does after `brew upgrade`, load that folder in place of the old one.
+Upgrades don't need a reinstall. Under Homebrew the host is pinned through `$(brew --prefix)/opt/…`, which `brew upgrade` repoints. With npm, the host runs the Node binary and package you installed with, so run `install` again if you remove that Node version. Run it once more, and load the folder it prints in place of the old one, if you set up browser fill with Wardrune 1.0.0, or when release notes say the extension changed (then click reload on it in `chrome://extensions`).
 
 The badge shows why nothing was filled. `OFF` means no Wardrune is running, and `LOCK` means it is locked. `NONE` means no password entry has this exact site, and `NO` means you denied it (requests are refused for 10 s after that). `BUSY` means another request is open, `TIME` means 30 s passed with no answer, and `FORM` means the page has no visible password field.
 

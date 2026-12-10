@@ -9,6 +9,7 @@ import {
   EXTENSION_ORIGIN,
   browserFillInstalled,
   encodeMessage,
+  extensionDir,
   installBrowserFill,
   manifestPaths,
   readMessage,
@@ -115,9 +116,12 @@ describe("install", () => {
     expect(readFileSync(manifest.path, "utf8")).toContain(
       "exec '/usr/bin/node' '/opt/wardrune/dist/nativeHost.js' \"$@\"",
     );
+    expect(readFileSync(join(extensionDir(), "manifest.json"), "utf8")).toContain('"key"');
+    expect(extensionDir().startsWith(join(home, "vault"))).toBe(true);
     expect(browserFillInstalled()).toBe(true);
     uninstallBrowserFill();
     expect(browserFillInstalled()).toBe(false);
+    expect(existsSync(extensionDir())).toBe(false);
   });
 
   it("installs into every browser that has a profile, not only Chrome", () => {
