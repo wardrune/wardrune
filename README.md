@@ -22,13 +22,11 @@ See how to [add a login](docs/getting-started.md#add-a-login) or [preview an imp
 Node.js 22+, macOS or Linux.
 
 ```bash
-git clone https://github.com/wardrune/wardrune.git
-cd wardrune
-npm install
-npm run build
-npm link
+npm install -g wardrune
 wardrune
 ```
+
+To verify a release or build from source, see [Getting started](docs/getting-started.md#install).
 
 ## Documentation
 

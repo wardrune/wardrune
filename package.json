@@ -2,6 +2,20 @@
   "name": "wardrune",
   "version": "1.0.0",
   "description": "Local encrypted password manager TUI",
+  "keywords": [
+    "password-manager",
+    "tui",
+    "cli",
+    "encryption",
+    "mcp",
+    "ssh-agent"
+  ],
+  "homepage": "https://wardrune.github.io/wardrune/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wardrune/wardrune.git"
+  },
+  "bugs": "https://github.com/wardrune/wardrune/issues",
   "type": "module",
   "bin": {
     "wardrune": "dist/index.js"
@@ -11,6 +25,7 @@
     "extension"
   ],
   "scripts": {
+    "prepack": "rm -rf dist && npm run build",
     "build": "tsc && chmod +x dist/index.js",
     "start": "node dist/index.js",
     "dev": "tsx src/index.ts",
