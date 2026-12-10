@@ -25,7 +25,10 @@ wardrune`;
   }}
 >
   <h2>Install</h2>
-  <p>Node.js 22+, macOS or Linux.</p>
+  <p>
+    Node.js 22+, macOS, Linux or Windows (experimental). Homebrew is macOS and Linux only; on
+    Windows use npm. <a href="/wardrune/getting-started/#windows-experimental">What each system lacks</a>.
+  </p>
   <Code code={install} lang="bash" />
 
   <h2>What it does</h2>
@@ -39,16 +42,16 @@ wardrune`;
       derivation.
     </Card>
     <Card title="Browser fill, on your say" icon="laptop">
-      Fill logins in Chrome, Chromium or Brave from the running TUI. Exact-origin match, and every
+      Fill logins in Chrome, Chromium or Brave from the running TUI (macOS and Linux). Exact-origin match, and every
       fill needs <code>y</code> in the terminal.
     </Card>
     <Card title="Send to iPhone" icon="phone">
       Move a password, or all of them, to the iPhone app with one QR scan, directly over local
-      Wi-Fi. iOS AutoFill included.
+      Wi-Fi. iOS AutoFill included. Needs a Mac.
     </Card>
     <Card title="Agent Broker" icon="puzzle">
       An AI agent calls an API through MCP with a token it never sees. One origin per
-      token, approved in the terminal.
+      token, approved in the terminal. macOS and Linux.
     </Card>
     <Card title="Bring your vault" icon="download">
       Import from Bitwarden, 1Password, KeePass, browser exports or CSV, with a preview before
