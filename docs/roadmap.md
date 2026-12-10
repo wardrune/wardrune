@@ -24,11 +24,11 @@ Setup, unlock, typed entries, search, pinning, tags, masked secrets, clipboard c
 - [x] Encrypted per-entry version history; restore edited or deleted entries from the TUI (TIM-176).
 - [x] SSH agent backed by vault keys, approved per signature (TIM-179).
 - [x] Agent Broker limits by method and path, .env import, short-lived returned tokens, API key expiry and activity filters (TIM-177, TIM-180–TIM-183).
+- [x] Public source repo and live docs site (TIM-186).
+- [x] Install with `npm i -g wardrune` or Homebrew, with signed release checksums (TIM-189).
 
 ## Now
 
-- [ ] Public source repo and live docs site (TIM-186).
-- [ ] Install in one line with `npm i -g wardrune` or Homebrew, with signed release checksums (TIM-189).
 - [ ] `wardrune agent setup`: from install to an agent's first approved call in two minutes (TIM-190).
 
 ## Next

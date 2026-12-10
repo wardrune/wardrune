@@ -22,7 +22,7 @@ See how to [add a login](docs/getting-started.md#add-a-login) or [preview an imp
 Node.js 22+, macOS or Linux.
 
 ```bash
-npm install -g wardrune
+npm install -g wardrune      # or: brew install wardrune/tap/wardrune
 wardrune
 ```
 

@@ -12,6 +12,7 @@ Local encrypted password manager TUI (Ink + React). Node 22+. ESM (`"type": "mod
 - `npm run build` — compile to `dist/`
 - `npm run dev` — run the TUI
 - `npm start` — run the compiled binary
+- Release: push a `v<version>` tag; `.github/workflows/release.yml` publishes to npm and signs `SHA256SUMS` (`release-signers`). Homebrew formula lives in `wardrune/homebrew-tap`. See CONTRIBUTING.md
 
 Needs an interactive TTY. Vault file lives at `$WARDRUNE_HOME/vault.json`, or `~/.wardrune/vault.json` if unset. Tests should set `WARDRUNE_HOME` to a temp dir. Idle auto-lock defaults to 5 minutes; override with `WARDRUNE_IDLE_LOCK_MS`. Auto-backup: `WARDRUNE_BACKUP_DIR` (off when unset) and `WARDRUNE_BACKUP_KEEP` (default 7).
 
