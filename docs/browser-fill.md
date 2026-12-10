@@ -8,13 +8,12 @@ Fill a login in Chrome, Chromium or Brave from the running Wardrune TUI. Local o
 ## Setup (macOS or Linux; Chrome, Chromium or Brave)
 
 ```bash
-npm run build
-node dist/index.js browser install   # or `wardrune browser install` once linked
+wardrune browser install
 ```
 
-`install` writes the host manifest for each of those browsers that has a profile on this machine (Chrome when none does yet). Run it again after installing another browser.
+`install` writes the host manifest for each of those browsers that has a profile on this machine (Chrome when none does yet), and prints where the extension folder is. Run it again after installing another browser.
 
-1. Open `chrome://extensions` (`brave://extensions` in Brave), turn on **Developer mode**, click **Load unpacked**, and pick this repo's `extension/` folder. Its id must be `cfnelpioilajkdodggejgljdjfcncopl` (pinned by the `key` in its manifest).
+1. Open `chrome://extensions` (`brave://extensions` in Brave), turn on **Developer mode**, click **Load unpacked**, and pick the `extension/` folder that `install` printed. Its id must be `cfnelpioilajkdodggejgljdjfcncopl` (pinned by the `key` in its manifest).
 2. Restart Wardrune. It opens its fill socket only once the host is installed.
 3. On a login page, click the Wardrune toolbar button (or press Ctrl+Shift+L). Switch to the terminal, check the site, pick the entry and press `y`. Keys pressed in the first second after the prompt appears don't approve it, so a keystroke meant for another screen can't approve a fill.
 

@@ -12,8 +12,16 @@ Wardrune is a password manager that runs in your terminal. Your vault is one enc
 
 ## Install
 
+With npm:
+
 ```bash
 npm install -g wardrune
+```
+
+Or with Homebrew:
+
+```bash
+brew install wardrune/tap/wardrune
 ```
 
 Or try it without installing: `npx wardrune`.
