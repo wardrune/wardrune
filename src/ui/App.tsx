@@ -303,7 +303,7 @@ export function App({ controller }: { controller?: VaultController }) {
         key="main"
         onSecret={() => show("secret-gate")}
         secretSequence={vault.secretSequence()}
-        onAgentActivity={() => show("agent-activity")}
+        onAgentActivity={process.platform === "win32" ? undefined : () => show("agent-activity")}
         backupNotice={vault.getBackupNotice()}
         entries={session.payload.entries}
         onAdd={() => show("add")}
