@@ -1,6 +1,6 @@
 {
   "name": "wardrune",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Local encrypted password manager TUI",
   "keywords": [
     "password-manager",
