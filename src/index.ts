@@ -1,6 +1,9 @@
 #!/usr/bin/env node
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import {
+  type DotenvKey,
   ImportReadError,
   agentOrigin,
   dotenvImport,
@@ -27,7 +30,9 @@ import { acquireInstanceLock } from "./instanceLock.js";
 import { defaultTranscriptDirs, scanForLeaks } from "./leakScan.js";
 import { extensionDir, installBrowserFill, uninstallBrowserFill } from "./nativeHost.js";
 import { RELAY_FINGERPRINT, runMcpServer } from "./mcp.js";
-import { MIN_SECRET_LENGTH } from "./agentBroker.js";
+import { AGENT_TAG, MIN_SECRET_LENGTH } from "./agentBroker.js";
+import { claudeAddArgs, findOnPath, mcpJson, mcpServer, shellLine } from "./agentSetup.js";
+import { MASTER_PASSWORD_TOO_SHORT, MIN_MASTER_PASSWORD_LENGTH } from "./password.js";
 import { App } from "./ui/App.js";
 import { disableMouseTracking, installMouseStdin } from "./ui/mouse.js";
 import { VaultController } from "./vaultController.js";
@@ -47,6 +52,7 @@ import {
   vaultFactors,
   vaultFingerprint,
   restoreVaultText,
+  vaultExists,
   writeOutsideVault,
 } from "./vault.js";
 
@@ -123,6 +129,11 @@ async function runCommand(cmd: Exclude<Command, { kind: "tui" }>): Promise<void>
 
   if (cmd.kind === "agent-import") {
     await runAgentImport(cmd.src);
+    return;
+  }
+
+  if (cmd.kind === "agent-setup") {
+    await runAgentSetup(cmd.src);
     return;
   }
 
@@ -238,65 +249,228 @@ async function runImport(src: string): Promise<void> {
 async function runAgentImport(src: string): Promise<void> {
   if (!process.stdin.isTTY)
     throw new Error("Agent import requires an interactive terminal to ask each key's origin.");
-  const keys = dotenvKeys(
-    await readFile(src, "utf8").catch(() => Promise.reject(new ImportReadError())),
-  );
+  const keys = await readDotenv(src);
   if (!keys.length) throw new Error(`No keys found in ${src}`);
   const release = acquireInstanceLock();
   const vault = new VaultController();
   try {
     await vault.unlock(await readMasterPassword(), { keyfile: process.env.WARDRUNE_KEYFILE });
+    if (!(await importDotenv(vault, src, keys))) return;
     process.stdout.write(
-      `${keys.length} keys in ${src}. Give each the one https origin it may be sent to; blank skips it.\n`,
-    );
-    const prompt = createInterface({ input: process.stdin, output: process.stderr });
-    const origins = new Map<string, string>();
-    const taken = vault.agentCredentialNames();
-    let imported: { name: string; url: string }[];
-    try {
-      for (const { name, value } of keys) {
-        // Skipped in the preview with its reason.
-        if (value.length < MIN_SECRET_LENGTH || taken.has(name)) continue;
-        for (;;) {
-          const input = await prompt.question(`${name} (${value.length} characters) origin: `);
-          if (!input.trim()) break;
-          const origin = agentOrigin(input);
-          if (origin) {
-            origins.set(name, origin);
-            break;
-          }
-          process.stderr.write("Enter an https origin, e.g. https://api.github.com (no path).\n");
-        }
-      }
-      const parsed = dotenvImport(keys, (name) => origins.get(name), taken);
-      imported = parsed.items.map(({ fields }) => ({
-        name: fields.name,
-        url: fields.type === "apiKey" ? fields.url : "",
-      }));
-      const preview = await vault.previewImport(parsed);
-      process.stdout.write(`${importSummary(preview).join("\n")}\n`);
-      if (!preview.total) return;
-      const answer = await prompt.question("Add these entries? [y/N] ");
-      if (answer.trim().toLowerCase() !== "y") {
-        process.stdout.write("Import canceled.\n");
-        return;
-      }
-      await vault.importEntries(preview);
-    } finally {
-      prompt.close();
-    }
-    process.stdout.write(
-      `Imported ${imported.length} agent credentials. Use them in headers as:\n`,
-    );
-    for (const { name, url } of imported) process.stdout.write(`  {{${name}}}  ${url}\n`);
-    process.stdout.write(
-      `Register Wardrune with Claude Code (once):\n  claude mcp add wardrune -- wardrune mcp\n` +
-        `${src} was not changed. Delete it once your agent uses Wardrune, so agents can't read the keys from it.\n`,
+      `Register Wardrune with your agent (once):\n  wardrune agent setup\n  or: claude mcp add wardrune -- wardrune mcp\n`,
     );
   } finally {
     vault.lock();
     release();
   }
+}
+
+function readDotenv(src: string): Promise<DotenvKey[]> {
+  return readFile(src, "utf8").then(dotenvKeys, () => Promise.reject(new ImportReadError()));
+}
+
+/** Asks each key's origin, previews, imports on `y`. Returns how many were imported. */
+async function importDotenv(
+  vault: VaultController,
+  src: string,
+  keys: DotenvKey[],
+): Promise<number> {
+  process.stdout.write(
+    `${keys.length} keys in ${src}. Give each the one https origin it may be sent to; blank skips it.\n`,
+  );
+  const origins = new Map<string, string>();
+  const taken = vault.agentCredentialNames();
+  for (const { name, value } of keys) {
+    // Skipped in the preview with its reason.
+    if (value.length < MIN_SECRET_LENGTH || taken.has(name)) continue;
+    for (;;) {
+      const input = await ask(`${name} (${value.length} characters) origin: `);
+      if (!input.trim()) break;
+      const origin = agentOrigin(input);
+      if (origin) {
+        origins.set(name, origin);
+        break;
+      }
+      process.stderr.write("Enter an https origin, e.g. https://api.github.com (no path).\n");
+    }
+  }
+  const parsed = dotenvImport(keys, (name) => origins.get(name), taken);
+  const preview = await vault.previewImport(parsed);
+  process.stdout.write(`${importSummary(preview).join("\n")}\n`);
+  if (!preview.total) return 0;
+  if (!yes(await ask("Add these entries? [y/N] "), false)) {
+    process.stdout.write("Import canceled.\n");
+    return 0;
+  }
+  await vault.importEntries(preview);
+  process.stdout.write(
+    `Imported ${parsed.items.length} agent credentials. Use them in headers as:\n`,
+  );
+  for (const { fields } of parsed.items) {
+    process.stdout.write(`  {{${fields.name}}}  ${fields.type === "apiKey" ? fields.url : ""}\n`);
+  }
+  process.stdout.write(
+    `${src} was not changed. Delete it once your agent uses Wardrune, so agents can't read the keys from it.\n`,
+  );
+  return parsed.items.length;
+}
+
+/**
+ * Install to first approved agent call (TIM-190): create or unlock the vault, import a
+ * `.env` or add one key, register `wardrune mcp` with the agent, then start the TUI.
+ */
+async function runAgentSetup(src: string | undefined): Promise<void> {
+  if (process.platform === "win32") throw new Error("Agent Broker doesn't work on Windows yet");
+  if (!process.stdin.isTTY) throw new Error("Agent setup needs an interactive terminal.");
+  const envFile = src ?? (existsSync(".env") ? ".env" : undefined);
+  const keys = envFile ? await readDotenv(envFile) : [];
+  if (src && !keys.length) throw new Error(`No keys found in ${src}`);
+  const release = acquireInstanceLock();
+  const vault = new VaultController();
+  let credentials: string[];
+  try {
+    if (vaultExists()) {
+      process.stderr.write(`Unlock your vault at ${getVaultPath()}.\n`);
+      await vault.unlock(await readMasterPassword(), { keyfile: process.env.WARDRUNE_KEYFILE });
+    } else {
+      process.stderr.write(
+        `No vault yet: making one at ${getVaultPath()}.\nChoose a master password of ${MIN_MASTER_PASSWORD_LENGTH} or more characters. Nobody can reset it, so write it down (or make recovery shares later with wardrune kit --shares 2/3).\n`,
+      );
+      await vault.create(await readNewMasterPassword());
+    }
+    const existing = vault.agentCredentialNames().size;
+    let imported = 0;
+    if (envFile && keys.length) {
+      if (
+        yes(
+          await ask(`Import ${keys.length} keys from ${envFile} as agent credentials? [Y/n] `),
+          true,
+        )
+      )
+        imported = await importDotenv(vault, envFile, keys);
+    }
+    if (!imported) {
+      // Default yes only when the agent would otherwise have nothing to use.
+      const question = existing
+        ? `You have ${existing} agent credentials. Add another API key? [y/N] `
+        : "Add an API key for your agent now? [Y/n] ";
+      if (yes(await ask(question), !existing)) await addAgentKey(vault);
+    }
+    credentials = [...vault.agentCredentialNames()];
+  } finally {
+    vault.lock();
+    release();
+  }
+
+  const server = mcpServer();
+  const claude = findOnPath("claude");
+  let registered = false;
+  if (claude) {
+    const args = claudeAddArgs(server);
+    if ((await run(claude, ["mcp", "get", "wardrune"], "ignore")) === 0) {
+      registered = true;
+      process.stdout.write(
+        "Claude Code already has a wardrune MCP server: claude mcp get wardrune shows it, claude mcp remove wardrune clears it to register again.\n",
+      );
+    } else if (
+      yes(
+        await ask(
+          `Register Wardrune with Claude Code?\n  ${shellLine(["claude", ...args])}\n[Y/n] `,
+        ),
+        true,
+      )
+    ) {
+      registered = (await run(claude, args, "inherit")) === 0;
+      if (!registered)
+        process.stderr.write("claude mcp add failed; run the line above yourself.\n");
+    } else {
+      process.stdout.write(`Run it yourself when ready:\n  ${shellLine(["claude", ...args])}\n`);
+    }
+  } else {
+    process.stdout.write(
+      `For Claude Code:\n  ${shellLine(["claude", ...claudeAddArgs(server)])}\n`,
+    );
+  }
+  process.stdout.write(
+    `${registered ? "Other agents" : "Other agents (Cursor, Claude Desktop, Windsurf...)"}: add this to their MCP config:\n${mcpJson(server)}\n`,
+  );
+
+  process.stdout.write(
+    `\n${credentials.length ? `Agent credentials: ${credentials.join(", ")}.` : "No agent credentials yet: give an API key entry the tag agent in the TUI."}\n` +
+      "Next: keep Wardrune open and unlocked, restart your agent, and ask it to list its Wardrune\n" +
+      "credentials and call your API with one. Approve the request in Wardrune with y.\n",
+  );
+  if (yes(await ask("Start Wardrune now? [Y/n] "), true)) await launchTui();
+}
+
+/** One API key by hand, tagged `agent`. The key is read without echo. */
+async function addAgentKey(vault: VaultController): Promise<void> {
+  const taken = vault.agentCredentialNames();
+  let name = "";
+  for (;;) {
+    name = (await ask("Name, used as {{name}} in headers (e.g. github): ")).trim();
+    if (!name) return;
+    if (/[{}\s]/.test(name)) process.stderr.write("No spaces or braces in the name.\n");
+    else if (taken.has(name)) process.stderr.write(`An agent credential named ${name} exists.\n`);
+    else break;
+  }
+  let url: string | null = null;
+  while (!url) {
+    url = agentOrigin(await ask("The one https origin it may be sent to (e.g. api.github.com): "));
+    if (!url)
+      process.stderr.write("Enter an https origin, e.g. https://api.github.com (no path).\n");
+  }
+  let key = "";
+  while (key.length < MIN_SECRET_LENGTH) {
+    key = (await readMasterPassword("API key (hidden)")).trim();
+    if (key.length < MIN_SECRET_LENGTH)
+      process.stderr.write(
+        `The broker only uses keys of ${MIN_SECRET_LENGTH} or more characters.\n`,
+      );
+  }
+  await vault.add({ type: "apiKey", name, key, url, tags: [AGENT_TAG] });
+  process.stdout.write(`Saved ${name} for ${url}. Use it in headers as {{${name}}}.\n`);
+}
+
+async function readNewMasterPassword(): Promise<string> {
+  for (;;) {
+    const password = await readMasterPassword("New master password");
+    if ([...password].length < MIN_MASTER_PASSWORD_LENGTH) {
+      process.stderr.write(`${MASTER_PASSWORD_TOO_SHORT}.\n`);
+      continue;
+    }
+    if (password === (await readMasterPassword("Repeat master password"))) return password;
+    process.stderr.write("Passwords do not match.\n");
+  }
+}
+
+async function ask(question: string): Promise<string> {
+  const prompt = createInterface({ input: process.stdin, output: process.stderr });
+  try {
+    // Raw mode: Ctrl+C reaches readline, not the process. Cancel like the password prompt does.
+    return await new Promise<string>((resolve, reject) => {
+      prompt.once("SIGINT", () => {
+        process.stderr.write("\n");
+        reject(new Error("Command canceled"));
+      });
+      prompt.question(question).then(resolve, reject);
+    });
+  } finally {
+    prompt.close();
+  }
+}
+
+function yes(answer: string, byDefault: boolean): boolean {
+  const value = answer.trim().toLowerCase();
+  return value ? value === "y" || value === "yes" : byDefault;
+}
+
+function run(command: string, args: string[], stdio: "ignore" | "inherit"): Promise<number> {
+  return new Promise((resolve) => {
+    spawn(command, args, { stdio: ["ignore", stdio, stdio] })
+      .on("error", () => resolve(-1))
+      .on("exit", (code) => resolve(code ?? -1));
+  });
 }
 
 async function runShareCommand(

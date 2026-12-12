@@ -23,6 +23,17 @@ describe("parseCommand", () => {
     expect(parseCommand(["agent", "import", "--force", ".env"])).toBeNull();
   });
 
+  it("parses agent setup with an optional .env path", () => {
+    expect(parseCommand(["agent", "setup"])).toEqual({ kind: "agent-setup" });
+    expect(parseCommand(["agent", "setup", "app/.env"])).toEqual({
+      kind: "agent-setup",
+      src: "app/.env",
+    });
+    expect(parseCommand(["agent", "setup", "a", "b"])).toBeNull();
+    expect(parseCommand(["agent", "setup", "--force"])).toBeNull();
+    expect(parseCommand(["agent"])).toBeNull();
+  });
+
   it("parses backup with and without a path", () => {
     expect(parseCommand(["backup"])).toEqual({ kind: "backup", dest: undefined });
     expect(parseCommand(["backup", "out.json"])).toEqual({ kind: "backup", dest: "out.json" });

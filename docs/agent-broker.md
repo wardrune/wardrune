@@ -7,9 +7,26 @@ Let an AI agent use an API token without ever seeing it. The agent asks Wardrune
 
 It's on whenever the TUI is unlocked, but sees only entries you tag `agent`. Every request needs your approval in the terminal, or a lease you granted earlier. To turn it off, remove the `agent` tag from your entries.
 
-Works on macOS and Linux. On Windows, `wardrune mcp` exits with a message saying so.
+Works on macOS and Linux. On Windows, `wardrune mcp` and `wardrune agent setup` exit with a message saying so.
 
 ## Setup
+
+One command takes you from install to your agent's first approved call:
+
+```bash
+wardrune agent setup        # or: wardrune agent setup path/to/.env
+```
+
+It:
+
+1. Creates your vault if there isn't one (master password asked twice, 12 or more characters), or unlocks it.
+2. Offers to [import](#import-a-env-file) the `.env` in the current folder, or the one you named. Without one, it offers to add a single API key by hand: a name, the one https origin it may be sent to, and the key, typed without echo.
+3. Registers `wardrune mcp` with Claude Code (`claude mcp add --scope user`, so every project sees it) after asking, if `claude` is on your PATH, and prints the `mcpServers` JSON for other MCP clients such as Cursor or Claude Desktop. The command points at the `wardrune` you ran and carries `WARDRUNE_HOME` when it's set.
+4. Offers to start the TUI. Unlock it, restart your agent, and ask it to call your API with the credential. Approve the request with `y`.
+
+It never changes or deletes the `.env` file, prints no secret, and runs again safely: an existing vault is unlocked, and a Claude Code server already named `wardrune` is left alone (`claude mcp remove wardrune` to register again).
+
+### By hand
 
 1. In Wardrune, store the token as an **API key** entry. Set its URL to the one origin it may be sent to, for example `https://api.github.com`, and give it the tag `agent`. Password entries tagged `agent` work too; their password is the secret.
 2. Start the TUI and unlock it:
@@ -36,7 +53,7 @@ wardrune agent import .env
 
 It asks for the master password, lists each key with its length (never its value), and asks for the one https origin that key may be sent to, such as `api.github.com` or `https://api.openai.com`. Leave it blank to skip the key. Origins only: no path, port is fine. Keys with an empty value or fewer than 8 characters are skipped, since the broker won't use them, and so are keys named like an `agent` credential you already have, since two credentials with one name both stop working. The usual import preview follows, then nothing is saved until you answer `y`.
 
-Each key becomes an **API key** entry named after the key, tagged `agent`, with that origin. Wardrune then prints the placeholder for each, e.g. `{{GITHUB_TOKEN}}`, and the `claude mcp add` line. The file is parsed with Node's own `.env` parser and is never changed or deleted. Delete it yourself once your agent uses Wardrune, since any agent that can read your project can read the file. Add method and path limits afterwards by editing the entry.
+Each key becomes an **API key** entry named after the key, tagged `agent`, with that origin. Wardrune then prints the placeholder for each, e.g. `{{GITHUB_TOKEN}}`. `wardrune agent setup` runs this same import, then registers the MCP server. The file is parsed with Node's own `.env` parser and is never changed or deleted. Delete it yourself once your agent uses Wardrune, since any agent that can read your project can read the file. Add method and path limits afterwards by editing the entry.
 
 ## Method and path limits
 

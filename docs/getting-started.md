@@ -105,6 +105,7 @@ Everything else works on all three.
 
 ## Next steps
 
+- [Let your AI agent use API keys without seeing them](agent-broker.md): `wardrune agent setup`
 - [Back up your vault](backup.md), automatically if you like
 - [Add a keyfile or YubiKey](second-factor.md) as a second unlock factor
 - [Fill logins in your browser](browser-fill.md)
