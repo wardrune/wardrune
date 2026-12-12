@@ -4,7 +4,7 @@ import { Card, CardGrid, Code, LinkCard } from "@astrojs/starlight/components";
 
 const repo = "https://github.com/wardrune/wardrune";
 const install = `npm install -g wardrune   # or: brew install wardrune/tap/wardrune
-wardrune`;
+wardrune agent setup`;
 ---
 
 <StarlightPage
@@ -14,11 +14,12 @@ wardrune`;
       "A local, encrypted password manager for your terminal. No account, no server, no sync.",
     template: "splash",
     hero: {
-      title: "Your passwords, in your terminal.",
+      title: "Your AI agent uses your API keys. It never sees them.",
       tagline:
-        "Wardrune is an open source password manager that lives in one encrypted file on your machine. No account, no server, no sync service.",
+        "Wardrune's Agent Broker fills the token into the request in your terminal, sends it only to the one origin you allowed, and redacts the reply. You approve each call. Under it, an open source password manager in one encrypted file on your machine: no account, no server, no sync.",
       actions: [
-        { text: "Get started", link: "/wardrune/getting-started/", icon: "right-arrow" },
+        { text: "Set up your agent", link: "/wardrune/agent-broker/", icon: "right-arrow" },
+        { text: "Get started", link: "/wardrune/getting-started/", variant: "secondary" },
         { text: "View on GitHub", link: repo, icon: "github", variant: "minimal" },
       ],
     },
@@ -28,11 +29,18 @@ wardrune`;
   <p>
     Node.js 22+, macOS, Linux or Windows (experimental). Homebrew is macOS and Linux only; on
     Windows use npm. <a href="/wardrune/getting-started/#windows-experimental">What each system lacks</a>.
+    On macOS and Linux, <code>wardrune agent setup</code> makes your vault, imports a
+    <code>.env</code> if you have one, and registers Wardrune with Claude Code or any MCP client.
   </p>
   <Code code={install} lang="bash" />
 
   <h2>What it does</h2>
   <CardGrid>
+    <Card title="Agent Broker" icon="puzzle">
+      An AI agent calls an API through MCP with a token it never sees. One origin per token,
+      optional method and path limits, every call approved or leased in the terminal, and an
+      audit log. macOS and Linux.
+    </Card>
     <Card title="Local and encrypted" icon="seti:lock">
       One vault file, sealed with AES-256-GCM and an scrypt key. Atomic saves, encrypted backups,
       clipboard auto-clear and idle lock.
@@ -48,10 +56,6 @@ wardrune`;
     <Card title="Send to iPhone" icon="phone">
       Move a password, or all of them, to the iPhone app with one QR scan, directly over local
       Wi-Fi. iOS AutoFill included. Needs a Mac.
-    </Card>
-    <Card title="Agent Broker" icon="puzzle">
-      An AI agent calls an API through MCP with a token it never sees. One origin per
-      token, approved in the terminal. macOS and Linux.
     </Card>
     <Card title="Bring your vault" icon="download">
       Import from Bitwarden, 1Password, KeePass, browser exports or CSV, with a preview before

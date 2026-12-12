@@ -112,6 +112,9 @@ export function installMouseStdin(): NodeJS.ReadStream {
       filtered.write(output);
     }
   });
+  // A 'data' listener doesn't restart a stream something paused on purpose (readline's
+  // close does), e.g. when `agent setup` starts the TUI after its prompts.
+  tty.resume();
 
   return filtered as unknown as NodeJS.ReadStream;
 }
