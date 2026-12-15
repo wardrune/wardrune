@@ -25,7 +25,7 @@ export function subscribeMouse(handler: MouseHandler): () => void {
   };
 }
 
-function dispatchMouse(event: MouseEvent): void {
+export function dispatchMouse(event: MouseEvent): void {
   for (const handler of handlers) {
     handler(event);
   }
