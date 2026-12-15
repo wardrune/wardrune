@@ -1,8 +1,9 @@
 import { useEffect, useRef } from "react";
 import { useInput } from "ink";
 import { idleLockMs } from "../idleLock.js";
+import { subscribeMouse } from "./mouse.js";
 
-/** While enabled, any key resets the idle clock; after idleLockMs() with no keys, call onLock. */
+/** While enabled, any key or mouse event resets the idle clock; after idleLockMs() with no keys, call onLock. */
 export function useIdleLock(enabled: boolean, onLock: () => void): void {
   const lastActivity = useRef(Date.now());
   const onLockRef = useRef(onLock);
@@ -21,6 +22,16 @@ export function useIdleLock(enabled: boolean, onLock: () => void): void {
     },
     { isActive: enabled },
   );
+
+  // Mouse events are stripped from stdin before Ink sees them, so useInput never fires for them.
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+    return subscribeMouse(() => {
+      lastActivity.current = Date.now();
+    });
+  }, [enabled]);
 
   useEffect(() => {
     if (!enabled) {
