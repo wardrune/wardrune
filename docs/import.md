@@ -42,6 +42,23 @@ Imported entries get new ids and creation times. Existing entries are left uncha
 Plaintext export files hold every secret unencrypted. Keep them private and delete them once imported.
 :::
 
+## Share entries
+
+Send entries to someone else who uses Wardrune, as a signed file that only their vault can open.
+
+1. Each of you runs `wardrune key` and sends the other the line starting `wrk1.`.
+2. Each of you runs `wardrune trust <name> <key>` with the other's line. Compare the fingerprint it prints with the one their `wardrune key` shows, in person or on a call.
+3. Seal one entry by its exact name, or every entry with a tag:
+
+   ```bash
+   wardrune share --to sam --entry github github.wrs
+   wardrune share --to sam --tag work --expires 7 work.wrs
+   ```
+
+4. They import the file like any other: `wardrune import work.wrs`, or **Import entries** in the **Vault** menu.
+
+Import refuses a bundle that was sealed for a different vault, comes from a key you haven't trusted, has been changed, or is past its `--expires` date. Otherwise you get the usual [preview](#preview). Only the entries' fields travel: password history and attachments stay behind.
+
 ## Export
 
 Choose **Export plaintext** from the **Vault** menu, or:

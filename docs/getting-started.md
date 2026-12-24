@@ -79,7 +79,7 @@ Copying needs a clipboard tool: `wl-clipboard` on Wayland (2.3+ so copied secret
 sudo pacman -S --needed nodejs npm wl-clipboard
 ```
 
-Bookmarks open in a private window in Chrome, Chromium or Brave, else in your default browser (`xdg-open`). To launch Wardrune from a key on Hyprland, add a line like this to `~/.config/hypr/bindings.conf`:
+Bookmarks open in your default browser (`xdg-open`). To launch Wardrune from a key on Hyprland, add a line like this to `~/.config/hypr/bindings.conf`:
 
 ```text
 bind = SUPER SHIFT, P, exec, uwsm app -- $terminal -e wardrune

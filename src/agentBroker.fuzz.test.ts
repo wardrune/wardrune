@@ -283,7 +283,12 @@ describe("requestWithCredential fuzz", () => {
       const where = `case ${i}: ${JSON.stringify(request)}`;
 
       // No secret of any credential comes back to the agent.
-      for (const secret of secrets) expect(JSON.stringify(reply), where).not.toContain(secret);
+      // One `expect` over a filtered list: one per secret made this test time out on a busy machine.
+      const text = JSON.stringify(reply);
+      expect(
+        secrets.filter((secret) => text.includes(secret)),
+        where,
+      ).toEqual([]);
       if (calls.length === 0) continue;
       const [{ args, stdin }] = calls;
 
@@ -294,10 +299,11 @@ describe("requestWithCredential fuzz", () => {
       ran.add(name);
       expect(new URL(args[args.indexOf("--url") + 1]).host, where).toBe(host);
       // Only its own secret reached curl, only on stdin, and only where its own placeholder was.
-      for (const other of secrets) {
-        expect(args.join("\n"), where).not.toContain(other);
-        if (other !== secret) expect(stdin, where).not.toContain(other);
-      }
+      const argv = args.join("\n");
+      expect(
+        secrets.filter((s) => argv.includes(s) || (s !== secret && stdin.includes(s))),
+        where,
+      ).toEqual([]);
       const asked = Object.values(headers).join("").split(`{{${name}}}`).length - 1;
       expect(stdin.split(secret).length - 1, where).toBe(asked);
     }

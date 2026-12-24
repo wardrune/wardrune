@@ -22,8 +22,6 @@ const inner: typeof normal = {
 
 export const theme = { ...normal };
 
-export type ThemeColor = string;
-
 /**
  * Swap the palette in place; App calls it on every render before its children,
  * so every screen reads the current one.
