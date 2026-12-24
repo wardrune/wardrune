@@ -18,7 +18,7 @@ Every screen shows its keys in the footer. Where a screen has buttons, the mouse
 | `l` | Lock |
 | `q` | Quit |
 
-The **Vault** menu holds Create encrypted backup, Restore encrypted backup, Import entries, Export plaintext, Change master password, Health check, Leak scan, and, when available, Agent activity and Send all to iPhone.
+The **Vault** menu holds Create encrypted backup, Restore encrypted backup, Import entries, Export plaintext, Change master password, Health check, Leak scan, and, when available, Restore deleted entry, Agent activity and Send all to iPhone.
 
 The health check lists reused, weak and old passwords, and API keys past their expiry date. An API key entry has an optional **expires** date (`YYYY-MM-DD`, blank for none); from 14 days before it, the entry list marks the key with `!` and shows a warning line under the list.
 
@@ -35,7 +35,7 @@ The health check lists reused, weak and old passwords, and API keys past their e
 | Tab | **More** menu: pin, attachments, delete and so on |
 | Esc | Back |
 
-On a bookmark, `↑` `↓` select a link, Enter opens it in a private browser window and `c` copies it.
+On a bookmark, `↑` `↓` select a link, Enter opens it in your browser and `c` copies it.
 
 ## Unlock and setup
 

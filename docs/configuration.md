@@ -10,7 +10,7 @@ Wardrune has no config file. Everything is an environment variable.
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `WARDRUNE_HOME` | `~/.wardrune` | Folder holding `vault.json`, the instance lock and the browser fill socket |
-| `WARDRUNE_IDLE_LOCK_MS` | `300000` (5 min) | Lock after this many milliseconds without a keypress. Capped at 1 hour |
+| `WARDRUNE_IDLE_LOCK_MS` | `300000` (5 min) | Lock after this many milliseconds without a keypress, click or scroll. Capped at 1 hour |
 | `WARDRUNE_BACKUP_DIR` | unset (off) | Folder for [automatic backups](backup.md#automatic-backups) |
 | `WARDRUNE_BACKUP_KEEP` | `7` | How many automatic backups to keep |
 | `WARDRUNE_KEYFILE` | unset | Prefills the keyfile path on unlock; used by CLI commands. See [second factor](second-factor.md) |

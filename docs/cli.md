@@ -12,6 +12,9 @@ wardrune restore [--force] <path>
 wardrune restore [--force] --paper <folder|codes.txt>  # rebuild from a paper copy
 wardrune export [--force] <path> # plaintext Wardrune JSON
 wardrune import <path>           # unlock, preview, then confirm
+wardrune key                     # print your public key and fingerprint
+wardrune trust <name> <key>      # trust someone's public key
+wardrune share --to <name> (--entry <name> | --tag <tag>) [--expires <days>] [--force] <out.wrs>
 wardrune kit                     # print an emergency kit (no secrets)
 wardrune kit --shares K/N        # print K-of-N recovery shares of the master password
 wardrune recover                 # rebuild the master password from shares and set a new one
@@ -29,6 +32,7 @@ wardrune agent-log --export <path> [--format json|csv] [--force]
 | --- | --- |
 | `backup`, `restore` | [Backup and restore](backup.md) |
 | `export`, `import` | [Import and export](import.md) |
+| `key`, `trust`, `share` | [Share entries](import.md#share-entries) |
 | `kit` | [Emergency kit](backup.md#emergency-kit) |
 | `kit --shares`, `recover` | [Recovery shares](backup.md#recovery-shares) |
 | `kit --paper`, `restore --paper` | [Paper copy](backup.md#paper-copy) |
@@ -40,6 +44,6 @@ wardrune agent-log --export <path> [--format json|csv] [--force]
 
 ## Passwords on stdin
 
-`import`, `export`, `agent-log`, `leak-scan` and `kit --shares` prompt for the master password without echo. Scripts can pipe it as one line on stdin. Don't pass it with `echo` on a command line, where it lands in shell history. `agent setup` and `agent import` need an interactive terminal, since they ask for each key's origin, and so does `recover`.
+`import`, `export`, `agent-log`, `leak-scan`, `key`, `trust`, `share` and `kit --shares` prompt for the master password without echo. Scripts can pipe it as one line on stdin. Don't pass it with `echo` on a command line, where it lands in shell history. `agent setup` and `agent import` need an interactive terminal, since they ask for each key's origin, and so does `recover`.
 
 `--force` replaces a file that already exists. Without it, Wardrune refuses to overwrite.

@@ -23,6 +23,7 @@ Wardrune keeps every secret on your machine, in one encrypted file, and only eve
 The vault never leaves your machine. The core app makes no network calls. The features that talk to anything else are opt-in and local:
 
 - [Browser fill](browser-fill.md): a 0600 Unix socket, the exact origin must match, and every fill needs `y` in the terminal.
+- [SSH agent](ssh-agent.md): a 0600 Unix socket that serves only keys on entries you tag `ssh-agent`, with your approval before each signature or for a time you choose.
 - [iPhone transfer](iphone.md): directly between your devices on local Wi-Fi, over pinned TLS, with a one-time code.
 - [Agent Broker](agent-broker.md) (sees only entries you tag `agent`): sends a token only to the one https origin its entry names, after your approval. See its [threat model](agent-broker-threat-model.md).
 
