@@ -1,0 +1,17 @@
+diff --git a/apple/Shared/VaultStore.swift b/apple/Shared/VaultStore.swift
+index 7e27b9a..36eebee 100644
+--- a/apple/Shared/VaultStore.swift
++++ b/apple/Shared/VaultStore.swift
+@@ -94,7 +94,11 @@ struct VaultStore: Sendable {
+         do {
+             encrypted = try Data(contentsOf: file)
+         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+-            return []
++            // VERIFY SEED, never commit: sample entries, since the Simulator has no camera to scan a QR.
++            return [
++                MobileEntry(id: UUID(), fields: PasswordPayload(name: "Example login", username: "demo-user", password: "not-a-real-secret", url: "https://example.com", tags: ["demo"], totp: "JBSWY3DPEHPK3PXP")),
++                MobileEntry(id: UUID(), fields: PasswordPayload(name: "Example links", username: "", password: "", url: "", tags: [], kind: "bookmark", links: ["https://example.com"])),
++            ]
+         }
+         let plain = try AES.GCM.open(try AES.GCM.SealedBox(combined: encrypted), using: key)
+         let contents = try JSONDecoder().decode(Contents.self, from: plain)
