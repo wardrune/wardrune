@@ -54,6 +54,13 @@ case "${1:-}" in
     ;;
   stop)
     dir=$(vault)
+    # Closing `screen` alone leaves the app running, so end the app itself by the pid in its lock file.
+    pid=$(grep -oE '[0-9]+' "$dir/wardrune.lock" 2>/dev/null | head -1 || true)
+    if [ -n "$pid" ] && running; then
+      kill "$pid" 2>/dev/null || true
+      for _ in {1..25}; do kill -0 "$pid" 2>/dev/null || break; sleep 0.2; done
+      ! kill -0 "$pid" 2>/dev/null || { echo "Wardrune (pid $pid) did not quit; vault left in $dir" >&2; exit 1; }
+    fi
     if running; then screen -S "$session" -X quit; fi
     case "$dir" in */wardrune-verify.*) rm -rf "$dir" ;; esac
     rm -f "$state"
