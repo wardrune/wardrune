@@ -44,6 +44,6 @@ wardrune agent-log --export <path> [--format json|csv] [--force]
 
 ## Passwords on stdin
 
-`import`, `export`, `agent-log`, `leak-scan`, `key`, `trust`, `share` and `kit --shares` prompt for the master password without echo. Scripts can pipe it as one line on stdin. Don't pass it with `echo` on a command line, where it lands in shell history. `agent setup` and `agent import` need an interactive terminal, since they ask for each key's origin, and so does `recover`.
+`export`, `agent-log`, `leak-scan`, `key`, `trust`, `share` and `kit --shares` prompt for the master password without echo. Scripts can pipe it as one line on stdin. Don't pass it with `echo` on a command line, where it lands in shell history. `agent setup` and `agent import` need an interactive terminal, since they ask for each key's origin. So do `recover` and `import`, which also asks you to confirm its preview.
 
-`--force` replaces a file that already exists. Without it, Wardrune refuses to overwrite.
+`--force` replaces a file that already exists. Without it, Wardrune refuses to overwrite, except `backup`, which takes no `--force` and replaces an existing file.

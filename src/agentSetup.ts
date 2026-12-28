@@ -2,7 +2,7 @@ import { accessSync, constants, realpathSync } from "node:fs";
 import path from "node:path";
 
 /** How an agent starts `wardrune mcp` (TIM-190). Holds paths only, never a secret. */
-export type McpServer = { command: string; args: string[]; env: Record<string, string> };
+type McpServer = { command: string; args: string[]; env: Record<string, string> };
 
 /** First executable named `name` on `PATH`, or null. */
 export function findOnPath(name: string, envPath = process.env.PATH ?? ""): string | null {

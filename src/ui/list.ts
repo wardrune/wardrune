@@ -16,7 +16,7 @@ export function nextType(type: EntryType | null): EntryType | null {
 }
 
 /** Frame chrome lines: header, rule, gap, filter, actions, rule, footer. */
-export const LIST_CHROME_ROWS = 7;
+const LIST_CHROME_ROWS = 7;
 
 /** Visible list rows from terminal height; chrome leaves limited room. */
 export function windowSize(rows: number | undefined): number {

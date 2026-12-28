@@ -4,7 +4,7 @@ import { useInput } from "./useInput.js";
 import { useMouse } from "./mouse.js";
 import { theme } from "./theme.js";
 
-export type Row = { start: number; text: string; continues: boolean };
+type Row = { start: number; text: string; continues: boolean };
 
 const isHigh = (code: number) => code >= 0xd800 && code <= 0xdbff;
 const isLow = (code: number) => code >= 0xdc00 && code <= 0xdfff;
@@ -83,7 +83,7 @@ export function indexAt(rows: Row[], row: number, col: number): number {
 }
 
 /** The display row holding `cursor`. */
-export function rowOf(rows: Row[], cursor: number): number {
+function rowOf(rows: Row[], cursor: number): number {
   let found = 0;
   rows.forEach((row, index) => {
     if (row.start <= cursor) {
@@ -101,7 +101,7 @@ function lineBounds(value: string, cursor: number): { start: number; end: number
 }
 
 /** The cursor's column (in code points) within its display row. */
-export function columnOf(value: string, cursor: number, width = Number.MAX_SAFE_INTEGER): number {
+function columnOf(value: string, cursor: number, width = Number.MAX_SAFE_INTEGER): number {
   const rows = wrapRows(value, width);
   return pointCount(value.slice(rows[rowOf(rows, cursor)].start, cursor));
 }

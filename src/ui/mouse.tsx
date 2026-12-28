@@ -3,7 +3,7 @@ import { useContext, useEffect, useRef, type ReactNode } from "react";
 import { Box, measureElement, type DOMElement } from "ink";
 import { InputPaused } from "./useInput.js";
 
-export type MouseEvent = {
+type MouseEvent = {
   x: number;
   y: number;
   button: "left" | "other";
@@ -36,7 +36,7 @@ function parseButton(code: number): MouseEvent["button"] {
   return (code & ~28) === 0 ? "left" : "other";
 }
 
-export function extractMouse(buffer: string): {
+function extractMouse(buffer: string): {
   events: MouseEvent[];
   output: string;
   pending: string;

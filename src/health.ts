@@ -3,7 +3,7 @@ import type { VaultEntry } from "./types.js";
 /** Passwords unchanged for longer than this are flagged as old. */
 export const MAX_PASSWORD_AGE_DAYS = 365;
 /** Below this estimate a password is flagged as weak. */
-export const WEAK_PASSWORD_BITS = 60;
+const WEAK_PASSWORD_BITS = 60;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CLASSES: [RegExp, number][] = [
@@ -24,7 +24,7 @@ export function passwordBits(password: string): number {
 }
 
 /** Below this estimate a password rates "okay" rather than "great". */
-export const GREAT_PASSWORD_BITS = 90;
+const GREAT_PASSWORD_BITS = 90;
 
 export type PasswordRating = "bad" | "okay" | "great";
 
@@ -48,7 +48,7 @@ export type HealthIssue = {
 };
 
 /** API keys expiring within this many days get the home screen warning. */
-export const EXPIRY_WARNING_DAYS = 14;
+const EXPIRY_WARNING_DAYS = 14;
 
 /** A real `YYYY-MM-DD` date, or null. */
 export function parseExpiry(input: string): string | null {

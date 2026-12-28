@@ -57,7 +57,7 @@ export function incognitoCommands(
   }));
 }
 
-export type OpenUrlOptions = {
+type OpenUrlOptions = {
   platform?: NodeJS.Platform;
   spawn?: OpenSpawnLike;
   /** Try a Chrome-family incognito window first (hidden vault, TIM-197). */

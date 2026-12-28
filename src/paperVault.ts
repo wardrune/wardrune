@@ -13,8 +13,8 @@ import qrcode from "qrcode-generator";
 
 const PREFIX = "wrp1";
 /** Characters of base64url per QR: about version 22 at level M, 0.85 mm modules at 9 cm. */
-export const CHUNK_CHARS = 800;
-export const PARTS_PER_PAGE = 4;
+const CHUNK_CHARS = 800;
+const PARTS_PER_PAGE = 4;
 /** Above this, `wardrune kit --paper` warns that the copy is a lot of paper. */
 export const PAGE_WARNING = 25;
 
@@ -47,7 +47,7 @@ export class QrDecodeError extends Error {
   }
 }
 
-export function pageOf(part: number): number {
+function pageOf(part: number): number {
   return Math.ceil(part / PARTS_PER_PAGE);
 }
 

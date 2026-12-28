@@ -16,7 +16,7 @@ export const SITES = {
 
 export type SiteKey = keyof typeof SITES;
 
-export const SITE_KEYS = Object.keys(SITES) as SiteKey[];
+const SITE_KEYS = Object.keys(SITES) as SiteKey[];
 
 export function isSiteKey(value: unknown): value is SiteKey {
   return typeof value === "string" && Object.hasOwn(SITES, value);
@@ -70,7 +70,7 @@ export function linkUrl(site: SiteKey, line: string, template?: string): string 
  * the encrypted vault, never in source.
  * ponytail: no separate site list; a custom site lives as long as a bookmark uses it.
  */
-export function siteTemplate(site: SiteKey, template?: string): string | null {
+function siteTemplate(site: SiteKey, template?: string): string | null {
   return site === "other" ? (template ?? null) : SITES[site].template;
 }
 
@@ -101,7 +101,7 @@ export function customTemplates(entries: readonly EntryFields[]): string[] {
   return [...new Set(found)];
 }
 
-export type SiteChoice = { site: SiteKey; template?: string };
+type SiteChoice = { site: SiteKey; template?: string };
 
 /** Built-in presets, then the vault's custom templates, then plain `other`. */
 export function cycleSiteChoice(

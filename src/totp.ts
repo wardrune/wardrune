@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 
-export type TotpParams = {
+type TotpParams = {
   key: Buffer;
   digits: number;
   period: number;

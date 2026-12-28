@@ -8,7 +8,7 @@ import { normalizeEntry } from "./vault.js";
  * and the whole bundle is signed by the sender's Ed25519 key. One fresh key per bundle.
  */
 
-export const SHARE_FORMAT = "wardrune-share";
+const SHARE_FORMAT = "wardrune-share";
 const SHARE_VERSION = 1;
 const KEY_PREFIX = "wrk1";
 
@@ -157,7 +157,7 @@ const signed = (b: Omit<Bundle, "sig">) =>
   Buffer.from(JSON.stringify([header(b).toString(), b.iv, b.data, b.tag]));
 
 /** Fields only: no id, dates, pin, password history or attachments leave the vault. */
-export function shareFields(entry: VaultEntry): EntryFields {
+function shareFields(entry: VaultEntry): EntryFields {
   const {
     id: _id,
     createdAt: _createdAt,

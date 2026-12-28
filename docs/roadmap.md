@@ -26,10 +26,9 @@ Setup, unlock, typed entries, search, pinning, tags, masked secrets, clipboard c
 - [x] Agent Broker limits by method and path, .env import, short-lived returned tokens, API key expiry and activity filters (TIM-177, TIM-180–TIM-183).
 - [x] Public source repo and live docs site (TIM-186).
 - [x] Install with `npm i -g wardrune` or Homebrew, with signed release checksums (TIM-189).
-
-## Now
-
-- [ ] `wardrune agent setup`: from install to an agent's first approved call in two minutes (TIM-190).
+- [x] `wardrune agent setup`: from install to an agent's first approved call (TIM-190).
+- [x] Shamir K-of-N recovery shares for the master password (TIM-187).
+- [x] Paper/QR cold backup (TIM-188).
 
 ## Next
 
@@ -41,8 +40,7 @@ Setup, unlock, typed entries, search, pinning, tags, masked secrets, clipboard c
 ## Later
 
 - [ ] Swap share keys by QR as well as fingerprint (TIM-153).
-- [ ] More backup targets with their own schedules, and paper/QR cold backup (TIM-154, TIM-188).
-- [ ] Shamir K-of-N recovery shares for the master password (TIM-187).
+- [ ] More backup targets with their own schedules (TIM-154).
 - [ ] Hardware-bound unlock beyond YubiKey HMAC: FIDO2, Secure Enclave, TPM (TIM-155).
 - [ ] Argon2id option and post-quantum hybrid for sharing, each with its own reviewed ticket (TIM-155).
 

@@ -18,9 +18,9 @@ import { getVaultDir } from "./vault.js";
  * the running TUI's socket and passes the reply back. Never logs bodies.
  */
 
-export const HOST_NAME = "com.wardrune.fill";
+const HOST_NAME = "com.wardrune.fill";
 /** Id of `extension/` (from the `key` in its manifest). Only this extension may start the host. */
-export const EXTENSION_ID = "cfnelpioilajkdodggejgljdjfcncopl";
+const EXTENSION_ID = "cfnelpioilajkdodggejgljdjfcncopl";
 export const EXTENSION_ORIGIN = `chrome-extension://${EXTENSION_ID}/`;
 
 export class BrowserFillUnsupportedError extends Error {
@@ -91,7 +91,7 @@ export function manifestPaths(platform: NodeJS.Platform = process.platform): str
   return dirs.map((dir) => path.join(homedir(), dir, "NativeMessagingHosts", `${HOST_NAME}.json`));
 }
 
-/** True once `wardrune browser install` has run; the TUI opens its socket only then. */
+/** True once `wardrune browser install` has run. */
 export function browserFillInstalled(): boolean {
   try {
     return manifestPaths().some((file) => existsSync(file));
