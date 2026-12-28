@@ -9,7 +9,7 @@ export class ClipboardUnavailableError extends Error {
   }
 }
 
-export type SecretCopy = {
+type SecretCopy = {
   label: "password" | "key" | "note";
   value: string;
 };
@@ -102,7 +102,7 @@ export type MacPasteboard = {
   changeCount(): Promise<number>;
 };
 
-export type ClipboardWriteOptions = {
+type ClipboardWriteOptions = {
   platform?: NodeJS.Platform;
   spawn?: SpawnLike;
   /** Defaults to osascript on macOS; null turns it off. */
@@ -198,7 +198,7 @@ function macPasteboard(options: ClipboardWriteOptions): MacPasteboard | null {
   return osascriptPasteboard;
 }
 
-export type ClipboardCopyOptions = ClipboardWriteOptions & {
+type ClipboardCopyOptions = ClipboardWriteOptions & {
   delayMs?: number;
   onCleared?: () => void;
   onError?: () => void;
@@ -222,7 +222,7 @@ export function cancelScheduledClipboardClear(): void {
   }
 }
 
-export function scheduleClipboardClear(options: ClipboardCopyOptions = {}): void {
+function scheduleClipboardClear(options: ClipboardCopyOptions = {}): void {
   cancelScheduledClipboardClear();
   const seq = ++clearSeq;
   const delayMs = options.delayMs ?? CLIPBOARD_CLEAR_DELAY_MS;

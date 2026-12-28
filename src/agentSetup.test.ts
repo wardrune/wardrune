@@ -1,4 +1,12 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -7,7 +15,8 @@ import { claudeAddArgs, findOnPath, mcpJson, mcpServer, shellLine } from "./agen
 let dir: string;
 
 beforeEach(() => {
-  dir = mkdtempSync(path.join(tmpdir(), "wr-setup-"));
+  // Resolved because macOS temp folders sit behind a symlink and mcpServer returns real paths.
+  dir = realpathSync(mkdtempSync(path.join(tmpdir(), "wr-setup-")));
 });
 
 afterEach(() => {

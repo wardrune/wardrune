@@ -4,12 +4,12 @@ import type { VaultSession } from "./types.js";
 import { InvalidMasterPasswordError, backupEntryCount, backupVault, getVaultDir } from "./vault.js";
 
 /** Keep this many daily copies unless WARDRUNE_BACKUP_KEEP says otherwise. */
-export const DEFAULT_BACKUP_KEEP = 7;
+const DEFAULT_BACKUP_KEEP = 7;
 
 /** Only files matching this are ever written or pruned. */
 const NAME = /^wardrune-auto-\d{4}-\d{2}-\d{2}\.json$/;
 
-export type AutoBackupConfig = { dir: string; keep: number };
+type AutoBackupConfig = { dir: string; keep: number };
 
 /** WARDRUNE_BACKUP_DIR turns auto-backup on; WARDRUNE_BACKUP_KEEP sets how many to keep. */
 export function autoBackupConfig(env: NodeJS.ProcessEnv = process.env): AutoBackupConfig | null {

@@ -2,7 +2,7 @@ import { Text } from "ink";
 import { Clickable } from "./mouse.js";
 import { theme } from "./theme.js";
 
-export type ActionVariant = "primary" | "danger" | "ghost";
+type ActionVariant = "primary" | "danger" | "ghost";
 
 export function Action({
   label,

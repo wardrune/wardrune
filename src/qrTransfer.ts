@@ -4,7 +4,7 @@ import { linkUrl } from "./sites.js";
 import type { BookmarkFields, PasswordFields, VaultEntry } from "./types.js";
 
 export const RECEIVE_WINDOW_MS = 120_000;
-export const PAYLOAD_LIMIT = 512;
+const PAYLOAD_LIMIT = 512;
 /** Send all: the sealed batch travels over the pinned TLS socket, not in the QR. */
 export const BATCH_LIMIT = 1024 * 1024;
 const MAX_ADDRESSES = 8;

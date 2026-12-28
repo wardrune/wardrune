@@ -14,7 +14,7 @@ import { getVaultDir } from "./vault.js";
  * removing, locking and every extension get SSH_AGENT_FAILURE.
  */
 
-export const SSH_AGENT_TAG = "ssh-agent";
+const SSH_AGENT_TAG = "ssh-agent";
 const FAILURE = 5;
 const REQUEST_IDENTITIES = 11;
 const IDENTITIES_ANSWER = 12;
@@ -36,7 +36,7 @@ export type SshKey = {
 };
 
 /** What the server needs from the TUI. Null from `sign` answers SSH_AGENT_FAILURE. */
-export type SshAgentHandler = {
+type SshAgentHandler = {
   identities: () => SshKey[];
   sign: (blob: Buffer, data: Buffer, flags: number) => Promise<Buffer | null>;
 };
@@ -165,7 +165,7 @@ export function parsePrivateKey(text: string): KeyObject | null {
 }
 
 /** The public key in SSH wire format. */
-export function publicBlob(key: KeyObject): Buffer {
+function publicBlob(key: KeyObject): Buffer {
   const jwk = key.export({ format: "jwk" });
   if (key.asymmetricKeyType === "ed25519") {
     return Buffer.concat([str("ssh-ed25519"), str(Buffer.from(jwk.x ?? "", "base64url"))]);
@@ -270,7 +270,7 @@ async function reply(handler: SshAgentHandler, message: Buffer): Promise<Buffer>
   return fail;
 }
 
-export function getSshAgentSocketPath(): string {
+function getSshAgentSocketPath(): string {
   return path.join(getVaultDir(), "ssh-agent.sock");
 }
 

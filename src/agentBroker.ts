@@ -15,7 +15,7 @@ import type { VaultEntry } from "./types.js";
  */
 
 export const AGENT_TAG = "agent";
-export const MAX_OUTPUT_BYTES = 64 * 1024;
+const MAX_OUTPUT_BYTES = 64 * 1024;
 const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]);
 const HEADER_NAME = /^[A-Za-z0-9-]{1,64}$/;
 /** Shape of a lease token the TUI issues (base64url of 32 random bytes). */
@@ -207,7 +207,7 @@ function withParents(entries: readonly VaultEntry[], derived: readonly Credentia
   });
 }
 
-export type CredentialInfo = { name: string; host: string; expires?: string } & AgentLimits;
+type CredentialInfo = { name: string; host: string; expires?: string } & AgentLimits;
 
 /** Names, allowed hosts, limits and expiry only, never values. `derived`: live tokens kept from replies. */
 export function listCredentials(
@@ -297,7 +297,7 @@ export function parseAgentRequest(text: string): AgentRequest | null {
  * `client`: the lease token for the relay to send next time, when the approval granted or used a lease.
  * `derived`: names of tokens kept from this reply (TIM-181), usable as `{{name}}` until they expire.
  */
-export type UseReply =
+type UseReply =
   | { ok: true; status: number; output: string; client?: string; derived?: string[] }
   | { ok: false; error: string; client?: string };
 
@@ -544,7 +544,7 @@ export async function requestWithCredential(
 }
 
 /** curl as a child process; the agent never sees its argv, env or stdin. */
-export function runCurl(args: string[], stdin: string, signal?: AbortSignal): Promise<CurlResult> {
+function runCurl(args: string[], stdin: string, signal?: AbortSignal): Promise<CurlResult> {
   return new Promise((resolve) => {
     const child = spawn("curl", args, { stdio: ["pipe", "pipe", "pipe"], signal });
     const out: Buffer[] = [];

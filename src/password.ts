@@ -15,7 +15,7 @@ export const MIN_MASTER_PASSWORD_LENGTH = 12;
 export const MASTER_PASSWORD_TOO_SHORT = `Master password must be at least ${MIN_MASTER_PASSWORD_LENGTH} characters`;
 export const MAX_PASSWORD_LENGTH = 64;
 
-export const PASSWORD_LENGTHS = [12, 16, 20, 24, 32, 48, 64] as const;
+const PASSWORD_LENGTHS = [12, 16, 20, 24, 32, 48, 64] as const;
 
 export const PASSWORD_CHARSETS = ["all", "alnum", "letters", "digits"] as const;
 export type PasswordCharset = (typeof PASSWORD_CHARSETS)[number];

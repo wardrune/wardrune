@@ -87,7 +87,7 @@ export class SessionLockedError extends Error {
 
 type Listener = () => void;
 
-export type VaultControllerDeps = {
+type VaultControllerDeps = {
   /** Overwrite a still-pending copied secret; defaults to `clearClipboardNow`. */
   clearClipboard?: () => Promise<unknown>;
   /** Clock for the once-a-day auto-backup; defaults to now. */

@@ -2,7 +2,7 @@ import { siteLabel } from "./sites.js";
 import { plainText } from "./vault.js";
 import type { VaultEntry } from "./types.js";
 
-export type DetailField = {
+type DetailField = {
   label: string;
   value: string;
   secret?: boolean;

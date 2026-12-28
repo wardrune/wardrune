@@ -14,8 +14,8 @@ wardrune browser install
 `install` writes the host manifest for each of those browsers that has a profile on this machine (Chrome when none does yet), and prints where the extension folder is. Run it again after installing another browser.
 
 1. Open `chrome://extensions` (`brave://extensions` in Brave), turn on **Developer mode**, click **Load unpacked**, and pick the folder that `install` printed (`$WARDRUNE_HOME/extension`, a copy that stays put across upgrades). Its id must be `cfnelpioilajkdodggejgljdjfcncopl` (pinned by the `key` in its manifest).
-2. Restart Wardrune. It opens its fill socket only once the host is installed.
-3. On a login page, click the Wardrune toolbar button (or press Ctrl+Shift+L). Switch to the terminal, check the site, pick the entry and press `y`. Keys pressed in the first second after the prompt appears don't approve it, so a keystroke meant for another screen can't approve a fill.
+2. Start Wardrune, or leave it running, and unlock it.
+3. On a login page, click the Wardrune toolbar button (or press Ctrl+Shift+L). Switch to the terminal, check the site, pick the entry and press `y` or Enter. Neither approves in the first second after the prompt appears, so a keystroke meant for another screen can't approve a fill.
 
 `wardrune browser uninstall` removes the host manifest and wrapper. You can also remove the extension in the browser.
 
@@ -27,7 +27,7 @@ The badge shows why nothing was filled. `OFF` means no Wardrune is running, and 
 
 ```
 Toolbar click ─> extension reads tab.url ─> native messaging (the browser starts the host)
-  ─> host relays to $WARDRUNE_HOME/wardrune.sock (0600) ─> TUI prompt ─> y
+  ─> host relays to $WARDRUNE_HOME/wardrune.sock (0600) ─> TUI prompt ─> y / Enter
   ─> { username, password } of the chosen entry ─> extension fills the top frame
 ```
 
@@ -36,11 +36,11 @@ Toolbar click ─> extension reads tab.url ─> native messaging (the browser st
 
 ## Security model
 
-- **Who may start the host**: the host manifest's `allowed_origins` lists only the pinned extension id. The host also exits unless the browser passes that origin as its first argument. This stops other extensions. It does not stop a program running as you, which can reach the socket directly. That is why **every fill needs `y` in the terminal**, where neither a web page nor the extension can reach.
+- **Who may start the host**: the host manifest's `allowed_origins` lists only the pinned extension id. The host also exits unless the browser passes that origin as its first argument. This stops other extensions. It does not stop a program running as you, which can reach the socket directly. That is why **every fill needs your approval (`y` or Enter) in the terminal**, where neither a web page nor the extension can reach.
 - **Matching**: the page and the entry `url` must have the same scheme, host and port. The only allowance is one leading `www.`, which is ignored. A bare `github.com` in an entry means `https://github.com`. Subdomains never match, because of shared hosts like `*.github.io`, so add an entry for `login.example.com` if you need one. IDN hosts are compared in punycode, so a lookalike shows up as `xn--…` in the prompt and does not match.
 - **Locked or idle**: a locked vault answers `locked` and is never unlocked from the browser. Requests do not reset the idle timer. Idle lock, `l`, or quitting cancels an open prompt.
 - **Malicious page**: the extension reads the tab URL from the browser, not from the page. It has no listeners a page can reach (no `externally_connectable`, no content scripts). It fills only visible fields in the top frame, never iframes or hidden fields. It drops the reply if the tab navigated away while you decided.
-- **Compromised extension**: it can ask for any site, and the prompt shows which. It gets only what you approve. It cannot list the vault, write to it, unlock it or keep it unlocked. It's loaded unpacked from the installed package, so it never auto-updates: it changes only when you upgrade Wardrune.
+- **Compromised extension**: it can ask for any site, and the prompt shows which. It gets only what you approve. It cannot list the vault, write to it, unlock it or keep it unlocked. It's loaded unpacked from a copy in the vault folder, so it never auto-updates: the copy changes only when you run `wardrune browser install` again.
 - **Encryption on the pipe**: none, on purpose. Both hops are local (a stdio pipe and a 0600 socket in the 0700 vault dir). The only party that could read them is a program running as you, and encrypting against it would need a key stored next to it.
 
 Not supported: Firefox, Windows, TOTP fill, two-step login pages without a password field, or saving logins from the browser.

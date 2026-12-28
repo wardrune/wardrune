@@ -37,7 +37,7 @@ describe("lockSession", () => {
     const withEntry = addEntry(created, {
       type: "password",
       name: "github",
-      username: "octo",
+      username: "octo-cat",
       password: "hunter2",
       url: "https://github.com",
     });
@@ -49,12 +49,12 @@ describe("lockSession", () => {
     expect(locked.session).toBeNull();
     expect(JSON.stringify(locked)).not.toContain("master-key");
     expect(JSON.stringify(locked)).not.toContain("hunter2");
-    expect(JSON.stringify(locked)).not.toContain("octo");
+    expect(JSON.stringify(locked)).not.toContain("octo-cat");
 
     const after = await readFile(getVaultPath(), "utf8");
     expect(after).toBe(before);
     expect(after).not.toContain("hunter2");
-    expect(after).not.toContain("octo");
+    expect(after).not.toContain("octo-cat");
     expect(after).not.toContain("master-key");
 
     const reopened = await loadVault("master-key");
@@ -62,7 +62,7 @@ describe("lockSession", () => {
     expect(reopened.payload.entries[0]).toMatchObject({
       type: "password",
       name: "github",
-      username: "octo",
+      username: "octo-cat",
       password: "hunter2",
     });
 

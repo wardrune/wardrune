@@ -23,7 +23,7 @@ const OUTCOME_LABEL: Record<Outcome, string> = {
 };
 
 /** Case-insensitive match on credential name, origin or path. */
-export function matchesActivity(item: AgentLogItem, query: string): boolean {
+function matchesActivity(item: AgentLogItem, query: string): boolean {
   const q = query.trim().toLowerCase();
   return !q || [item.name, item.origin, item.path].some((field) => field.toLowerCase().includes(q));
 }

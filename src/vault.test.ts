@@ -79,7 +79,7 @@ describe("vault crypto", () => {
           id: "1",
           type: "password" as const,
           name: "mail",
-          username: "ada",
+          username: "ada-lee",
           password: "secret",
           url: "https://mail.example",
           createdAt: "2026-01-01T00:00:00.000Z",
@@ -91,7 +91,7 @@ describe("vault crypto", () => {
     const unlocked = await decryptPayload(envelope, "correct horse");
     expect(unlocked).toEqual(payload);
     expect(envelope.data).not.toContain("secret");
-    expect(envelope.data).not.toContain("ada");
+    expect(envelope.data).not.toContain("ada-lee");
   });
 
   it("rejects the wrong master password", async () => {
@@ -488,7 +488,7 @@ describe("vault files", () => {
     const withEntry = addEntry(created, {
       type: "password",
       name: "github",
-      username: "octo",
+      username: "octo-cat",
       password: "hunter2",
       url: "https://github.com",
     });
@@ -500,14 +500,14 @@ describe("vault files", () => {
 
     const raw = await readFile(file, "utf8");
     expect(raw).not.toContain("hunter2");
-    expect(raw).not.toContain("octo");
+    expect(raw).not.toContain("octo-cat");
 
     const loaded = await loadVault("master-key");
     expect(loaded.payload.entries).toHaveLength(1);
     expect(loaded.payload.entries[0]).toMatchObject({
       type: "password",
       name: "github",
-      username: "octo",
+      username: "octo-cat",
       password: "hunter2",
       url: "https://github.com",
     });
@@ -580,7 +580,7 @@ describe("vault files", () => {
     const withEntry = addEntry(created, {
       type: "password",
       name: "github",
-      username: "octo",
+      username: "octo-cat",
       password: "hunter2",
       url: "https://github.com",
     });
@@ -594,13 +594,13 @@ describe("vault files", () => {
     expect(changed.payload.entries[0]).toMatchObject({
       type: "password",
       name: "github",
-      username: "octo",
+      username: "octo-cat",
       password: "hunter2",
     });
 
     const raw = await readFile(getVaultPath(), "utf8");
     expect(raw).not.toContain("hunter2");
-    expect(raw).not.toContain("octo");
+    expect(raw).not.toContain("octo-cat");
     expect(raw).not.toContain("old-master");
     expect(raw).not.toContain("new-master");
 
@@ -611,7 +611,7 @@ describe("vault files", () => {
     expect(loaded.payload.entries[0]).toMatchObject({
       type: "password",
       name: "github",
-      username: "octo",
+      username: "octo-cat",
       password: "hunter2",
       url: "https://github.com",
     });
@@ -638,7 +638,7 @@ describe("vault files", () => {
     const withEntry = addEntry(created, {
       type: "password",
       name: "github",
-      username: "octo",
+      username: "octo-cat",
       password: "hunter2",
       url: "https://github.com",
     });
@@ -712,7 +712,7 @@ describe("vault files", () => {
     const withFirst = addEntry(created, {
       type: "password",
       name: "github",
-      username: "octo",
+      username: "octo-cat",
       password: "hunter2",
       url: "https://github.com",
     });
@@ -736,7 +736,7 @@ describe("vault files", () => {
     const raw = await readFile(getVaultPath(), "utf8");
     expect(raw).not.toContain("github");
     expect(raw).not.toContain("hunter2");
-    expect(raw).not.toContain("octo");
+    expect(raw).not.toContain("octo-cat");
 
     const loaded = await loadVault("master-key");
     expect(loaded.payload.entries).toHaveLength(1);
@@ -759,7 +759,7 @@ describe("vault files", () => {
     const withFirst = addEntry(created, {
       type: "password",
       name: "github",
-      username: "octo",
+      username: "octo-cat",
       password: "hunter2",
       url: "https://github.com",
     });
@@ -788,7 +788,7 @@ describe("vault files", () => {
 
     const raw = await readFile(getVaultPath(), "utf8");
     expect(raw).not.toContain("hunter2");
-    expect(raw).not.toContain("octo");
+    expect(raw).not.toContain("octo-cat");
     expect(raw).not.toContain("line one");
 
     const loaded = await loadVault("master-key");
@@ -811,7 +811,7 @@ describe("vault files", () => {
     const withEntry = addEntry(created, {
       type: "password",
       name: "github",
-      username: "octo",
+      username: "octo-cat",
       password: "hunter2",
       url: "https://github.com",
     });
@@ -855,7 +855,7 @@ describe("vault files", () => {
     const withEntry = addEntry(created, {
       type: "password",
       name: "github",
-      username: "octo",
+      username: "octo-cat",
       password: "hunter2",
       url: "https://github.com",
     });
@@ -869,7 +869,7 @@ describe("vault files", () => {
     const copied = await readFile(backup, "utf8");
     expect(copied).toBe(original);
     expect(copied).not.toContain("hunter2");
-    expect(copied).not.toContain("octo");
+    expect(copied).not.toContain("octo-cat");
 
     const info = await stat(backup);
     expect(info.mode & 0o777).toBe(0o600);
@@ -884,7 +884,7 @@ describe("vault files", () => {
       expect(loaded.payload.entries[0]).toMatchObject({
         type: "password",
         name: "github",
-        username: "octo",
+        username: "octo-cat",
         password: "hunter2",
       });
     } finally {
@@ -898,7 +898,7 @@ describe("vault files", () => {
     session = addEntry(session, {
       type: "password",
       name: "github",
-      username: "octo",
+      username: "octo-cat",
       password: "hunter2",
       url: "https://github.com",
       tags: ["work"],
@@ -948,7 +948,7 @@ describe("vault files", () => {
     const session = addEntry(await createVault("master-key"), {
       type: "password",
       name: "github",
-      username: "octo",
+      username: "octo-cat",
       password: "hunter2",
       url: "https://github.com",
     });
@@ -960,7 +960,7 @@ describe("vault files", () => {
       err instanceof Error ? err.message : "",
     );
     expect(message).not.toContain("hunter2");
-    expect(message).not.toContain("octo");
+    expect(message).not.toContain("octo-cat");
     expect(message).not.toContain("master-key");
     expect(message).not.toContain("wrong-password");
     await expect(readFile(dest, "utf8")).rejects.toThrow();
@@ -1049,7 +1049,7 @@ describe("vault files", () => {
   });
 
   it("does not include export contents when an export file cannot be read back", () => {
-    const raw = `{"format":"nope","password":"hunter2","username":"octo"}`;
+    const raw = `{"format":"nope","password":"hunter2","username":"octo-cat"}`;
     let message = "";
     expect(() => {
       try {
@@ -1061,7 +1061,7 @@ describe("vault files", () => {
     }).toThrow(ExportReadError);
     expect(message).toBe("Export file is unreadable");
     expect(message).not.toContain("hunter2");
-    expect(message).not.toContain("octo");
+    expect(message).not.toContain("octo-cat");
   });
 
   it("errors when backing up a missing vault", async () => {

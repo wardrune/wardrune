@@ -28,7 +28,7 @@ The health check lists reused, weak and old passwords, and API keys past their e
 | --- | --- |
 | `c` | Copy the secret (clipboard clears after 30 s) |
 | `t` | Copy the TOTP code |
-| `1`–`9` | Copy an old password from history |
+| `1`–`5` | Copy an old password from history |
 | `r` | Reveal or hide (hides itself after 30 s) |
 | `e` | Edit |
 | `s` | Send to iPhone (macOS) |
@@ -48,4 +48,4 @@ On a bookmark, `↑` `↓` select a link, Enter opens it in your browser and `c`
 
 ## Prompts
 
-Browser fill and Agent Broker requests cover the screen with a prompt. `y` approves, `n` or Esc denies. Keys pressed in the first second don't count, so a keystroke meant for something else can't approve.
+Browser fill and Agent Broker requests cover the screen with a prompt. `y` or Enter approves, `n` or Esc denies. Approval keys don't count in the first second, so a keystroke meant for something else can't approve.

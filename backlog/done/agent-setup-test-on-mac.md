@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 priority: 2
 ---
 # agentSetup test fails on a Mac

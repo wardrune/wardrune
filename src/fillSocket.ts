@@ -27,7 +27,7 @@ export type FillPrompt = {
   answer: (id: string | null) => void;
 };
 
-export const FILL_TIMEOUT_MS = 30_000;
+const FILL_TIMEOUT_MS = 30_000;
 export const DENY_COOLDOWN_MS = 10_000;
 export const MAX_REQUEST_BYTES = 4096;
 

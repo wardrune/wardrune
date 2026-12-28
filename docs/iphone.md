@@ -23,7 +23,7 @@ You'll need a Mac with macOS 14 or later, an iPhone with iOS 17 or later and a d
 
 Scan the QR directly from your Mac. The QR contains the encrypted login and the fingerprint of the Mac’s temporary TLS certificate. The Mac checks the eight-digit code inside that pinned TLS connection and releases the random decryption key once. Closing the Mac window or locking Wardrune ends that transfer. If the phone reports a connection error, check that both devices are on the same Wi-Fi network and that Wardrune has Local Network access in Settings.
 
-Wardrune preserves the name, username, password, URL, and tags. A transfer adds a new entry, and the total JSON size of those fields must fit within 512 UTF-8 bytes. Removing the iPhone passcode deletes the device-only vault key, so passwords saved to the iPhone vault become inaccessible.
+Wardrune preserves the name, username, password, URL, and tags. A transfer adds a new entry, or replaces a saved one with the same name and username. The total JSON size of those fields must fit within 512 UTF-8 bytes. Removing the iPhone passcode deletes the device-only vault key, so passwords saved to the iPhone vault become inaccessible.
 
 ## Send all passwords
 

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { VaultEntry } from "./types.js";
 
 /** Shorter values match too much ordinary text to be worth reporting. */
-export const MIN_SECRET_LENGTH = 6;
+const MIN_SECRET_LENGTH = 6;
 /** Bytes per read; a file of any size streams through this. */
 const CHUNK = 1 << 20;
 /** Bytes sniffed for a NUL to call a file binary. */
